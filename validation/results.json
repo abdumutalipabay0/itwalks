@@ -1,0 +1,412 @@
+[
+ {
+  "robot": "lizard",
+  "seed": 0,
+  "verdict": "WALKS",
+  "speed": 0.617,
+  "worlds": 100,
+  "hottest": 0.27,
+  "fine_speed": 0.637,
+  "shove": 0.8,
+  "play": {
+   "2": 0.6266009401462023,
+   "4": 0.5952140102720859
+  },
+  "evals": 10008,
+  "seconds": 39,
+  "problems": []
+ },
+ {
+  "robot": "lizard",
+  "seed": 1,
+  "verdict": "WALKS",
+  "speed": 0.585,
+  "worlds": 100,
+  "hottest": 0.34,
+  "fine_speed": 0.586,
+  "shove": 0.6,
+  "play": {
+   "2": 0.6019877592703413,
+   "4": 0.5855527350027689
+  },
+  "evals": 10008,
+  "seconds": 39,
+  "problems": []
+ },
+ {
+  "robot": "lizard",
+  "seed": 2,
+  "verdict": "WALKS",
+  "speed": 0.563,
+  "worlds": 100,
+  "hottest": 0.25,
+  "fine_speed": 0.58,
+  "shove": 0.8,
+  "play": {
+   "2": 0.563508569159809,
+   "4": 0.529370738391947
+  },
+  "evals": 10008,
+  "seconds": 39,
+  "problems": []
+ },
+ {
+  "robot": "hexapod",
+  "seed": 0,
+  "verdict": "WALKS",
+  "speed": 0.523,
+  "worlds": 100,
+  "hottest": 0.26,
+  "fine_speed": 0.526,
+  "shove": 0.8,
+  "play": {
+   "2": 0.54442753595797,
+   "4": 0.5291921708057148
+  },
+  "evals": 10008,
+  "seconds": 46,
+  "problems": []
+ },
+ {
+  "robot": "hexapod",
+  "seed": 1,
+  "verdict": "WALKS",
+  "speed": 0.536,
+  "worlds": 100,
+  "hottest": 0.29,
+  "fine_speed": 0.521,
+  "shove": 0.8,
+  "play": {
+   "2": 0.5453162343713277,
+   "4": 0.5234934254873375
+  },
+  "evals": 10008,
+  "seconds": 47,
+  "problems": []
+ },
+ {
+  "robot": "hexapod",
+  "seed": 2,
+  "verdict": "WALKS",
+  "speed": 0.418,
+  "worlds": 100,
+  "hottest": 0.3,
+  "fine_speed": 0.423,
+  "shove": 0.8,
+  "play": {
+   "2": 0.42458807136674154,
+   "4": 0.4179432192057493
+  },
+  "evals": 10008,
+  "seconds": 51,
+  "problems": []
+ },
+ {
+  "robot": "dog",
+  "seed": 0,
+  "verdict": "WALKS",
+  "speed": 0.248,
+  "worlds": 100,
+  "hottest": 0.23,
+  "fine_speed": 0.236,
+  "shove": 0.4,
+  "play": {
+   "2": 0.26167481120998876,
+   "4": 0.26476540019324546
+  },
+  "evals": 10008,
+  "seconds": 35,
+  "problems": []
+ },
+ {
+  "robot": "dog",
+  "seed": 1,
+  "verdict": "WALKS",
+  "speed": 0.273,
+  "worlds": 100,
+  "hottest": 0.29,
+  "fine_speed": 0.272,
+  "shove": 0.4,
+  "play": {
+   "2": 0.2693185567155808,
+   "4": 0.26600930366758646
+  },
+  "evals": 10008,
+  "seconds": 35,
+  "problems": []
+ },
+ {
+  "robot": "dog",
+  "seed": 2,
+  "verdict": "WALKS",
+  "speed": 0.28,
+  "worlds": 100,
+  "hottest": 0.26,
+  "fine_speed": 0.275,
+  "shove": 0.4,
+  "play": {
+   "2": 0.2829188491708504,
+   "4": 0.2694757835608367
+  },
+  "evals": 10008,
+  "seconds": 36,
+  "problems": []
+ },
+ {
+  "robot": "crab",
+  "seed": 0,
+  "verdict": "WALKS",
+  "speed": 0.227,
+  "worlds": 100,
+  "hottest": 0.31,
+  "fine_speed": 0.217,
+  "shove": 0.8,
+  "play": {
+   "2": 0.22851962183913951,
+   "4": 0.2354521812366214
+  },
+  "evals": 10008,
+  "seconds": 47,
+  "problems": []
+ },
+ {
+  "robot": "crab",
+  "seed": 1,
+  "verdict": "WALKS",
+  "speed": 0.264,
+  "worlds": 100,
+  "hottest": 0.35,
+  "fine_speed": 0.27,
+  "shove": 0.6,
+  "play": {
+   "2": 0.25116791168439756,
+   "4": 0.2517427803423745
+  },
+  "evals": 10008,
+  "seconds": 48,
+  "problems": []
+ },
+ {
+  "robot": "crab",
+  "seed": 2,
+  "verdict": "WALKS",
+  "speed": 0.307,
+  "worlds": 100,
+  "hottest": 0.36,
+  "fine_speed": 0.305,
+  "shove": 0.8,
+  "play": {
+   "2": 0.31296546945069026,
+   "4": 0.31700280389315577
+  },
+  "evals": 10008,
+  "seconds": 49,
+  "problems": []
+ },
+ {
+  "robot": "biped",
+  "seed": 0,
+  "verdict": "WALKS",
+  "speed": 0.239,
+  "worlds": 100,
+  "hottest": 0.28,
+  "fine_speed": 0.242,
+  "shove": 0.2,
+  "play": {
+   "2": 0.2098288364183162,
+   "4": 0.16351587781518415
+  },
+  "evals": 24064,
+  "seconds": 318,
+  "problems": []
+ },
+ {
+  "robot": "biped",
+  "seed": 1,
+  "verdict": "WALKS",
+  "speed": 0.299,
+  "worlds": 99,
+  "hottest": 0.23,
+  "fine_speed": 0.297,
+  "shove": 0.1,
+  "play": {
+   "2": 0.2516114798601504,
+   "4": 0.2266646273598974
+  },
+  "evals": 24064,
+  "seconds": 164,
+  "problems": []
+ },
+ {
+  "robot": "biped",
+  "seed": 2,
+  "verdict": "WALKS",
+  "speed": 0.238,
+  "worlds": 100,
+  "hottest": 0.31,
+  "fine_speed": 0.239,
+  "shove": 0.4,
+  "play": {
+   "2": 0.19810620701570317,
+   "4": 0.16078524342056652
+  },
+  "evals": 24064,
+  "seconds": 138,
+  "problems": []
+ },
+ {
+  "robot": "spider",
+  "seed": 0,
+  "verdict": "WALKS",
+  "speed": 0.222,
+  "worlds": 100,
+  "hottest": 0.29,
+  "fine_speed": 0.22,
+  "shove": 0.8,
+  "play": {
+   "2": 0.22382126924679907,
+   "4": 0.2265478751514985
+  },
+  "evals": 10008,
+  "seconds": 64,
+  "problems": []
+ },
+ {
+  "robot": "spider",
+  "seed": 1,
+  "verdict": "WALKS",
+  "speed": 0.193,
+  "worlds": 100,
+  "hottest": 0.28,
+  "fine_speed": 0.192,
+  "shove": 0.8,
+  "play": {
+   "2": 0.20190705651604907,
+   "4": 0.20628153574477773
+  },
+  "evals": 10008,
+  "seconds": 65,
+  "problems": []
+ },
+ {
+  "robot": "spider",
+  "seed": 2,
+  "verdict": "WALKS",
+  "speed": 0.227,
+  "worlds": 100,
+  "hottest": 0.36,
+  "fine_speed": 0.228,
+  "shove": 0.8,
+  "play": {
+   "2": 0.2253421678648652,
+   "4": 0.21801343913876142
+  },
+  "evals": 10008,
+  "seconds": 63,
+  "problems": []
+ },
+ {
+  "robot": "go2",
+  "seed": 0,
+  "verdict": "WALKS",
+  "speed": 1.237,
+  "worlds": 100,
+  "hottest": 0.35,
+  "fine_speed": 1.108,
+  "shove": 0.8,
+  "play": {
+   "0.5": 1.0948618314375014,
+   "1": 1.0962339237564052
+  },
+  "evals": 20080,
+  "seconds": 124,
+  "problems": []
+ },
+ {
+  "robot": "go2",
+  "seed": 1,
+  "verdict": "WALKS",
+  "speed": 1.097,
+  "worlds": 100,
+  "hottest": 0.35,
+  "fine_speed": 0.72,
+  "shove": 0.8,
+  "play": {
+   "0.5": 1.0121939208652748,
+   "1": 1.0174183902402878
+  },
+  "evals": 10008,
+  "seconds": 43,
+  "problems": []
+ },
+ {
+  "robot": "go2",
+  "seed": 2,
+  "verdict": "WALKS, WITH PROBLEMS",
+  "speed": 2.02,
+  "worlds": 99,
+  "hottest": 0.44,
+  "fine_speed": 2.047,
+  "shove": 0.4,
+  "play": {
+   "0.5": 1.8410853910230975,
+   "1": 1.861315427190307
+  },
+  "evals": 10008,
+  "seconds": 86,
+  "problems": [
+   "3 of 12 servos will overheat: FL_calf_joint averages 44% of its stall torque (a third is about the most a servo can hold for long). Run `motors`, shorten the legs, or cut weight."
+  ]
+ },
+ {
+  "robot": "anymal_c",
+  "seed": 0,
+  "verdict": "WALKS",
+  "speed": 0.999,
+  "worlds": 100,
+  "hottest": 0.31,
+  "fine_speed": 0.937,
+  "shove": 0.6,
+  "play": {
+   "0.5": 0.9585180868936798,
+   "1": 0.9694858318322656
+  },
+  "evals": 10008,
+  "seconds": 95,
+  "problems": []
+ },
+ {
+  "robot": "anymal_c",
+  "seed": 1,
+  "verdict": "WALKS",
+  "speed": 0.703,
+  "worlds": 100,
+  "hottest": 0.25,
+  "fine_speed": 0.71,
+  "shove": 0.8,
+  "play": {
+   "0.5": 0.6383353504060509,
+   "1": 0.6261830691505027
+  },
+  "evals": 10008,
+  "seconds": 39,
+  "problems": []
+ },
+ {
+  "robot": "anymal_c",
+  "seed": 2,
+  "verdict": "WALKS",
+  "speed": 0.967,
+  "worlds": 99,
+  "hottest": 0.28,
+  "fine_speed": 0.936,
+  "shove": 0.4,
+  "play": {
+   "0.5": 0.9971957528065684,
+   "1": 1.01022196486518
+  },
+  "evals": 10008,
+  "seconds": 39,
+  "problems": []
+ }
+]
