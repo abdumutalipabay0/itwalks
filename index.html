@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>itwalks: describe a robot, and it walks</title>
+<meta name="description" content="Describe a legged robot. A minute later it walks in simulation, and you know which servos to buy. Free and open source, runs on a laptop.">
+<meta property="og:title" content="Describe a robot. A minute later, it walks."><meta property="og:description" content="Find out if your robot walks, and which servos it needs, before you build it.">
+<meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/social.png"><meta property="og:url" content="https://abdumutalipabay0.github.io/itwalks/"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--hot:#e4572e;--ink:#17191f;--paper:#fff;--dim:#59606d;--line:#d9dde3}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit;text-underline-offset:3px}a:hover{text-decoration-thickness:2px}
+.band{padding:clamp(28px,4.5vw,68px) max(5vw,16px)}.in{max-width:1180px;margin:auto}
+h1,h2{font-stretch:112%;font-weight:800;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5.6vw,68px);max-width:18ch}h2{font-size:clamp(26px,3.2vw,40px);max-width:20ch;margin-bottom:18px}
+p{max-width:62ch;margin:0 0 16px}
+#top{background:var(--hot);padding-bottom:26px}
+nav{display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:clamp(24px,4vw,52px)}
+#lead{display:flex;flex-wrap:wrap;gap:20px 48px;align-items:end;justify-content:space-between}#lead p{max-width:40ch;margin:0;font-size:19px;font-weight:500}
+.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:10px;background:var(--ink);color:#fff;font:inherit;font-weight:700;text-decoration:none;border:0;cursor:pointer}
+.btn:hover{background:#000}:focus-visible{outline:3px solid #1d4ed8;outline-offset:3px}
+#tabs{display:flex;gap:8px;overflow-x:auto;background:var(--hot);padding:0 max(5vw,16px) 16px}
+#tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--ink);background:none;color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+#tabs button:hover{background:rgba(23,25,31,.1)}#tabs [aria-selected=true],#tabs [aria-selected=true]:hover{background:var(--ink);color:#fff}
+iframe{display:block;width:100%;height:clamp(440px,66vh,720px);border:0;background:#e9edf1}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:28px 64px;align-items:center}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:9px 6px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:500}td:nth-child(n+2),th:nth-child(n+2){text-align:right}
+tr.no{color:var(--dim)}tr.pick td{font-weight:800;border-bottom-color:var(--hot);border-top:2px solid var(--hot)}
+#get{background:var(--ink);color:#fff}pre{background:#000;border-radius:12px;padding:18px;margin:0 0 12px;overflow-x:auto;font:15px/1.5 ui-monospace,Menlo,monospace}#get .btn{background:var(--hot);color:var(--ink)}#get .btn:hover{background:#ff6b40}
+footer{color:var(--dim);font-size:15px}
+</style></head><body>
+<header id="top" class="band"><div class="in"><nav><span>itwalks</span><a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a></nav>
+<div id="lead"><h1>Describe a robot.<br>A minute later, it walks.</h1><p>Find out whether your robot walks, and which servos it needs, before you print a part. Free, on your own laptop.</p></div></div></header>
+<div id="tabs" role="tablist" aria-label="Robots"></div>
+<iframe id="stage" title="3D view of the chosen robot, walking" src="race.html"></iframe>
+<main>
+<section class="band"><div class="in two"><div><h2>Which servo should you buy?</h2>
+<p>Every servo has its own weight, strength and speed, so every servo gets its own gait. Here is a 22 cm dog with twelve joints. The two weakest servos cannot move it.</p>
+<p>A servo that works too hard burns out, so a gait that leans on one for more than about a third of its strength is marked down.</p></div>
+<table><thead><tr><th>Servo</th><th>Speed</th><th>Hottest</th></tr></thead><tbody>
+<tr class="no"><td>SG90</td><td>stands still</td><td>32%</td></tr><tr class="no"><td>MG90S</td><td>stands still</td><td>22%</td></tr>
+<tr class="pick"><td>XL330-M288, smallest that works</td><td>0.11 m/s</td><td>34%</td></tr><tr><td>MG996R</td><td>0.25 m/s</td><td>23%</td></tr><tr><td>XL430-W250</td><td>0.35 m/s</td><td>24%</td></tr><tr><td>STS3215</td><td>0.44 m/s</td><td>29%</td></tr><tr><td>DS3218</td><td>0.45 m/s</td><td>25%</td></tr></tbody></table></div></section>
+<section class="band" id="get"><div class="in two"><div><h2>Ask your agent for one</h2><p>Install the skill, then say: “Design a robot spider on MG90S servos and make it walk.” You get a 3D page like the ones above, a report and an Arduino sketch.</p></div>
+<div><pre id="cmd">npx skills add abdumutalipabay0/itwalks</pre><button class="btn" id="copy">Copy</button></div></div></section>
+<section class="band"><div class="in two"><h2>It is a simulation, and nobody has built one yet</h2><div><p>Each robot is tested in 100 changed worlds: slippery floors, other weights, weak motors, late signals, loose gears. That earns a prototype, not a guarantee.</p>
+<p>Humanoids do not work, and it does not do wheels, drones or arms. If you build a robot from it, <a href="https://github.com/abdumutalipabay0/itwalks/issues">tell us whether it walked</a>.</p></div></div></section>
+</main>
+<footer class="band"><div class="in">MIT license. Physics by <a href="https://github.com/google-deepmind/mujoco">MuJoCo</a>. Go2 model by Unitree Robotics, from <a href="https://github.com/google-deepmind/mujoco_menagerie">MuJoCo Menagerie</a> (<a href="robots/go2-LICENSE.txt">license</a>).</div></footer>
+<script>{
+const R=[["The race","race.html"],["One dog learning","practice.html"],["Crab","robots/crab.html"],["Spider","robots/spider.html"],["Hexapod","robots/hexapod.html"],["Lizard","robots/lizard.html"],["Dog","robots/dog.html"],["Biped","robots/biped.html"],["Unitree Go2 (10 MB)","robots/go2.html"]],tabs=document.getElementById('tabs'),stage=document.getElementById('stage');
+R.forEach(([n,u],i)=>{const b=document.createElement('button');b.textContent=n;b.role='tab';b.setAttribute('aria-selected',i==0);b.onclick=()=>{for(const x of tabs.children)x.setAttribute('aria-selected',x==b);stage.contentWindow.location.replace(u)};tabs.append(b)});
+const c=document.getElementById('copy');c.onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById('cmd').textContent);c.textContent='Copied'}catch{getSelection().selectAllChildren(document.getElementById('cmd'));c.textContent='Selected, press copy'}setTimeout(()=>c.textContent='Copy',1800)};
+}</script></body></html>
