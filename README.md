@@ -93,12 +93,12 @@ them 2° of free play in every servo (0.5° for robots that come with their own 
 
 | robot | speed, three runs | changed worlds passed | hottest servo, worst run |
 |---|---|---|---|
-| lizard, 10 small servos | 0.62 / 0.58 / 0.56 m/s | 100 / 100 / 100 | 34% |
+| lizard, 11 small servos | 0.62 / 0.58 / 0.56 m/s | 100 / 100 / 100 | 34% |
 | hexapod, 18 servos | 0.52 / 0.54 / 0.42 m/s | 100 / 100 / 100 | 30% |
 | dog, 12 servos | 0.25 / 0.27 / 0.28 m/s | 100 / 100 / 100 | 29% |
 | crab, walks sideways, 18 servos | 0.23 / 0.26 / 0.31 m/s | 100 / 100 / 100 | 36% |
 | biped, 10 servos and a motion sensor | 0.24 / 0.30 / 0.24 m/s | 100 / 99 / 100 | 31% |
-| spider, 12 servos | 0.22 / 0.19 / 0.23 m/s | 100 / 100 / 100 | 36% |
+| spider, 24 small servos | 0.22 / 0.19 / 0.23 m/s | 100 / 100 / 100 | 36% |
 | Unitree Go2 | 1.24 / 1.10 / 2.02 m/s | 100 / 100 / 99 | 44% |
 | ANYbotics ANYmal C | 1.00 / 0.70 / 0.97 m/s | 100 / 100 / 99 | 31% |
 
