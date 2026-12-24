@@ -5,8 +5,9 @@ import test from 'node:test'
 import zlib from 'node:zlib'
 import {pathToFileURL} from 'node:url'
 import {createEngine, SERVOS} from './engine.js'
-import {derive, neutral, pairChoices, countServos, pretty, stronger, legPairs} from './body.js'
-import {fromHash, toHash, limits} from './share.js'
+import {derive, neutral, carry, pairChoices, countServos, pretty, stronger, legPairs} from './body.js'
+import {fromHash, toHash, limits, raceToHash, raceFromHash} from './share.js'
+import {answer, judged, pickServos, lifted, ownServo, typical, unlucky, servoName} from './race.js'
 import {START} from './start.js'
 
 const all = Object.entries(START), link = o => '#walk=z' + zlib.deflateRawSync(Buffer.from(typeof o === 'string' ? o : JSON.stringify(o))).toString('base64url')
@@ -65,4 +66,40 @@ test('a bad link is refused with a plain message', async () => {
   const {robot} = await fromHash(link('{"v":1,"r":{"__proto__":{"a":1},"constructor":2,"extra":3,"body":[{"shape":"box","onload":1}],"limbs":[]}}'))
   assert.deepEqual(Object.keys(robot), ['body', 'limbs']); assert.deepEqual(robot.body, [{shape: 'box'}]); assert.equal(robot.a, undefined)
   assert.throws(() => limits({limbs: [{mirror: true, links: Array(12).fill({})}, {mirror: true, links: Array(12).fill({})}]}), /48 servos/)
+})
+
+// ---- which servos do I need
+
+const gait = START.dog.gait, racer = (servo, mass, m, more = {}) => ({servo, mass, cooks: false, gait, distances: Array.from({length: 20}, (_, i) => m * (.9 + .01 * i)), result: {verdict: 'WALKS', load: {a: .2}, problems: [], power: {walking: 3}}, ...more})
+const weak = (servo, mass, cooks = false) => ({servo, mass, cooks, gait: null, result: null, distances: []}), say = a => [a.head, a.why.replaceAll('\u00a0', ' ')]
+const field = [weak('MG90S', .9), racer('MG996R', 1.39, 2.2), racer('DS3218', 1.45, 4)]
+
+test('the answer names the lightest one that does the job, and why', () => {
+  assert.deepEqual(say(answer('dog', field, 1)), ['Take MG996R', 'MG90S cannot hold this dog up. MG996R walks 2.2 m in 10 s and stays cool.'])
+  assert.deepEqual(say(answer('dog', field, 3)), ['Take DS3218', 'MG90S cannot hold this dog up. MG996R only walks 2.2 m in 10 s. DS3218 walks 4.0 m in 10 s and stays cool.'])
+  assert.equal(answer('dog', field, 9).pick, -1); assert.match(answer('dog', [weak('SG90', 1, true)], 1).why, /^SG90 would overheat just holding this dog up\. Try stronger/)
+  assert.equal(answer('dog', [field[2], field[1]], 1).pick, 1, 'the order on the track does not matter')
+  assert.equal(judged(racer('MG996R', 1, 3, {result: {verdict: 'WALKS, WITH PROBLEMS', load: {a: .1, b: .4}}}), 1).code, 'hot'); assert.equal(judged(racer('MG996R', 1, 3, {result: {verdict: 'DOES NOT WALK', load: {a: .1}}}), 1).code, 'stuck')
+  const falls = racer('MG996R', 1, 3, {distances: [...Array(8).fill(3), 0, 0, 0]})
+  assert.equal(judged(falls, 1).code, 'shaky'); assert.equal(unlucky(falls.distances), 0); assert.equal(typical(falls.distances), 3)
+})
+
+test('servos to try, and a servo of my own', () => {
+  const h = o => Object.fromEntries(Object.keys(SERVOS).map(k => [k, {ok: true, share: .2, ...o[k]}]))
+  assert.deepEqual(pickServos('MG996R', h({MG90S: {ok: false, share: 1}, DS3218: {share: .1}})), ['MG90S', 'MG996R', 'DS3218'])
+  assert.ok(pickServos('MG996R', h({MG90S: {ok: false}, DS3218: {share: .5}})).includes('STS3215-12V')); assert.ok(pickServos('XL330-M288', h({})).includes('XL330-M288'))
+  for (const own of [...Object.keys(SERVOS), {name: 'x', torque: 1, speed: 5, mass: .05}, null]) for (const s of [.1, .3, .9]) { const p = pickServos(own, h(Object.fromEntries(Object.keys(SERVOS).map(k => [k, {ok: s < .5, share: s}])))); assert.ok(p.length > 1 && p.length <= 4 && new Set(p.map(servoName)).size === p.length); if (own) assert.ok(p.some(x => servoName(x) === servoName(own)), JSON.stringify(own)) }
+  assert.ok(Math.abs(lifted(1000, 10) - .980665) < 1e-9); const o = ownServo({kgcm: 9.4, sec: .17, grams: 55})
+  assert.ok(Math.abs(o.torque - .9218) < 1e-3 && Math.abs(o.speed - 6.16) < .01 && o.mass === .055)
+  assert.equal(carry(START.dog.robot, 0), START.dog.robot); assert.equal(carry(START.dog.robot, .3).body.at(-1).mass, .3); assert.equal(START.dog.robot.body.length, 3)
+})
+
+test('a link brings back the whole race, and a bad one is refused', async () => {
+  const own = ownServo({kgcm: 12, sec: .2, grams: 50}), entries = [weak('MG90S', .886, true), racer('MG996R', 1.39, 2.2), racer(own, 1.4, 3)], h = await raceToHash({robot: START.dog.robot, need: 1.2, entries}), got = await raceFromHash(h), back = got.entries(12)
+  assert.ok(h.length < 5000, h.length + ' letters'); assert.equal(got.need, 1.2); assert.deepEqual(got.robot, START.dog.robot); assert.deepEqual(back.map(e => e.servo), entries.map(e => e.servo)); assert.equal(back[0].cooks, true)
+  assert.deepEqual(answer('dog', back, 1), answer('dog', entries, 1)); assert.ok(back[1].distances.every((d, i) => Math.abs(d - entries[1].distances[i]) < .006)); assert.throws(() => got.entries(13), /damaged/)
+  assert.equal(await raceFromHash('#walk=zAAAA'), null); assert.equal(await fromHash(h), null)
+  const raw = JSON.parse(zlib.inflateRawSync(Buffer.from(h.slice(7), 'base64url'))), bad = f => { const o = structuredClone(raw); f(o); return '#race=z' + zlib.deflateRawSync(JSON.stringify(o)).toString('base64url') }
+  for (const x of ['#race', '#race=zAAAA', bad(o => { o.e = [] }), bad(o => { o.e = Array(5).fill(o.e[0]) }), bad(o => { o.n = 'x' }), bad(o => { o.e[0].s = 'evil' }), bad(o => { o.e[2].s.name = '<img src=x>' }), bad(o => { o.r.name = 'x\ny' }), bad(o => { o.e = {length: 1} })]) await assert.rejects(raceFromHash(x), {name: 'Problem'}, x.slice(0, 40))
+  for (const f of [o => { o.e[1].m = -1 }, o => { o.e[1].d = Array(500).fill(1) }, o => { o.e[1].d[0] = 1e9 }, o => { o.e[1].w = 7 }, o => { o.e[1].g.w[0] = 'a' }, o => { o.e[1].p = 1e9 }]) { const r = await raceFromHash(bad(f)); assert.throws(() => r.entries(12), {name: 'Problem'}) }
 })

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Writes reference.json: what the Python tool says about the six built-in robots, so that engine.test.mjs can compare.
 
-    python web/test/make_reference.py [--threads 3] [--walks 3000]
+    python web/test/make_reference.py [--threads 3] [--walks 3000] [--tool path/to/itwalks.py]
 
-Run it again whenever itwalks.py changes something that web/engine.js copies.
+Run it again whenever itwalks.py changes something that web/engine.js copies. It takes some minutes. reference.json names the
+version it was made from (sha256 of the file), and the test says so if itwalks.py is another one by now.
 """
 import argparse
 import contextlib
+import hashlib
 import inspect
 import json
 import sys
@@ -16,7 +18,8 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "skills/itwalks/scripts"))
+TOOL = Path(sys.argv[sys.argv.index("--tool") + 1] if "--tool" in sys.argv else HERE.parent.parent / "skills/itwalks/scripts/itwalks.py").resolve()
+sys.path.insert(0, str(TOOL.parent))
 import itwalks as w  # noqa: E402
 
 w.mujoco.set_mju_user_warning(lambda message: None)
@@ -51,6 +54,11 @@ def body(r):
                 friction=m.dof_frictionloss[r.dadr], range=r.range, stall=r.stall, speed=r.speed, amps=r.amps, twin=r.twin, twin_sign=r.twin_sign, overlaps=r.overlaps,
                 feet=[[b, *p] for b, p, _ in r.feet], jac=r.jac, com=d.subtree_com[r.root], yaw0=float(np.arctan2(r.R0[1, 0], r.R0[0, 0])))
 
+
+# the exam in small, so that eighteen of them can be compared: fewer worlds, the same tests and limits
+SMALL = dict(worlds=20, few=12, ladder_worlds=5, load_worlds=6, load_check=12, stand_worlds=4)
+WEAK, STRONG = {"torque": .11, "speed": 9, "mass": .010}, "STS3215-12V"
+SERVOS = {"biped": ["MG90S", STRONG], "crab": ["XL330-M288", STRONG], "dog": ["XL330-M288", STRONG], "hexapod": ["MG90S", STRONG], "lizard": ["SG90", STRONG], "spider": [WEAK, STRONG]}
 
 BAD = [                          # drawings with a mistake: both tools must say the same
     {"body": []}, {"name": "x", "wheels": 4, "body": [{}], "limbs": [{}]},
@@ -112,8 +120,9 @@ class SameNumbers:
     def uniform(self, a=0, b=1, size=None):
         return self.one(a, b) if size is None else np.array([self.one(a, b) for _ in range(size)])
 
-    def integers(self, n):
-        return int(self.one() * n)
+    def integers(self, a, b=None, size=None):
+        a, b = (0, a) if b is None else (a, b)
+        return a + int(self.one() * (b - a)) if size is None else np.array([a + int(self.one() * (b - a)) for _ in range(size)])
 
     def gauss(self):
         if self.spare is not None:
@@ -129,9 +138,7 @@ class SameNumbers:
         return u * s
 
     def normal(self, mean=0, sd=1, size=None):
-        if (mean, sd) != (0, 1):         # sensor noise: the browser draws it elsewhere, and a robot without feedback does not feel it
-            return np.zeros(size)
-        return np.array([self.gauss() for _ in range(int(np.prod(size)))]).reshape(size)
+        return mean + sd * np.array([self.gauss() for _ in range(int(np.prod(size)))]).reshape(size)
 
 
 ALL = 0xffffffff
@@ -147,14 +154,20 @@ def same_numbers():
         return es.x + es.sigma * es.Y
 
     def run(trial, G_, seconds, n, rng, *a, **k):
+        k.pop("noise", None)                      # only robots without feedback practise here, and they do not feel it
         M = keep[2](trial, G_, seconds, n, rng, *a, **k)
         for _ in range(len(G_["freq"]) * n):      # the browser gives every walk a seed of its own
             rng.int()
         return M
     # the browser stops a walk when the robot has fallen; here it slides on until all others are done. Stop counting there too
+    # and sensor noise: every walk has a seed of its own
     text, after = textwrap.dedent(inspect.getsource(w.Sim.run)), "x, y, z = cur[:, 1 + r.fq], cur[:, 2 + r.fq], cur[:, 3 + r.fq]\n"
     assert text.count(after) == 1 and text.count("dx=x - x0, dy=y - y0") == 1, "Sim.run has changed: look at this again"
-    space = dict(vars(w))
+    noise, top = "rng.normal(0, noise, sg.shape) * [1, 1, 1, 5, 5, 5]", "nsub = max(1, int(round(CTRL_DT"
+    assert text.count(noise) == 1 and text.count(top) == 1, "Sim.run has changed: look at this again"
+    text = text.replace(noise, "noise * np.array([[g.gauss() for _ in range(6)] for g in own]) * [1, 1, 1, 5, 5, 5]")
+    text = text.replace(top, "own = [Same(rng.int()) for _ in range(P)] if noise else []\n    noise = noise if G_ is not None and np.any(G_['fb']) else 0\n    " + top)
+    space = dict(vars(w), Same=SameNumbers)
     exec(text.replace(after, after + "        hx, hy = (np.where(alive, x, hx), np.where(alive, y, hy)) if k else (x, y)\n").replace("dx=x - x0, dy=y - y0", "dx=hx - x0, dy=hy - y0"), space)
     old, w.Sim.run = w.Sim.run, space["run"]
     np.random.default_rng, w.CMA.ask, w.Trial.run = SameNumbers, ask, run
@@ -165,12 +178,29 @@ def same_numbers():
         w.Sim.run = old
 
 
+def exam(name, gait, servo, threads):
+    """The whole exam in small, on another servo if one is given."""
+    r, keep = w.load_robot(name), dict(w.EXAM)
+    if servo:
+        r = w.Robot({k: v for k, v in r.source.items()} | dict(servo=servo))
+    w.EXAM.update(SMALL)
+    try:
+        with same_numbers():
+            res, _ = w.evaluate(r, gait, threads)
+    finally:
+        w.EXAM.update(keep)
+    for k in ("seconds_to_learn", "walks_tried"):
+        res.pop(k)
+    return dict(servo=servo, result=res, rows=w.exam_rows(res))
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--threads", type=int, default=3)
     a.add_argument("--walks", type=int, default=3000)
+    a.add_argument("--tool")
     a = a.parse_args()
-    out = dict(version=w.__version__, robots={})
+    out = dict(version=w.__version__, tool=hashlib.sha256(TOOL.read_bytes()).hexdigest(), small=SMALL, robots={})
     for name in ROBOTS:
         r = w.load_robot(name)
         rng = np.random.default_rng(5)
@@ -221,13 +251,19 @@ def main():
         sc = w.scene_robot(r, st, [], meshes)
         o["scene"] = {k: sc[k] for k in ("nb", "root", "geoms", "color")} | dict(feet=[f["name"] for f in sc["feet"]])
         out["robots"][name] = o
-        print(name, f"{o['runs']['ideal']['distance'] / 10:.2f} m/s", flush=True)
+        o["exams"] = [exam(name, short(gait), sv, a.threads) for sv in [None, *SERVOS[name]]]
+        print(name, [x["result"]["verdict"] for x in o["exams"]], f"{o['runs']['ideal']['distance'] / 10:.2f} m/s", flush=True)
     dog = w.load_robot("dog")
     with same_numbers():
         g = w.train(dog, 800, False, 3, a.threads, log=lambda s: None)
         drive = w.learn_steering(dog, short(out["robots"]["dog"]["gait"]), a.threads)
         drive.pop("seconds")
-    out["steer"] = dict(robot="dog", drive=drive)
+        two, keep = w.load_robot("biped"), dict(w.STEER)          # two legs learn it in another way; a few rounds are enough to see that it is the same
+        w.STEER.update(back=2, turn=1)
+        legs2 = w.learn_steering(two, short(out["robots"]["biped"]["gait"]), a.threads)
+        w.STEER.update(keep)
+        legs2.pop("seconds")
+    out["steer"] = [dict(robot="dog", drive=drive, rounds={}), dict(robot="biped", drive=legs2, rounds=dict(back=2, turn=1))]
     out["search"] = dict(robot="dog", budget=800, seed=3, idea=g["idea"], evals=g["evals"], score=g["score"], best=[h[1] for h in g["history"]], freq=g["freq"], sin=g["sin"], off=g["off"])
     out["odd"] = dict(robot=ODD, body=body(w.Robot(ODD)))
     out["bad"] = []
@@ -237,11 +273,21 @@ def main():
             raise SystemExit(f"this robot should not work: {b}")
         except (w.Problem, ValueError, KeyError, TypeError) as e:
             out["bad"].append([b, str(e) if isinstance(e, w.Problem) else None])      # None: Python has no message of its own
-    base = dict(distance_10s=2.0, speed=.2, load=dict(a=.2, b=.3), fell=False, disturbed=dict(walked=95, worlds=100), fine_physics=dict(distance=1.9, fell=False),
-                play={"2": .18, "4": .1}, trunk_drags=0, slip=.01)
+    rise = dict(from_floor=True, from_height=.4, slippery=1.0, grippy=1.0, slippery_weak=1.0, grippy_weak=1.0)
+    stand = dict(held_no_grip=1.0, held_grip=1.0, held_no_grip_weak=1.0, held_grip_weak=1.0, load=dict(a=.1, b=.2), rise=rise)
+    worlds = dict(worlds=100, walked=95, calm=99, fell=4, median_distance=1.9, worst_distance=.1)
+    stop = dict(worlds=40, upright=39, again=39, creep=.01, turn_rate=None, fell_when=dict(walking=0, stopping=1, starting=0, turning=0))
+    base = dict(distance_10s=2.0, speed=.2, drift=.1, length=.25, load=dict(a=.2, b=.3), fell=False, disturbed=worlds, fine_physics=dict(distance=1.9, fell=False),
+                play={"2": .18, "4": .1}, trunk_drags=0, slip=.01, stand=stand, stop=stop, bumps=dict(height=.006, worlds=40, walked=38))
     out["judge"] = []
-    for change in ({}, dict(fell=True), dict(distance_10s=.05, speed=.005), dict(disturbed=dict(walked=40, worlds=100)), dict(fine_physics=dict(distance=.4, fell=False)),
-                   dict(play={"2": 0.0, "4": 0.0}, load=dict(a=.4, b=.555)), dict(play={"2": .05, "4": 0.0}, trunk_drags=.2, slip=.3),
+    for change in ({}, dict(fell=True), dict(distance_10s=.05, speed=.005), dict(distance_10s=-.5, speed=-.05, drift=3.0), dict(disturbed=worlds | dict(walked=40, calm=60, fell=55)),
+                   dict(disturbed=worlds | dict(walked=30, calm=40, fell=70)), dict(disturbed=worlds | dict(walked=70, calm=100, fell=0)), dict(disturbed=worlds | dict(median_distance=.2)),
+                   dict(disturbed=worlds | dict(median_distance=.11)), dict(disturbed=worlds | dict(median_distance=-.3)), dict(distance_10s=.3, speed=.03, length=.4), dict(fine_physics=dict(distance=.4, fell=False)),
+                   dict(load=dict(a=.4, b=.455)), dict(load=dict(a=.4, b=.555)), dict(stand=stand | dict(load=dict(a=.37, b=.2))), dict(stand=stand | dict(load=dict(a=.37, b=.6))),
+                   dict(stand=stand | dict(held_no_grip=.4)), dict(stand=stand | dict(held_no_grip=.4, held_grip=.3)), dict(stand=stand | dict(held_no_grip_weak=.5)),
+                   dict(stand=stand | dict(rise=rise | dict(slippery=.5))), dict(stand=stand | dict(rise=rise | dict(grippy=.5, from_floor=False))), dict(stand=stand | dict(rise=rise | dict(slippery=.5, grippy=.5))),
+                   dict(stand=stand | dict(rise=rise | dict(grippy_weak=.5))), dict(stand=stand | dict(rise=None)), dict(stop=None), dict(stop=stop | dict(upright=30, fell_when=dict(walking=1, stopping=2, starting=4, turning=3))),
+                   dict(stop=stop | dict(again=20)), dict(stop=stop | dict(creep=.15)), dict(steering=dict(rides=64, upright=50)), dict(bumps=dict(height=.006, worlds=40, walked=20)), dict(trunk_drags=.2, slip=.3),
                    dict(power=dict(ten_minutes=dict(grams=420)), weights=dict(trunk=.2), spare_kg=.15)):
         res = {**base, **change}
         out["judge"].append([res, w.judge(dog, res)])

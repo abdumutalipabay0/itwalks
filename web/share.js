@@ -76,24 +76,55 @@ async function through(u, stream, max = Infinity) {       // stops as soon as it
   return o
 }
 
-/** {robot, gait} -> '#walk=...' */
-export async function toHash(robot, gait) {
-  const u = new TextEncoder().encode(JSON.stringify({v: 1, r: robot, ...gait && {g: packGait(gait)}}))
-  try { return '#walk=z' + b64(await through(u, new CompressionStream('deflate-raw'))) } catch { return '#walk=j' + b64(u) }
+async function wrap(o) {
+  const u = new TextEncoder().encode(JSON.stringify(o))
+  try { return 'z' + b64(await through(u, new CompressionStream('deflate-raw'))) } catch { return 'j' + b64(u) }
 }
-/** '#walk=...' -> {robot, gait: nu => gait or null}, or null if there is no robot in the address. Throws Problem. */
-export async function fromHash(hash) {
-  const m = /^#walk=([jz])([\w-]*)$/.exec(hash)
-  if (!m) { if (hash.startsWith('#walk')) throw new Problem('the link is not complete'); return null }
+/** The object in '#key=...', or null if the address has no such thing. Throws Problem. */
+async function unwrap(hash, key) {
+  const m = /^#(\w+)=([jz])([\w-]*)$/.exec(hash)
+  if (!m || m[1] !== key) { if (hash.startsWith('#' + key)) throw new Problem('the link is not complete'); return null }
   if (hash.length > MAX_LINK) throw new Problem('the link is too long')
   let o
   try {
-    let u = un64(m[2])
-    if (m[1] === 'z') u = await through(u, new DecompressionStream('deflate-raw'), MAX_TEXT)
+    let u = un64(m[3])
+    if (m[2] === 'z') u = await through(u, new DecompressionStream('deflate-raw'), MAX_TEXT)
     o = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(u))
   } catch (e) { throw e instanceof Problem ? e : new Problem('the link is damaged or not complete') }
   if (!isObject(o) || o.v !== 1) throw new Problem('the link was made by another version of this page')
+  return o
+}
+const known = s => { if (s === undefined || typeof s === 'string' && !Object.keys(SERVOS).some(k => k.toLowerCase() === s.toLowerCase())) throw new Problem('the link names a servo this page does not know'); return s }
+
+/** {robot, gait} -> '#walk=...' */
+export const toHash = async (robot, gait) => '#walk=' + await wrap({v: 1, r: robot, ...gait && {g: packGait(gait)}})
+/** '#walk=...' -> {robot, gait: nu => gait or null}, or null if there is no robot in the address. Throws Problem. */
+export async function fromHash(hash) {
+  const o = await unwrap(hash, 'walk')
+  if (!o) return null
   const robot = clean(o.r)
-  if (typeof robot.servo === 'string' && !Object.keys(SERVOS).some(k => k.toLowerCase() === robot.servo.toLowerCase())) throw new Problem('the link names a servo this page does not know')
+  if (typeof robot.servo === 'string') known(robot.servo)
   return {robot, gait: nu => unpackGait(o.g, nu)}
+}
+
+// ---- a finished race: the robot, its servos, and per servo the gait and how far it came. No sentences: the page writes its own.
+const VERDICTS = ['DOES NOT WALK', 'WALKS, WITH PROBLEMS', 'WALKS'], MAX_RACERS = 4, MAX_WORLDS = 400
+/** {robot, need, entries} -> '#race=...' */
+export const raceToHash = async ({robot, need, entries}) => '#race=' + await wrap({v: 1, r: robot, n: Math.round(need * 100), e: entries.map(e => ({s: e.servo, m: Math.round(e.mass * K), ...e.cooks && {c: 1}, ...e.gait && {
+  g: packGait({...e.gait, drive: null}), d: e.distances.map(v => Math.round(v * 100)), w: VERDICTS.indexOf(e.result?.verdict), h: Math.round(Math.max(0, ...Object.values(e.result?.load || {})) * K), p: e.result?.problems?.length || 0, ...e.result?.power && {a: Math.round(e.result.power.walking * 100)}}}))})
+/** '#race=...' -> {robot, need, entries: nu => [entry]}, or null. Throws Problem. */
+export async function raceFromHash(hash) {
+  const o = await unwrap(hash, 'race')
+  if (!o) return null
+  const robot = clean(o.r), bad = () => { throw new Problem('the race in the link is damaged') }, whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b ? v : bad()
+  if (typeof robot.servo === 'string') known(robot.servo)
+  if (!Array.isArray(o.e) || !o.e.length || o.e.length > MAX_RACERS) bad()
+  const list = o.e.map(e => { if (!isObject(e)) bad(); const servo = known(pick.servo(e.s)); limits({servo, body: [], limbs: []}); return {e, servo} })
+  return {robot, need: whole(o.n, 0, 2000) / 100, entries: nu => list.map(({e, servo}) => {
+    const mass = whole(e.m, 1, 1000 * K) / K
+    if (e.g === undefined) return {servo, mass, cooks: e.c === 1, gait: null, result: null, distances: []}
+    if (!Array.isArray(e.d) || !e.d.length || e.d.length > MAX_WORLDS) bad()
+    return {servo, mass, cooks: false, gait: unpackGait(e.g, nu) || bad(), distances: e.d.map(v => whole(v, -5000, 10000) / 100),
+      result: {verdict: VERDICTS[whole(e.w, 0, 2)], load: {hottest: whole(e.h, 0, 10 * K) / K}, problems: Array(whole(e.p ?? 0, 0, 50)).fill(''), power: e.a === undefined ? null : {walking: whole(e.a, 0, 100000) / 100}}}
+  })}
 }

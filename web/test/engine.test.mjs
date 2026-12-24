@@ -9,7 +9,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import {fileURLToPath, pathToFileURL} from 'node:url'
-import {CMA, Rng, Walker, createEngine, eigh, judge, powerPlan, score, seeds, steerBasis, steerText} from '../engine.js'
+import {createHash} from 'node:crypto'
+import {CMA, EXAM, Rng, STEER, Walker, createEngine, eigh, examRows, judge, powerPlan, reach, score, seeds, steerBasis, steerText, withServo} from '../engine.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url)), ref = JSON.parse(fs.readFileSync(path.join(here, 'reference.json'), 'utf8'))
 const robot = n => JSON.parse(fs.readFileSync(path.join(here, '../../skills/itwalks/robots', n + '.json'), 'utf8'))
@@ -116,11 +117,61 @@ test('the same steering: what it is made of, a scripted ride, and the whole sear
     close({seconds: M.seconds, rms: M.torque_rms}, {seconds: want.ride.seconds, rms: want.ride.torque_rms}, .002, .002, `${n} ride`)
     if (!M.fell) close({dx: M.dx, dy: M.dy, yaw: M.yaw}, {dx: want.ride.dx, dy: want.ride.dy, yaw: want.ride.yaw}, .002, .002, `${n} ride`)
   }
-  const {robot: n, drive: want} = ref.steer, d = await engine().steer(robot(n), ref.robots[n].gait)
-  close(d, want, 1e-3, 1e-3, 'steer')
-  const ride = await engine().ride(robot(n), {...ref.robots[n].gait, drive: d})
-  assert.ok(ride.rides === 64 && ride.upright > 50, JSON.stringify(ride))
-  assert.match(steerText({steering: {...d, ...ride}}), /^back .* deg\/s; \d+ of 64 rides/)
+  const usual = {...STEER}
+  for (const {robot: n, drive: want, rounds} of ref.steer) {
+    Object.assign(STEER, rounds)
+    let d
+    try { d = await engine().steer(robot(n), ref.robots[n].gait) } finally { Object.assign(STEER, usual) }
+    close(d, want, 1e-3, 1e-3, `steer ${n}`)
+    if (n !== 'dog') continue
+    const ride = await engine().ride(robot(n), {...ref.robots[n].gait, drive: d})
+    assert.ok(ride.rides === 64 && ride.upright > 50, JSON.stringify(ride))
+    assert.match(steerText({steering: {...d, ...ride}}), /^back .* deg\/s; \d+ of 64 rides/)
+  }
+})
+
+test('the same exam: every test, number, verdict and word, on the robot\'s own servo, a weak and a strong one', {skip, timeout: 300000}, async t => {
+  const tool = createHash('sha256').update(fs.readFileSync(path.join(here, '../../skills/itwalks/scripts/itwalks.py'))).digest('hex')
+  if (tool !== ref.tool) t.diagnostic(`itwalks.py (${tool.slice(0, 12)}) is not the version that reference.json was made from (${ref.tool.slice(0, 12)}): run make_reference.py again`)
+  const usual = {...EXAM}
+  Object.assign(EXAM, ref.small)                  // fewer worlds, the same tests
+  try {
+    for (const n of NAMES) for (const {servo, result: want, rows} of ref.robots[n].exams) {
+      const {servos, seconds_to_learn, walks_tried, ...x} = await engine().exam(servo ? withServo(robot(n), servo) : robot(n), ref.robots[n].gait), what = `${n} on ${servo?.torque ?? servo ?? 'its own servo'}`
+      t.diagnostic(`${what}: ${x.verdict}, ${x.disturbed.walked} of ${x.disturbed.worlds}, stands at ${Math.max(...Object.values(x.stand.load))}, Python ${want.verdict}, ${want.disturbed.walked}`)
+      assert.deepEqual(Object.keys(x).sort(), Object.keys(want).sort(), what)
+      close(x, want, .002, .002, what)
+      assert.deepEqual([x.verdict, x.problems, examRows(x)], [want.verdict, want.problems, rows], what)
+    }
+  } finally { Object.assign(EXAM, usual) }
+})
+
+test('can it stand? The quick answer is the answer of the exam', {skip}, async () => {
+  for (const n of NAMES) for (const servo of ['SG90', 'MG996R', 'STS3215-12V']) {
+    const c = await engine().canStand(robot(n), {servo}), full = await engine().canStand(robot(n), {servo, worlds: EXAM.stand_worlds, seed: 9})
+    assert.equal(c.stands, full.stands, `${n} ${servo}`)
+    assert.ok(Math.abs(c.load - full.load) < .05 && c.mass > 0 && c.load === Math.max(...Object.values(c.loads)), `${n} ${servo} ${c.load} ${full.load}`)
+    assert.ok(c.stands ? c.says.every(s => s.length > 20) : /too weak|cooks/.test(c.says[0]), `${n} ${servo} ${c.says}`)
+  }
+})
+
+test('several servos learn side by side: same gait as alone, the weak one is out at once, and it can be stopped', {skip, timeout: 120000}, async () => {
+  const heavy = {...robot('dog'), body: [{shape: 'box', size: [.2, .1, .05], mass: 1.5}]}, seen = [], servos = ['SG90', 'MG996R', 'DS3218'], budget = 600
+  const rows = await engine().compare(heavy, servos, {budget, worlds: 12, onProgress: p => seen.push(p)}), [weak, a, b] = rows
+  assert.deepEqual(rows.map(r => r.servo), servos)
+  assert.ok(weak.out && !weak.gait && !weak.result && /too weak|cooks/.test(weak.out), String(weak.out))
+  assert.ok(a.mass < b.mass && a.distances.length === 12 && b.up.length === 12 && a.result.verdict && a.gait.freq > 0)
+  assert.ok(reach(a, 0) >= reach(a, .5) && reach(a, 1e9) === 0 && reach(weak, 0) === 0)
+  const alone = await engine().train(withServo(heavy, 'DS3218'), {budget})
+  assert.deepEqual([alone.sin, alone.freq], [b.gait.sin, b.gait.freq])
+  // both are seen learning before either is done
+  const first = i => seen.findIndex(p => p.index === i && p.phase === 'train'), done = i => seen.findIndex(p => p.index === i && p.phase === 'done')
+  assert.ok(first(1) < done(2) && first(2) < done(1) && done(1) > 0 && seen.some(p => p.index === 0 && p.phase === 'out' && p.why))
+  const stop = new AbortController(), t = performance.now()
+  setTimeout(() => stop.abort(), 500)
+  await assert.rejects(engine().compare(heavy, servos, {signal: stop.signal}), {name: 'AbortError'})
+  assert.ok(performance.now() - t < 2500)
+  await assert.rejects(engine().compare(heavy, ['no such servo']), {name: 'Problem'})
 })
 
 test('the same sketch, scene, live data, power plan and verdicts', {skip}, async () => {
@@ -147,7 +198,7 @@ test('Walker walks as far as the exam says, stops on command and gets up again',
     assert.ok(Math.abs(w.qpos[0] - want.runs.ideal.distance) < .15 * want.runs.ideal.distance, `${n} ${w.qpos[0]}`)
     assert.ok(!w.down && w.amps > .3 * want.runs.ideal.amps && w.amps < 2.5 * want.runs.ideal.amps_max)
     if (n === 'dog') {                        // and does what the stick says
-      const v = new Walker(engine().mj, await engine().live(robot(n), {...want.gait, drive: ref.steer.drive})), turned = s => { v.reset(); for (let i = 0; i < 60; i++) v.step(s); return v.feel()[2] }
+      const v = new Walker(engine().mj, await engine().live(robot(n), {...want.gait, drive: ref.steer[0].drive})), turned = s => { v.reset(); for (let i = 0; i < 60; i++) v.step(s); return v.feel()[2] }
       assert.ok(turned([0, 0, 1, 1]) > .5 && turned([0, 0, -1, 1]) < -.5)
       turned([0, 1, 0, 1]); for (let i = 0; i < 90; i++) v.step([0, 1, 0, 1])
       assert.ok(v.qpos[1] > .1, `went ${v.qpos[1]} m to the left`)

@@ -216,6 +216,155 @@ class Walking(unittest.TestCase):
             np.testing.assert_allclose(a[k], b[k], atol=1e-6, err_msg=k)
 
 
+TROT = """import math
+state = {"n": 0}                  # globals on purpose: every world must get its own copy
+def act(t, qpos, qvel, forward=1, turn=0):
+    state["n"] += 1
+    assert abs(state["n"] - 1 - t / .02) < .01, "shared state"
+    a = 2 * math.pi * G["freq"] * t
+    k = min(1, t / .4) * forward
+    W = [1, math.sin(a), math.cos(a), math.sin(2 * a), math.cos(2 * a)]
+    return [h + k * sum(c * G[n][j] for c, n in zip(W, ("off", "sin", "cos", "sin2", "cos2"))) for j, h in enumerate(HOME)]
+"""
+
+
+def splayed(kg, servo="MG996R"):
+    """Four stiff legs that stand at 45 degrees."""
+    leg = lambda n, x: dict(name=n, mirror=True, at=[x, .05, 0], links=[dict(axis="yaw", to=[0, .02, 0], range=[-30, 30]),
+                            dict(axis="roll", to=[0, .09, -.09], foot=dict(shape="sphere", radius=.01))])
+    return dict(name="frame", servo=servo, body=[dict(shape="box", size=[.24, .1, .04], mass=kg)], limbs=[leg("a", .09), leg("b", -.09)])
+
+
+def standing(r):
+    sim = w.Sim(w.with_play(r, r.play, fine=False), 4)
+    s = w.stand(r, sim, r.home[r.qadr], np.random.default_rng(1))
+    sim.close()
+    return s
+
+
+class Exam(unittest.TestCase):
+    def good(self):
+        """A result without any problem, to break in one place at a time."""
+        r = w.load_robot("dog")
+        return r, dict(distance_10s=2.5, speed=.25, fell=False, drift=0., trunk_drags=0., slip=0., length=.25, load=dict(a=.2), fine_physics=dict(distance=2.5, fell=False),
+                       disturbed=dict(worlds=100, walked=100, calm=100, fell=0, median_distance=2.5), bumps=dict(height=.006, worlds=40, walked=40),
+                       stop=dict(worlds=40, upright=40, again=40, creep=0., turn_rate=None, fell_when=dict(walking=0, stopping=0, starting=0, turning=0)),
+                       stand=dict(held_no_grip=1., held_grip=1., held_no_grip_weak=1., held_grip_weak=1., load=dict(a=.2),
+                                  rise=dict(from_floor=True, from_height=.3, slippery=1., grippy=1., slippery_weak=1., grippy_weak=1.)))
+
+    def test_each_rule_leads_to_its_verdict(self):
+        good, some, no = "WALKS", "WALKS, WITH PROBLEMS", "DOES NOT WALK"
+        fell = dict(walking=0, stopping=9, starting=0, turning=0)
+        for change, verdict, word in (
+                ({}, good, ""), (dict(fell=True), no, "ideal world"), (dict(speed=.009), no, "barely moves"),
+                (dict(disturbed=dict(walked=89, fell=11)), some, "Fragile"), (dict(disturbed=dict(walked=90, fell=10)), good, ""),
+                (dict(disturbed=dict(walked=20, calm=49, fell=80)), no, "falls by itself"), (dict(disturbed=dict(median_distance=.24)), some, "creeps"),
+                (dict(disturbed=dict(median_distance=.1)), no, "creeps"), (dict(load=dict(a=.37)), some, "overheat"), (dict(load=dict(a=.51)), no, "cooks"),
+                (dict(stand=dict(load=dict(a=.51))), no, "just standing"), (dict(stand=dict(held_grip=.4, held_no_grip=.4)), no, "cannot hold itself up"),
+                (dict(stand=dict(held_no_grip=.4)), no, "push sideways"), (dict(stand=dict(held_grip_weak=.4)), some, "fresh servos"),
+                (dict(stand=dict(rise=dict(slippery=0.))), some, "cannot get up"), (dict(stand=dict(rise=dict(grippy_weak=0.))), some, "gets up"),
+                (dict(stop=dict(upright=31, fell_when=fell)), some, "when it stops"), (dict(stop=None), some, "cannot be told to stop"),
+                (dict(stop=dict(creep=.2)), some, "stand still"), (dict(bumps=dict(walked=20)), some, "Flat floors only"),
+                (dict(steering=dict(rides=64, upright=50)), some, "command changes"), (dict(impossible=["cannot be built"]), no, "built"),
+                (dict(copies=dict(walked=0, worlds=40, hottest=.9, works_down_to=None)), good, "")):
+            with self.subTest(change):
+                r, res = self.good()
+                mix = lambda a, b: {**a, **{k: mix(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) and k != "load" else v for k, v in b.items()}}
+                out = w.judge(r, mix(res, change))
+                self.assertEqual(out["verdict"], verdict, out["problems"])
+                self.assertIn(word, " ".join(out["problems"]))
+
+    def test_a_robot_too_heavy_for_its_servos_cannot_stand(self):
+        light, heavy = standing(w.Robot(splayed(.3))), standing(w.Robot(splayed(4)))
+        self.assertEqual((light["held_no_grip"], light["held_grip_weak"], light["rise"]["slippery"]), (1, 1, 1))
+        self.assertTrue(light["rise"]["from_floor"])
+        self.assertGreater(heavy["held_grip"], .9)                # the floor pushes back and hides it ...
+        self.assertLess(max(heavy["held_no_grip"], heavy["rise"]["grippy"]), .1)         # ... until a foot has to slide
+        self.assertIsNone(standing(w.load_robot("biped"))["rise"])
+
+    def test_folding_ends_with_the_trunk_on_the_floor_and_the_feet_in_place(self):
+        r = w.load_robot("crab")
+        poses, lies = w.fold(r, r.home[r.qadr])
+        self.assertTrue(lies)
+        np.testing.assert_allclose(poses[0], r.home[r.qadr])
+        self.assertTrue((poses >= r.range[:, 0] - 1e-9).all() and (poses <= r.range[:, 1] + 1e-9).all())
+
+    def test_all_faults_are_in_every_world(self):
+        r, g = dog()
+        sim = w.Sim(w.with_play(r, 2, fine=False), 4)
+        W, seen = w.worlds(sim.r, 12, np.random.default_rng(0)), {}
+
+        class Spy(w.Own):
+            def run(self, sim, n, seconds, stick=None, **kw):
+                seen.update(kw)
+                return super().run(sim, n, seconds, stick, **kw)
+        M = w.hard(Spy(g), sim, 12, np.random.default_rng(0), models=W)
+        sim.close()
+        np.testing.assert_allclose(np.linalg.norm(sum(seen["push"].values()), axis=1), .2)
+        self.assertEqual(set(seen["latency"]), {0, 1, 2})
+        self.assertGreater(seen["noise"], 0)
+        self.assertGreater(np.ptp([m.geom_friction[0, 0] for m in W]), .1)
+        self.assertGreater(np.ptp([m.actuator_gainprm[0, 0] / m.actuator_forcerange[0, 1] for m in W]), 1)
+        self.assertTrue((M["load"] <= M["own"] + 1e-9).all())
+
+    def foreign(self, t, gait=None, text=TROT, xml=lambda s: s):
+        r, g = dog()
+        w.export_xml(r, Path(t, "robot.xml"))
+        Path(t, "robot.xml").write_text(xml(Path(t, "robot.xml").read_text(encoding="utf-8")), encoding="utf-8")
+        Path(t, "own.py").write_text(w.controller(r, g), encoding="utf-8")
+        Path(t, "act.py").write_text(f"G = {json.dumps({k: g[k] for k in (*w.WAVES, 'freq')})}\nHOME = {r.home[r.qadr].tolist()}\n" + text, encoding="utf-8")
+        return str(Path(t, "robot.xml"))
+
+    def test_three_ways_to_hand_in_the_same_robot_give_the_same_walk(self):
+        r, g = dog()
+        with tempfile.TemporaryDirectory() as t:
+            xml, dist = self.foreign(t), []
+            f = w.Robot(xml, "flat", "MG996R", foreign=True)
+            for c in (g, w.Outside(Path(t, "own.py"), f), w.Outside(Path(t, "act.py"), f)):
+                robot = r if isinstance(c, dict) else f
+                sim = w.Sim(robot, 2)
+                dist.append(w.walker_for(c).run(sim, 2, 3.0)["distance"])
+                sim.close()
+            np.testing.assert_allclose(dist[1], dist[0], atol=.03)
+            np.testing.assert_allclose(dist[2], dist[0], atol=.03)
+
+    def test_exam_command(self):
+        with tempfile.TemporaryDirectory() as t:
+            xml = self.foreign(t)
+            code, out, err = run("exam", xml, f"{t}/act.py", "--servo", "MG996R", "--threads", "4", "--json")
+            res = json.loads(out)
+            self.assertEqual(code, 0 if res["verdict"] == "WALKS" else 1, err)
+            for k in ("verdict", "problems", "disturbed", "stop", "stand", "bumps", "copies", "spare_kg", "load", "needs", "replaced", "exam_version"):
+                self.assertIn(k, res)
+            self.assertEqual(res["needs"], dict(joint_angles=False, motion_sensor=False))
+            self.assertEqual((res["disturbed"]["worlds"], res["fell"]), (100, False))
+            code, out, _ = run("exam", xml, f"{t}/own.py", "--keep-servo", "--threads", "4")
+            self.assertIn("All faults at once", out)
+            self.assertIn("kept: the file's torque limits", out)
+
+    def test_exam_says_what_is_wrong_with_the_files(self):
+        with tempfile.TemporaryDirectory() as t:
+            xml, servo = self.foreign(t), ("--servo", "MG996R")
+            self.assertIn("--keep-servo", run("exam", xml, f"{t}/act.py")[2])
+            for text, word in (("x = 1", "needs a function act"), ("def act(t, q, v): return [0, 0]", "12 finite numbers"), ("def act(t, q, v): return 1 / 0", "ZeroDivisionError"),
+                               ("def act(:", "cannot read"), ("import nothing_here", "does not load")):
+                with self.subTest(text):
+                    Path(t, "bad.py").write_text(text)
+                    code, _, err = run("exam", xml, f"{t}/bad.py", *servo)
+                    self.assertEqual(code, 2)
+                    self.assertIn(word, err)
+            self.assertEqual(run("exam", f"{t}/none.xml", f"{t}/act.py", *servo)[0], 2)
+
+    def test_a_file_cannot_bring_its_own_physics(self):
+        cheat = lambda s: s.replace('<option ', '<option gravity="0 0 -2" ', 1).replace('<body name="base"', '<body name="rail" pos="0 0 3"/>\n<body name="base" gravcomp="1"', 1)
+        with tempfile.TemporaryDirectory() as t:
+            f = w.Robot(self.foreign(t, xml=cheat), "flat", "MG996R", foreign=True)
+            self.assertAlmostEqual(f.model.opt.gravity[2], -9.81)
+            self.assertFalse(f.model.body_gravcomp.any())
+            self.assertEqual(len(f.facts["notes"]), 3)
+            self.assertAlmostEqual(f.mass, dog()[0].mass, places=3)
+
+
 class Steering(unittest.TestCase):
     def test_a_dog_learns_to_steer(self):
         r, g = dog()
@@ -297,14 +446,11 @@ class Power(unittest.TestCase):
 
     def test_a_dog_can_carry_something_but_not_everything(self):
         r, g = dog()
-        sim = w.Sim(r, 4)
-        kg, more = w.spare_weight(r, g, sim)
+        kg, more, check = w.spare_weight(r, g, .1, 4)
         self.assertGreater(kg, 0)
+        self.assertGreaterEqual(check["walked"], .9 * check["worlds"])        # the figure held in new worlds with all faults
         weak = w.load_robot("dog", servo_name="SG90")              # a fifth of the torque
-        weak_sim = w.Sim(weak, 4)
-        self.assertLess(w.spare_weight(weak, g, weak_sim)[0], kg)
-        sim.close()
-        weak_sim.close()
+        self.assertLess(w.spare_weight(weak, g, .1, 4)[0], kg)
 
     def test_a_trunk_lighter_than_its_battery_is_reported(self):
         r, g = dog()

@@ -21,7 +21,7 @@ export function pairChoices(base) {
 }
 export const countServos = base => (base.limbs || []).reduce((n, l) => n + (l?.links?.length || 0) * (l?.mirror ? 2 : 1), 0)
 
-export const neutral = base => ({pairs: legPairs(base).length, leg: 1, size: 1, load: 1, servo: typeof base.servo === 'string' ? servoName(base.servo) : base.servo ? 'custom' : 'MG996R', color: /^#[0-9a-f]{6}$/i.test(base.color) ? base.color : '#ed7338', name: String(base.name ?? 'robot')})
+export const neutral = base => ({pairs: legPairs(base).length, leg: 1, size: 1, load: 1, extra: 0, servo: typeof base.servo === 'string' ? servoName(base.servo) : base.servo ? 'custom' : 'MG996R', color: /^#[0-9a-f]{6}$/i.test(base.color) ? base.color : '#ed7338', name: String(base.name ?? 'robot')})
 const servoName = s => Object.keys(SERVOS).find(k => k.toLowerCase() === s.toLowerCase()) || s
 
 /** base + sliders -> a new robot.json. With neutral sliders it is the base itself, number for number. */
@@ -38,6 +38,14 @@ export function derive(base, p) {
     for (const l of o.limbs) { if (l.at) l.at = scale(l.at, p.size); if (!l.mirror) for (const k of l.links) for (const f of ['to', 'from']) if (k[f]) k[f] = scale(k[f], p.size) }      // a spine or a tail belongs to the body
   }
   if (p.load !== 1) for (const s of o.body) if (!s.ghost) { if (s.mass !== undefined) s.mass = r4(s.mass * p.load); else s.density = r4((s.density ?? 600) * p.load) }
+  return carry(o, p.extra)
+}
+/** The robot with `kg` more on its back: a flat grey block, as heavy for its size as a battery. */
+export function carry(robot, kg) {
+  if (!kg) return robot
+  const o = structuredClone(robot), solid = o.body.filter(s => !s.ghost), vol = s => isVec(s.size) ? s.size[0] * s.size[1] * s.size[2] : (s.radius || .01) ** 3, big = solid.reduce((a, b) => vol(b) > vol(a) ? b : a, solid[0]), a = Math.cbrt(kg / 2000 / 1.2)
+  const [x, y, z] = big?.at || [0, 0, 0], top = isVec(big?.size) ? big.size[2] / (big.shape === 'box' || big.shape === undefined || big.shape === 'ellipsoid' ? 2 : 1) : big?.radius || 0
+  o.body.push({shape: 'box', at: [r4(x), r4(y), r4(z + top + .3 * a)], size: [r4(2 * a), r4(a), r4(.6 * a)], mass: r4(kg), color: '#545e6e'})
   return o
 }
 
