@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>itwalks: teach a robot to walk, in your browser</title>
-<meta name="description" content="Pick an animal, change its legs, its weight and its servos, and press the button. It learns to walk in a physics simulation in your browser. Then drive it, and take the Arduino sketch with you. Free and open source.">
+<title>itwalks: which servos does my walking robot need?</title>
+<meta name="description" content="Set the size and the weight of your robot. Copies of it on different hobby servos learn to walk in your browser, then race, and you see the lightest servo that does the job. Drive it, and take the Arduino sketch with you. Free and open source.">
 <meta name="theme-color" content="#e9edf1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="lab.css">
+<link rel="stylesheet" href="lab.css"><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="modulepreload" href="lab.js"><link rel="modulepreload" href="start.js"><link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="race.js"><link rel="modulepreload" href="scene.js">
 </head><body data-mode="design">
 <main id="stage">
@@ -18,6 +18,11 @@
   <p id="caption"></p>
   <p id="say" role="status"></p>
  </div>
+ <section id="sample" class="card" aria-labelledby="sampleHead" hidden>
+  <p><b class="pill">Example</b> <span id="sampleAsk"></span></p>
+  <h2 id="sampleHead"></h2><p id="sampleWhy"></p>
+  <div><button type="button" id="sampleAll">See all numbers</button><button type="button" id="samplePause" class="text" hidden>Pause</button></div>
+ </section>
  <div id="drive" class="card on-drive">
   <div id="pad" role="group" aria-label="Steering">
    <button data-go="sl" aria-label="Step left" title="Step left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><small>Q</small></button>
@@ -35,8 +40,8 @@
  <header><a id="home" href="./"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4572e"/><path d="M7 25l4-8-2-6h14l-2 6 4 8" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>itwalks</a><a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a></header>
 
  <section id="design" class="in-design">
-  <h1>Teach a robot to walk</h1>
-  <p class="lead">Pick an animal, change it, press the button. It learns right here in your browser, by trying thousands of walks.</p>
+  <h1>Find the servos for your walking robot</h1>
+  <p class="lead">Give it your size and weight. Copies on different servos learn to walk right here in your browser, then race.</p>
   <div id="zoo" role="radiogroup" aria-label="Animal"></div>
   <div id="knobs">
    <div class="row" id="legsRow"><span id="legsLabel">Legs</span><div id="legs" class="seg" role="radiogroup" aria-labelledby="legsLabel"></div></div>
@@ -75,13 +80,15 @@
  </section>
 
  <section id="race" class="in-race">
-  <h1 id="raceTitle">Which servos do I need?</h1>
+  <p id="raceTag" hidden><b class="pill"></b> <span></span></p>
+  <label class="slide" id="needRow">It has to walk, in 10 s<output id="oNeed"></output><input id="need" type="range" min="0.2" max="5" step="0.1" value="1"></label>
+  <h1 id="raceTitle" tabindex="-1">Which servos do I need?</h1>
   <p class="lead" id="raceLead" role="status"></p>
+  <div id="fixes" hidden></div>
   <div id="lanes"></div>
   <div class="take" id="raceTake" hidden><button id="raceLink" class="dark">Copy link</button><button id="raceUse"></button></div>
   <p class="small" id="raceSays" hidden></p>
   <div id="ask">
-   <label class="slide">It has to walk, in 10 s<output id="oNeed"></output><input id="need" type="range" min="0.2" max="5" step="0.1" value="1"></label>
    <label class="slide">Extra weight on its back<output id="oExtra"></output><input id="extra" type="range" min="0" max="1000" step="50" value="0"></label>
    <p class="small" id="askSays"></p>
   </div>
@@ -105,7 +112,7 @@
  <div id="act">
   <div id="hold" class="in-design in-json" role="status"><p></p><div class="bar"><i></i></div></div>
   <div id="notes" class="in-design in-json" role="status"></div>
-  <div class="in-design in-json"><button id="teach" class="go">Teach it to walk</button><button id="which">Which servos do I need?</button><p class="small"><span id="teachSays"></span> <button id="edit" class="text">Edit the JSON</button></p></div>
+  <div class="in-design in-json"><button id="which" class="go">Which servos do I need?</button><button id="teach">Teach it to walk</button><p class="small"><span id="teachSays"></span> <button id="edit" class="text">Edit the JSON</button></p></div>
   <div class="in-learn"><button id="stop">Stop</button><button id="enough" hidden>Good enough, take the best</button></div>
   <div class="in-result"><button id="change" class="go">Change it</button><button id="again">Teach it again</button><button id="toRace" hidden>Back to the race</button></div>
   <div class="in-race"><button id="raceGo" class="go">Race</button><button id="raceStop" hidden>Stop</button><button id="raceBack">Back</button></div>

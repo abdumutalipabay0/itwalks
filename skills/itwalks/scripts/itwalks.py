@@ -19,6 +19,7 @@ import subprocess
 import sys
 import time
 import types
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 if sys.version_info < (3, 11):
@@ -67,7 +68,7 @@ SERVOS = {
 PACE, HEAT = 8.0, 14.0      # how much the search values speed, and cool motors
 HOT = 0.33                  # a servo that averages more than about a third of its stall torque overheats
 IDLE = dict(pwm=(.14, .36), bus=(.06, .14))     # share of its stall current that a servo draws without load, where nobody lists it
-# The exam. Every number has its reason in EXAM.md; the search never sees these worlds.
+# The exam. Every number has its reason in validation/EXAM.md of the repository; the search never sees these worlds.
 EXAM = dict(worlds=100, seconds=10.0, friction=(.5, 1.2), mass=.2, strength=(.7, 1.0), stiff=(5, 10), delay=3, noise=.01, tilt=.03,
             nudge=.2, nudge_time=(4.0, 7.0), nudge_lasts=.1,                 # m/s, s, s
             clean=.9, half=.5,                                               # share of worlds: below `clean` a problem, below `half` it does not walk
@@ -75,7 +76,8 @@ EXAM = dict(worlds=100, seconds=10.0, friction=(.5, 1.2), mass=.2, strength=(.7,
             slow=(.02, .1), still=(.01, .05),                                # m/s and body lengths/s: a problem, does not walk
             few=40, copies=(.45, .60), ladder=(.9, .8, .7, .6, .5, .4, .3), ladder_worlds=12,
             bump=.006, loads=(.1, .2, .3, .4, .5, .75, 1.0), load_worlds=16, load_check=48,
-            no_grip=.1, grip=1.0, slippery=.3, grippy=1.2, weak=.7, stand_worlds=16, held=.75, risen=.85, level=.9)
+            no_grip=.1, grip=1.0, slippery=.3, grippy=1.2, weak=.7, stand_worlds=16, held=.75, risen=.85, level=.9,
+            sunk=.003)                                                       # m that overlapping parts may sink deeper than drawn
 PRINTED = 600.0             # kg/m3: a 3D-printed part, walls and infill, not solid plastic
 
 
@@ -94,7 +96,9 @@ def servo(ref):
         missing = {"torque", "speed", "mass"} - set(ref)
         if missing:
             raise Problem(f"custom servo needs {sorted(missing)} (N*m, rad/s, kg)")
-        return dict(size=(.03, .02, .03), name="custom", **ref) if "size" not in ref else dict(name="custom", **ref)
+        if not all(isinstance(ref[k], (int, float)) and ref[k] > 0 for k in ("torque", "speed", "mass")):
+            raise Problem("custom servo: torque, speed and mass must be numbers above 0 (N*m, rad/s, kg)")
+        return dict(dict(size=(.03, .02, .03), name="custom"), **ref)
     for name, s in SERVOS.items():
         if name.lower() == str(ref).lower():
             return dict(name=name, **s)
@@ -157,6 +161,22 @@ def vec(v, what, n=3):
     if not (isinstance(v, (list, tuple)) and len(v) == n and all(isinstance(x, (int, float)) for x in v)):
         raise Problem(f"{what} must be {n} numbers in meters, got {v!r}")
     return np.array(v, float)
+
+
+SHAPE = {"shape", "size", "at", "rotate", "radius", "length", "width", "from", "to", "mass", "density", "color", "ghost", "name", "about"}
+LIMB = {"name", "links", "mirror", "on", "at", "color", "servo", "about"}
+LINK = SHAPE | {"axis", "range", "servo", "foot", "extra"}
+
+
+def known_keys(d, allowed, where):
+    """A misspelled `mass` would otherwise be a wrong robot with a right verdict."""
+    if not isinstance(d, dict):
+        raise Problem(f"{where}: expected {{...}}, got {d!r}")
+    if set(d) - allowed:
+        raise Problem(f"{where}: unknown key(s) {sorted(set(d) - allowed)}; it can have {sorted(allowed)}")
+    for k in ("mirror", "ghost"):
+        if not isinstance(d.get(k, False), bool):
+            raise Problem(f"{where}: {k} must be true or false without quotes, got {d[k]!r}")
 
 
 def add_shape(body, s, where, color, flip=1.0, collide=True):
@@ -237,9 +257,11 @@ def build_spec(robot):
     root.quat = [math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
     root.add_freejoint(name="free")
     for i, sh in enumerate(robot["body"]):
+        known_keys(sh, SHAPE, f"body[{i}]")
         add_shape(root, sh, f"body[{i}]", color)
     bodies, meta = {}, []
     for li, limb in enumerate(robot["limbs"]):
+        known_keys(limb, LIMB, f"limbs[{li}]")
         name = limb.get("name", f"limb{li}")
         links = limb.get("links")
         if not links:
@@ -257,8 +279,11 @@ def build_spec(robot):
             col = rgba(limb.get("color"), color[:3])
             for k, ln in enumerate(links):
                 where = f"limb {name} link {k}"
+                known_keys(ln, LINK, where)
                 ax = ln.get("axis", "pitch")
                 ax = np.array(AXES[ax] if isinstance(ax, str) and ax in AXES else vec(ax, f"{where} axis"), float)
+                if np.linalg.norm(ax) < 1e-6:
+                    raise Problem(f"{where}: axis must not be [0, 0, 0]")
                 ax = ax / np.linalg.norm(ax) * ([-1, 1, -1] if flip < 0 else [1, 1, 1])
                 sv = servo(ln.get("servo", limb.get("servo", dflt)))
                 add_servo(parent, pos, sv, ax)
@@ -277,6 +302,7 @@ def build_spec(robot):
                 else:
                     pos = np.zeros(3)
                 for sh in ln.get("extra", []) + ([ln["foot"]] if "foot" in ln else []):
+                    known_keys(sh, SHAPE, f"{where} foot or extra")
                     sh = dict(sh)
                     if "at" not in sh and "to" not in sh:
                         sh["at"] = list(pos * [1, flip, 1])
@@ -292,13 +318,15 @@ def build_spec(robot):
 
 def import_spec(path, sv, facts=None):
     """Any legged MJCF or URDF: keep its shape and mass, give its joints servos. facts: a dict to fill with what the exam of
-    somebody else's robot has to know; the file's own physics is then replaced too, and the drives are kept if `sv` is None."""
+    somebody else's robot has to know; the file's own physics is then replaced too, and the drives are kept if `sv` is None.
+    Also returns what the person should know (notes) and what the simulation does not take from the file (doubts), in words, and parts without grip."""
     s = mujoco.MjSpec.from_file(str(path))
     s.compiler.fusestatic = False       # a URDF's trunk would otherwise be glued to the world
     s.compiler.discardvisual = False
-    if facts is not None:
-        for i, j in enumerate(s.joints):
-            j.name = j.name or f"joint{i}"
+    for kind, things in (("body", s.bodies[1:]), ("joint", s.joints)):       # files may leave names out
+        taken = {x.name for x in things}
+        for i, x in enumerate(things):
+            x.name = x.name or (f"unnamed_{kind}{i}" if f"{kind}{i}" in taken else f"{kind}{i}")
     probe = s.compile()
     home = {}
     key = next((k for k in s.keys if k.name in ("home", "stand", "standing")), None) or (list(s.keys) or [None])[0]
@@ -314,20 +342,24 @@ def import_spec(path, sv, facts=None):
         root.add_freejoint(name="free")
         if facts is not None:
             probe = s.compile()
+    if probe.body_mass[probe.body(root.name).id] == 0:   # base_footprint and the like: an empty link that carries the real trunk
+        s.compiler.fusestatic = True
     for g in [*s.worldbody.geoms, *s.lights]:            # our own floor and light
         s.delete(g)
     if facts is not None:
         facts.update(probe=probe, notes=neutral(s, probe, root))
-    act = {}
-    for a in list(s.actuators):
-        i = probe.actuator(a.name).id if a.name else None
-        if i is not None and probe.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT:
+    act, notes, doubts, one_way = {}, [], [], []
+    for i, a in enumerate(list(s.actuators)):            # by place: they need not have names
+        if probe.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT:
             lim = 0.0
             if probe.actuator_forcelimited[i]:
                 lim = abs(probe.actuator_forcerange[i]).max()
             elif probe.actuator_ctrllimited[i] and probe.actuator_biastype[i] == 0:
                 lim = abs(probe.actuator_ctrlrange[i] * probe.actuator_gainprm[i, 0]).max()
             act[probe.actuator_trnid[i, 0]] = lim * abs(probe.actuator_gear[i, 0])
+            lo, hi = probe.actuator_forcerange[i] if probe.actuator_forcelimited[i] else probe.actuator_ctrlrange[i] if probe.actuator_biastype[i] == 0 else (0, 0)
+            if max(-lo, hi) > 1.5 * min(-lo, hi):
+                one_way.append(probe.joint(probe.actuator_trnid[i, 0]).name)
         s.delete(a)
     for sen in list(s.sensors):
         s.delete(sen)
@@ -356,7 +388,24 @@ def import_spec(path, sv, facts=None):
                 meta[probe.joint(j).name]["speed"] = float(np.clip(lim / damp, 1, 60))
     if not meta:
         raise Problem(f"{path}: no torque limits in the file. Say which servo it uses, e.g. --servo STS3215")
-    return s, meta, home
+    if sv:
+        notes.append(f"The weight stays as in the file. If its motors do not weigh {sv['mass'] * 1000:.0f} g each like the {sv['name']}, correct the masses.")
+    else:
+        if one_way:
+            doubts.append(f"In the file {len(one_way)} of {len(meta)} motors are stronger one way than the other ({', '.join(one_way[:4])}), but they were simulated equally strong both ways. Do not trust this result.")
+        fast = {}
+        if Path(path).suffix.lower() == ".urdf":         # MuJoCo skips the speed limits of a URDF
+            fast = {j.get("name"): float(x.get("velocity") or 0) for j in ET.parse(path).iter("joint") for x in j.iter("limit")}
+        for n, x in meta.items():
+            x["speed"] = fast.get(n) or x["speed"]
+        known = [x["speed"] for x in meta.values() if x["speed"]]
+        if known:
+            notes.append(f"Motor speeds come from the file: {'' if min(known) == max(known) else f'{min(known):.3g} to '}{max(known):.3g} rad/s. If those were only filled in, name the servo with --servo.")
+        if len(known) < len(meta):
+            notes.append(f"The file gives no speed for {len(meta) - len(known)} of {len(meta)} motors: 20 rad/s without load is assumed.")
+    # a part decides about its friction only if it outranks the floor; otherwise the larger value of the two counts, as here
+    mu = {probe.body(probe.geom_bodyid[g]).name: 0.0 if probe.geom_condim[g] == 1 else float(probe.geom_friction[g, 0]) for g in range(probe.ngeom) if probe.geom_priority[g] > 0}
+    return s, meta, home, (notes, doubts, {b: v for b, v in mu.items() if v < EXAM["friction"][0]})
 
 
 def neutral(s, probe, root):
@@ -399,6 +448,7 @@ class Robot:
         """foreign: somebody else's file with its own controller, for `exam`. Nothing about its pose is changed."""
         self.source, self.terrain, self.max_load = source, terrain, HOT
         self.facts, self.servo_name = {} if foreign else None, servo_name
+        self.notes, self.doubts, slick = [], [], {}       # about an imported file, in words. A doubt also goes into the verdict
         home = {}
         if isinstance(source, dict):
             r = json.loads(json.dumps(source))
@@ -417,10 +467,14 @@ class Robot:
             self.spec, self.servos, _ = build_spec(r)
         else:
             self.name = Path(source).stem
-            self.spec, self.servos, home = import_spec(source, servo(servo_name) if servo_name else None, self.facts)
+            self.spec, self.servos, home, (self.notes, self.doubts, slick) = import_spec(source, servo(servo_name) if servo_name else None, self.facts)
         # degrees of free play in every servo: hobby gears have some; a robot that comes with its own motors, little
         self.play = 0.5 if any(v["name"] == "from model" for v in self.servos.values()) else 2.0
         self._finish(home)
+        mu = [slick[b] for b in {self.model.body(self.model.geom_bodyid[g]).name for _, _, gs in self.feet for g in gs} if b in slick]
+        if mu:
+            self.doubts.append(f"In the file the feet have {f'a friction of only {min(mu):g}' if min(mu) else 'no friction at all'}, but the floor here gives them {EXAM['friction'][0]} to {EXAM['friction'][1]}. "
+                               "Real feet need that grip too: rubber, not bare plastic.")
 
     def _finish(self, home):
         s = self.spec
@@ -492,13 +546,17 @@ class Robot:
         self.home, self.bent = q, False
         d.qpos[:] = q
         mujoco.mj_forward(m, d)
+        # `height` is that of the trunk. Its frame may lie on the floor or above its back: then `lift` is what is missing to the middle of the trunk
+        trunk = [g for g in self.solid if m.body_weldid[m.geom_bodyid[g]] == m.body_weldid[self.root]]
+        mid = (min(lowest(m, d, g) for g in trunk) + max(2 * d.geom_xpos[g, 2] - lowest(m, d, g) for g in trunk)) / 2 if trunk else d.subtree_com[self.root, 2]
+        self.lift = 0.0 if .6 * mid < q[self.fq + 2] < 1.6 * mid else float(mid - q[self.fq + 2])
         self._feet(m, d)
         if self.facts is None:
             self._bend(m, d)
         q = self.home
         d.qpos[:] = q
         mujoco.mj_forward(m, d)
-        self.height = float(d.xpos[self.root, 2])
+        self.height = float(d.xpos[self.root, 2]) + self.lift
         self.com0 = d.subtree_com[self.root].copy()
         lo = np.min([d.geom_xpos[g] for g in self.solid], 0)
         hi = np.max([d.geom_xpos[g] + m.geom_rbound[g] for g in self.solid], 0)
@@ -560,7 +618,7 @@ class Robot:
                 d.qpos[:] = self.home
                 mujoco.mj_forward(m, d)
                 R0, local = d.xmat[b].reshape(3, 3).copy(), d.xmat[b].reshape(3, 3).T @ (p - d.xpos[b])
-                goal = p + [0, 0, depth * self.home[self.fq + 2]]
+                goal = p + [0, 0, depth * (self.home[self.fq + 2] + self.lift)]
                 for _ in range(80):
                     d.qpos[:] = q
                     mujoco.mj_kinematics(m, d)
@@ -579,7 +637,7 @@ class Robot:
                 err, cost = np.linalg.norm(e), np.abs(q[self.qadr] - self.home[self.qadr]).max()
                 # knees may bend either way; prefer the way the joint limits suggest
                 cost -= .2 * (np.sign(mid) @ ((q - self.home)[self.qadr] * use) > 0)
-                if err < .01 * self.home[self.fq + 2] and (found is None or cost < found[0]):
+                if err < .01 * (self.home[self.fq + 2] + self.lift) and (found is None or cost < found[0]):
                     found = (cost, q[self.qadr].copy())
                     if trial == 0:
                         break
@@ -594,13 +652,13 @@ class Robot:
     def _straight(self, J, Jr):
         """Can this foot be pulled up without swinging it forward or tilting it? If not, the leg is straight."""
         pitch = np.abs(self.axis_world[:, 1]) * (np.abs(J).max(0) > 1e-6) > .7
-        hold = [J[0], Jr[1] * self.home[self.fq + 2]] if pitch.sum() >= 3 else [J[0]]
+        hold = [J[0], Jr[1] * (self.home[self.fq + 2] + self.lift)] if pitch.sum() >= 3 else [J[0]]
         A = np.array(hold)[:, pitch]
         if pitch.sum() < 2:
             return False
         up = J[2, pitch]
         up = up - np.linalg.lstsq(A.T, up, rcond=1e-3)[0] @ A
-        return np.linalg.norm(up) < .12 * self.home[self.fq + 2]
+        return np.linalg.norm(up) < .12 * (self.home[self.fq + 2] + self.lift)
 
     def _feet(self, m, d):
         """A foot is an end of the tree whose lowest point stands on the floor (within 15% of height)."""
@@ -614,7 +672,7 @@ class Robot:
                 continue
             g = min(gs, key=lambda g: lowest(m, d, g))
             z = lowest(m, d, g)
-            if z < .15 * self.home[self.fq + 2] + .004:
+            if z < .15 * (self.home[self.fq + 2] + self.lift) + .004:
                 p = d.geom_xpos[g].copy()
                 p[2] = z
                 self.feet.append((b, p, [x for x in gs]))
@@ -1094,7 +1152,7 @@ class Sim:
             x, y, z = cur[:, 1 + r.fq], cur[:, 2 + r.fq], cur[:, 3 + r.fq]
             sg = self.signals(cur[:, 1:1 + nq], cur[:, 1 + nq:1 + nq + nv])
             up = np.cos(sg[:, 0]) * np.cos(sg[:, 1])
-            hgt = z - r.ground(x, y)
+            hgt = z + r.lift * up - r.ground(x, y)
             ok = alive & ~bad & (up > .5) & (hgt > low * height) & (hgt < 2.2 * height + .05)
             t_alive += ok * CTRL_DT
             dist = np.where(ok, x - x0, dist)
@@ -1826,8 +1884,9 @@ def live(robot, gait, balls=3):
     """What the 3D page needs to simulate this robot by itself: the model as XML and the gait. None if the model needs mesh files."""
     s, m = robot.spec.copy(), robot.model
     for b in s.bodies[1:]:                       # weights stay as they are when the decoration goes
-        i = m.body(b.name).id
-        b.explicitinertial, b.mass, b.ipos, b.iquat, b.inertia = 1, m.body_mass[i], m.body_ipos[i], m.body_iquat[i], m.body_inertia[i]
+        i = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, b.name)
+        b.explicitinertial, b.mass, b.ipos, b.iquat, b.inertia = (1, m.body_mass[i], m.body_ipos[i], m.body_iquat[i], m.body_inertia[i]) if i >= 0 else (
+            1, 0, [0, 0, 0], [1, 0, 0, 0], [0, 0, 0])        # it was merged into its parent, which has its weight
         b.fullinertia = [math.nan, 0, 0, 0, 0, 0]
     for g in list(s.geoms):
         if g.type == G.mjGEOM_MESH and not (g.contype or g.conaffinity):
@@ -1853,7 +1912,7 @@ def live(robot, gait, balls=3):
     n = lambda a, k=5: np.round(np.array(a, float), k).tolist()
     volts = {v.get("volts") for v in robot.servos.values()}
     return dict(mjs=MUJOCO_JS, xml=xml, root=int(robot.root), fq=int(robot.fq), fv=int(robot.fv), yaw0=round(math.atan2(robot.R0[1, 0], robot.R0[0, 0]), 6),
-                height=robot.height, mass=robot.mass, qpos=n(robot.home, 6), lo=n(robot.range[:, 0]), hi=n(robot.range[:, 1]), stall=n(robot.stall), speed=n(robot.speed),
+                height=robot.height, lift=robot.lift, mass=robot.mass, qpos=n(robot.home, 6), lo=n(robot.range[:, 0]), hi=n(robot.range[:, 1]), stall=n(robot.stall), speed=n(robot.speed),
                 qadr=[int(i) for i in robot.qadr], dadr=[int(i) for i in robot.dadr], amps=None if robot.amps is None else n(robot.amps),
                 idle=.1 if robot.amps is None else round(float(robot.idle @ robot.amps / robot.amps.sum()), 4),
                 volts=volts.pop() if len(volts) == 1 else None, names=robot.names, balls=[int(mm.body(f"ball{k}").id) for k in range(balls)], ball=size,
@@ -2209,7 +2268,7 @@ def stand(robot, sim, pose, rng):
             d.qpos[:] = q
             mujoco.mj_forward(robot.model, d)
             q[robot.fq + 2] += .001 - min(lowest(robot.model, d, g) for g in robot.solid)
-            tall = q[robot.fq + 2] if tall is None else tall
+            tall = q[robot.fq + 2] + robot.lift if tall is None else tall
         h = r.home.copy()
         h[r.qadr], h[r.fq + 2] = U[0], q[robot.fq + 2]
         W = []
@@ -2225,7 +2284,7 @@ def stand(robot, sim, pose, rng):
         end = M["path"][:, -1]
         ok = ~M["fell"] & (end[:, 2] >= (E["risen"] if rise else E["held"]) * tall) & (end[:, 4] > E["level"])
         nonlocal low
-        low = q[robot.fq + 2] / tall
+        low = (q[robot.fq + 2] + robot.lift) / tall
         return ok.reshape(len(floors), 2, n).mean(2), (M["torque_rms"] / robot.stall).reshape(len(floors), 2, n, -1).mean(2)
 
     low = 1.0
@@ -2282,12 +2341,14 @@ def evaluate(robot, gait, threads=None, seed=12345, worlds_n=None, payload=True)
     fine.opt.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
     F = walker.run(sim, 1, 10.0, models=[fine])
     out["fine_physics"] = dict(distance=float(F["distance"][0]), fell=bool(F["fell"][0]))
+    out["sinks_in"] = sinks_in(robot, states)
     n = worlds_n or E["worlds"]
     H = hard(walker, loose, n, rng)
     ok = walked(H, speed, robot.height)
     out["disturbed"] = dict(worlds=n, walked=int(ok.sum()), calm=int(H["calm"].sum()), fell=int(H["fell"].sum()),
                             median_distance=float(np.median(H["distance"])), worst_distance=float(H["distance"].min()))
     out["load"] = {a: round(float(v), 2) for a, v in zip(robot.names, np.maximum(M["torque_rms"][0] / robot.stall, H["load"].mean(0)))}
+    out["rated"] = min((s["rated"] for s in robot.servos.values() if s.get("rated")), default=None)      # what the maker allows for long, where he says it
     out["stop"] = stop_and_go(walker, loose, speed, rng) if walker.stops else None
     if robot.terrain == "flat":
         floor = Sim(with_play(Robot(robot.source, f"bumps:{E['bump']}", robot.servo_name, robot.facts is not None), robot.play, fine=False), threads)
@@ -2301,11 +2362,12 @@ def evaluate(robot, gait, threads=None, seed=12345, worlds_n=None, payload=True)
         B = walker.run(worn, 3, 10.0, latency=np.arange(3))
         worn.close()
         out["play"][f"{deg:g}"] = 0.0 if B["fell"].any() else float(np.median(B["distance"])) / 10
-    # one shove from a random side, at increasing strength
+    # one shove at increasing strength: from 8 sides, each at 4 moments of the step
     out["shove"] = 0.0
     for v in (.1, .2, .3, .4, .6, .8):
-        k, a = 32, rng.uniform(0, 2 * np.pi, 32)
-        S = walker.run(sim, k, 6.0, push={125: v * np.stack([np.cos(a), np.sin(a)], 1)})
+        k = np.arange(32)
+        late, side = 125 + 7 * (k // 8), v * np.stack([np.cos(k * np.pi / 4), np.sin(k * np.pi / 4)], 1)
+        S = walker.run(sim, 32, 6.0, push={int(t): side * (late == t)[:, None] for t in set(late)})
         if S["fell"].mean() > .1:
             break
         out["shove"] = v
@@ -2329,9 +2391,27 @@ def evaluate(robot, gait, threads=None, seed=12345, worlds_n=None, payload=True)
     return out, states
 
 
+def sinks_in(robot, states):
+    """Parts that overlap as drawn do not touch in the simulation. Which of them goes deepest while it walks, and how much deeper than drawn (m)?"""
+    m, d, ex = robot.model, mujoco.MjData(robot.model), {frozenset(p) for p in robot.overlaps}
+    name = lambda g: m.body(m.geom_bodyid[g]).name
+    P = [(a, b) for a in robot.solid for b in robot.solid if a < b and frozenset((name(a), name(b))) in ex]
+
+    def gaps(q):
+        d.qpos[:] = q
+        mujoco.mj_kinematics(m, d)
+        return np.array([min(0, mujoco.mj_geomDistance(m, d, a, b, .01, None)) for a, b in P])
+
+    if not P:
+        return None
+    more = gaps(robot.home) - np.min([gaps(s[1:1 + m.nq]) for s in states[::8]], 0)
+    k = int(more.argmax())
+    return dict(parts=[name(g) for g in P[k]], deeper=float(more[k]))
+
+
 def judge(robot, r):
     """A verdict in words, and what to change. The limits and their reasons: EXAM.md."""
-    E, bad, warn = EXAM, list(r.get("impossible", [])), []
+    E, bad, warn = EXAM, list(r.get("impossible", [])), list(robot.doubts)
     D, L = r["disturbed"], r["length"]
     v, share = min(r["speed"], D["median_distance"] / E["seconds"]), lambda k, n: k / max(n, 1)
     if r["fell"]:
@@ -2396,6 +2476,9 @@ def judge(robot, r):
     if fp["fell"] or fp["distance"] < .6 * r["distance_10s"]:
         warn.append(f"Finer physics disagrees ({fp['distance']:.2f} m against {r['distance_10s']:.2f} m): this gait leans on simulator error. "
                     + ("Run again with another --seed." if robot.facts is None else "Make its steps slower and softer."))
+    into = r.get("sinks_in")
+    if into and into["deeper"] > E["sunk"]:
+        warn.append(f"Parts go through each other: {' and '.join(into['parts'])} overlap as drawn, so the simulation lets them pass, and while walking they sink {into['deeper'] * 1000:.0f} mm deeper. Draw them apart, or they will jam.")
     if r["trunk_drags"] > .05:
         warn.append("The trunk touches the ground while walking. Lift it higher, or bend the knees less.")
     if r["slip"] > .35 * max(r["speed"], .02):
@@ -2424,7 +2507,7 @@ def exam_rows(r):
     rows += [("Holds its pose", f"{pc(min(st['held_grip'], st['held_no_grip']))} of the worlds, {pc(min(st['held_grip_weak'], st['held_no_grip_weak']))} at 70% strength (lower figure of a floor with and without grip)"),
              ("Gets up", "not tested: with fewer than four feet somebody has to set it up" if not up else
               ("" if up["from_floor"] else f"from its lowest pose, {pc(up['from_height'])} of its height (the joints do not fold further): ") + f"slippery floor {pc(up['slippery'])}, grippy {pc(up['grippy'])}; at 70% strength {pc(up['slippery_weak'])}, {pc(up['grippy_weak'])}"),
-             ("Hottest servo", f"{hot[0]} at {pc(hot[1])} of stall torque walking; {warm[0]} at {pc(warm[1])} standing")]
+             ("Hottest servo", f"{hot[0]} at {pc(hot[1])} of stall torque walking; {warm[0]} at {pc(warm[1])} standing" + (f"; its maker allows {pc(r['rated'])} for long" if r.get("rated") else ""))]
     if c:
         rows.append(("With cheap copies", f"(45-60% of the listed torque) kept walking in {c['walked']} of {c['worlds']} worlds, hottest servo {pc(c['hottest'])}; "
                      + (f"works down to {pc(c['works_down_to'])} of the listed torque" if c["works_down_to"] else "needs all of the listed torque")))
@@ -2588,6 +2671,7 @@ void switchOn(const float *u) {{       // one leg after another
 }}
 
 void standUp() {{
+  if (mode == LIMP) startServos();  // again: a dip of the supply may have reset the servo board or a servo
 {imu_start}  float u[N];
   for (int i = 0; i < N; i++) u[i] = table(&HOME_[i]) * UNIT;
   halt();
@@ -2794,7 +2878,7 @@ void sendAll(const float *rad, int count) {{       // the first `count` servos; 
   bus.SyncWritePosEx(ids, count, pos, vel, acc);
 }}'''),
     "dynamixel": ("Dynamixel2Arduino.h", '''// These are serial-bus servos: a PCA9685 cannot drive them.
-// Board: OpenRB-150 (or an Arduino with a DYNAMIXEL Shield: set DIR_PIN to 2){imu}. Library: "Dynamixel2Arduino".
+// Board: OpenRB-150 (an Uno or Mega with a DYNAMIXEL Shield does not work with this sketch: the shield takes the port that this sketch talks to you on){imu}. Library: "Dynamixel2Arduino".
 // First use DYNAMIXEL Wizard to give the servos the ids 1, 2, 3... in the order of the joints below, and 1000000 baud.''', '''
 const int DIR_PIN = -1;
 Dynamixel2Arduino bus(Serial1, DIR_PIN);
@@ -3024,24 +3108,23 @@ REPORT = '''# {name}: {verdict}
 
 | | |
 |---|---|
-| Speed | {speed:.2f} m/s ({distance_10s:.2f} m in 10 s) |
+| Speed | {speed:.2f} m/s ({distance_10s:.2f} m in 10 s; with all faults at once typically {typical:.2f} m) |
 | Weight, joints | {mass:.2f} kg, {joints} servos ({servos}) |
 | Learned in | {seconds_to_learn:.0f} s, {walks_tried} walks tried |
 {exam}| Finer physics | {fine:.2f} m in 10 s{finefell} |
 | Loose gears | {play} |
-| Shove it survives | {shove:.1f} m/s sideways or lengthwise kick, in the ideal world |
+| Shove it survives | {shove:.1f} m/s in the ideal world, in at least 29 of 32 tries from eight sides |
 | Sensor | {sensor} |
 | Steers | {steers} |
 
-All faults at once means: friction 0.5-1.2, part masses ±20%, servos at 70-100% of their strength, 0-40 ms delay, 2 degrees of play in every gear, sensor noise,
+All faults at once means: friction 0.5-1.2, part masses ±20%, servos at 70-100% of their strength, 0-40 ms delay, {loose:g} degrees of play in every gear, sensor noise,
 a crooked start and a nudge of 0.2 m/s from a random side, all in the same world.
 
-{problems}
+{problems}{notes}
 {feeding}## Files
 
 - `robot.html`: the walk in 3D, one file, opens in any browser
-{video}- `arduino/{name}/{name}.ino`: the gait for real servos, with remote control over the serial port
-- `parts.md`: what to buy, which servo goes on which channel, how to wire it
+{video}{ino}- `parts.md`: what to buy, which servo goes on which channel, how to wire it
 - `robot.xml` and `controller.py`: the same in MuJoCo and numpy
 - `gait.json`, `result.json`: all the numbers
 
@@ -3100,7 +3183,7 @@ def parts(robot, gait, res):
         buy += [("Feetech bus servo adapter board", 1, "serial in, three-wire servo bus out"),
                 ("Controller with a second serial port: ESP32, Mega or Teensy", 1, "an Uno has only one, and it needs that for USB")]
     if kind == "dynamixel":
-        buy += [("Controller: OpenRB-150", 1, "or an Arduino with a DYNAMIXEL Shield")]
+        buy += [("Controller: OpenRB-150", 1, "not an Uno or Mega with a DYNAMIXEL Shield: this sketch needs a second serial port")]
     if imu:
         buy += [("MPU6050 motion sensor", 1, "this gait needs it; mount it flat in the trunk: x forward, y left, z up")]
     if p:
@@ -3266,6 +3349,8 @@ def cmd_walk(a):
     imu = a.imu or (len(r.feet) < 4 and not a.no_imu)
     print(f"{r.name}: {r.nu} servos, {r.mass:.2f} kg, {len(r.feet)} feet, terrain {a.terrain}, "
           f"{'with' if imu else 'without'} a motion sensor. Learning...", flush=True)
+    for x in r.notes:
+        print(" -", x)
     r.max_load = a.max_load
     start = json.loads(Path(a.start).read_text(encoding="utf-8")) if a.start else None
     gait, res, states = practise(r, a.walks, imu, a.seed, a.threads, start, a.once, lambda s: print(s, flush=True))
@@ -3289,9 +3374,11 @@ def cmd_walk(a):
             video = write_video(r, states, out / "walk").name
         except Exception as e:                       # no graphics on this machine: everything else still counts
             print(f"  no video: {e}", file=sys.stderr)
-    ino = out / "arduino" / r.name
-    ino.mkdir(parents=True, exist_ok=True)
-    (ino / f"{r.name}.ino").write_text(sketch(r, gait), encoding="utf-8")
+    own = any(v["name"] == "from model" for v in r.servos.values())       # its motors speak a language of their own
+    if not own:
+        ino = out / "arduino" / r.name
+        ino.mkdir(parents=True, exist_ok=True)
+        (ino / f"{r.name}.ino").write_text(sketch(r, gait), encoding="utf-8")
     (out / "controller.py").write_text(controller(r, gait), encoding="utf-8")
     (out / "parts.md").write_text(parts(r, gait, res), encoding="utf-8")
     export_xml(r, out / "robot.xml")
@@ -3300,12 +3387,14 @@ def cmd_walk(a):
             "WALKS, WITH PROBLEMS": "It walks in simulation, but fix what is listed below before you build it.",
             "DOES NOT WALK": "Do not build this one yet."}[res["verdict"]]
     probs = "## What to fix\n\n" + "\n".join(f"- {p}" for p in res["problems"]) + "\n" if res["problems"] else ""
+    notes = "\n## About your file\n\n" + "\n".join(f"- {x}" for x in r.notes) + "\n" if r.notes else ""
     sens = "none needed" if not imu else f"MPU6050 or similar; without it {res.get('walked_without_sensor', 0)} of {res['disturbed']['worlds']} worlds"
     (out / "report.md").write_text(REPORT.format(
-        **{k: v for k, v in res.items() if k not in ("problems", "disturbed", "play")}, name=r.name, lead=lead, problems=probs,
+        **{k: v for k, v in res.items() if k not in ("problems", "disturbed", "play")}, name=r.name, lead=lead, problems=probs, notes=notes, loose=r.play, typical=res["disturbed"]["median_distance"],
         play="; ".join(f"{v:.2f} m/s with {k} degrees of play in every servo" if v else f"falls with {k} degrees" for k, v in res["play"].items()),
         exam="".join(f"| {a} | {b} |\n" for a, b in exam_rows(res)[1:]), fine=res["fine_physics"]["distance"],
         finefell=", but it falls" if res["fine_physics"]["fell"] else "", sensor=sens, video=f"- `{video}`: the walk as a video\n" if video else "",
+        ino="" if own else f"- `arduino/{r.name}/{r.name}.ino`: the gait for real servos, with remote control over the serial port\n",
         steers="not tried (--no-steer)" if a.no_steer else steer_text(res) if "steering" in res or res["verdict"] != "DOES NOT WALK" else "not tried",
         feeding=power_table(res)), encoding="utf-8")
     print(f"\n{res['verdict']}: {res['speed']:.2f} m/s, {res['disturbed']['walked']}/{res['disturbed']['worlds']} changed worlds, "
@@ -3339,7 +3428,14 @@ def cmd_check(a):
     kg = weights(r)
     if kg:
         print(f"weights: servos {kg['servos']:.2f} kg, legs {kg['limbs']:.2f} kg, trunk {kg['trunk']:.2f} kg (the trunk's figure has to cover frame, battery and electronics)")
-    notes = []
+    notes = r.notes + r.doubts
+    far = [n for n, x, h in zip(r.names, r.range, r.home[r.qadr]) if not r.servos[n].get("bus") and r.servos[n]["name"] != "from model" and np.abs([*x, h]).max() > math.radians(91)]
+    if far:
+        notes.append(f"{far[0]} may turn more than 90 degrees from its middle. An ordinary PWM servo cannot: the sketch stops it there. Keep `range` within -90 to 90.")
+    if max(r.size, r.height) > 3:
+        notes.append(f"It is {max(r.size, r.height):.1f} m large. Lengths are in meters: was one of them written in millimeters?")
+    if abs(r.com0[1] - r.home[r.fq + 1]) > .05 * r.size:
+        notes.append(f"Its weight sits {abs(r.com0[1] - r.home[r.fq + 1]) * 1000:.0f} mm off the middle. Is a part of the body missing on the other side?")
     if M["fell"][0]:
         notes.append("It cannot even stand: it tips over or folds in 2 s. Put the feet under and around the body.")
     if not r.symmetric:
@@ -3362,19 +3458,24 @@ def cmd_check(a):
 def cmd_motors(a):
     base = load_robot(a.robot, a.terrain)
     print(f"{base.name}: trying {len(SERVOS)} servos in every joint", flush=True)
+    if not isinstance(base.source, dict):
+        print(" - The weight stays as in the file for every servo: here a heavier or lighter one changes only strength and speed. Correct the masses before you buy.")
     imu = a.imu or (len(base.feet) < 4 and not a.no_imu)
     rows, start = [], json.loads(Path(a.start).read_text(encoding="utf-8")) if a.start else None
     print(f"\n{'servo':<13}{'volts':>6}{'weight':>9}{'speed':>10}{'hottest':>9}{'worlds':>9}  verdict", flush=True)
     for name in sorted(SERVOS, key=lambda n: SERVOS[n]["torque"]):
         r = load_robot(a.robot, a.terrain, name)
-        _, res, _ = practise(r, a.walks, imu, a.seed, a.threads, start, True, log=lambda s: None)
+        gait, res, _ = practise(r, a.walks, imu, a.seed, a.threads, start, True, log=lambda s: None)
+        if res["verdict"] == "WALKS":                # money will be spent on this one: it has to pass a second exam with other worlds
+            res, _ = evaluate(r, gait, a.threads, seed=54321, payload=False)
         hot = max(res["load"].values())
         rows.append(dict(servo=name, mass=r.mass, speed=res["speed"], hottest=hot, walked=res["disturbed"]["walked"], verdict=res["verdict"]))
         print(f"{name:<13}{SERVOS[name]['volts']:>5g}V{r.mass:>7.2f}kg{res['speed']:>7.2f}m/s{hot:>8.0%}{res['disturbed']['walked']:>6}/100  "
               f"{res['verdict']}", flush=True)
     ok = [x for x in rows if x["verdict"] == "WALKS"]
     if ok:
-        print(f"\nSmallest servo that does the job: {ok[0]['servo']}")
+        x = SERVOS[ok[0]["servo"]]
+        print(f"\nSmallest servo that does the job: {ok[0]['servo']} (the least torque of those that pass: {x['torque']:g} N*m, {x['mass'] * 1000:.0f} g, {' x '.join(f'{v * 1000:.0f}' for v in x['size'])} mm)")
         bus = SERVOS[ok[0]["servo"]].get("bus")
         if bus:
             plain = next((x["servo"] for x in ok if "bus" not in SERVOS[x["servo"]]), None)

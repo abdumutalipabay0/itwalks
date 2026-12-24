@@ -1,6 +1,6 @@
 /* What there is to see besides driving: a robot that stands, one that walks in a loop without any physics, and a heat of candidates side by side.
    Each has frame(dt) -> {actors, things, aim, far, span}.  (MIT) */
-import {Walker} from './engine.js'
+import {Walker, EXAM} from './engine.js'
 import {TR, mul, pose, poses, shape, ring, clip} from './scene.js'
 import {TICK} from './drive.js'
 
@@ -32,6 +32,36 @@ export function looping(parts, facts, L) {
     const M = A.map((a, b) => mul(G, a.map((v, j) => v * (1 - u) + B[b][j] * u)))      // frames are close together: blending the matrices is good enough
     return {actors: [{parts, M}], aim: [M[1][12], M[1][13], facts.height * .62], far: 3.1 * facts.size, span: 2 * facts.size}
   }}
+}
+
+/** The robot on its own servos in the physics engine, told to stand still. Weak servos let it sink, so you see it before you read it. */
+export function resting(mj, parts, facts, calm) {
+  const nb = facts.bodies.xpos.length / 3, w = new Walker(mj, {...facts.live, xml: still(facts.live.xml), balls: []}), k = w.model, F = k.geom_friction, was = F.slice(), mass = k.body_mass.slice(), high = facts.live.qpos[2], names = facts.live.names
+  let A = poses(w.xpos, w.xquat, nb), B = A, acc = 0, t = 0, asked = false, load = 1
+  const sunk = () => w.qpos[2] < EXAM.held * high, step = () => { w.step([0, 0, 0, 0]); t += TICK }
+  const begin = () => { k.body_mass.set(mass.map(v => load * v)); w.reset(); w.stick = [0, 0, 0, 0]; t = acc = 0; A = B = poses(w.xpos, w.xquat, nb) }
+  return {
+    get sunk() { return sunk() }, get heavy() { return load > 1 }, get age() { return t },
+    /** The exam says that it sinks, slips: only where the floor has no grip. Some hold it just as drawn, but not every copy: find out how much heavier it
+        has to be, within the exam's 20%, and show that one. */
+    fail(slips) {
+      if (asked) return
+      asked = true
+      if (slips) for (let i = 0; i < F.length; i += 3) F[i] = EXAM.no_grip
+      for (load of [1, 1 + EXAM.mass / 2, 1 + EXAM.mass]) { begin(); while (t < 4 && !sunk()) step(); if (sunk()) break }
+      if (!sunk()) load = 1
+      begin()
+      if (calm) { while (t < 4) step(); A = B = poses(w.xpos, w.xquat, nb) }
+    },
+    /** Where a joint is, for a label. */
+    spot(name) { const j = k.actuator_trnid[2 * names.indexOf(name)], x = w.data.xanchor; return [x[3 * j], x[3 * j + 1], x[3 * j + 2]] },
+    frame(dt) {
+      acc += Math.min(dt, .06)
+      while (acc >= TICK) { acc -= TICK; A = B; if (t < 12) { step(); B = poses(w.xpos, w.xquat, nb) } }      // by then nothing moves any more
+      return {actors: [{parts, M: pose(A, nb, B, clip(acc / TICK, 0, 1))}], aim: [0, 0, facts.height * .62], far: 3.1 * facts.size, span: 2 * facts.size}
+    },
+    end() { w.delete() },
+  }
 }
 
 const still = xml => xml.replace(/^ *<body name="ball\d+" pos="-50 .*<\/body>\n/gm, '')      // nobody throws balls here

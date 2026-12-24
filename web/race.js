@@ -21,27 +21,38 @@ export const lifted = (g, cm) => g / 1000 * 9.80665 * cm / 100
 /** What a shop page says (kg cm, seconds per 60 degrees, grams) -> a servo for robot.json. */
 export const ownServo = ({kgcm, sec, grams, name = 'My servo'}) => ({name, torque: +(kgcm * .0980665).toFixed(4), speed: +(Math.PI / 3 / sec).toFixed(3), mass: +(grams / 1000).toFixed(5)})
 
-const PWM = ['MG90S', 'MG996R', 'DS3218']
-/** Who races if nobody says otherwise: a weak, a medium and a strong hobby servo, and the robot's own. holds: {name: {ok, share}} from engine.canStand. */
+const COMMON = ['SG90', 'MG90S', 'MG92B', 'MG996R', 'DS3218', 'DS3235']      // hobby servos, from light and weak to heavy and strong
+/** Who races if nobody says otherwise: the lightest common servo that can hold the robot and one or two clearly stronger ones; the strongest that cannot,
+    to show where the limit is; and the robot's own. holds: {name: what holding() says}. */
 export function pickServos(own, holds) {
-  const pick = [...PWM], ok = n => holds[n]?.ok
-  if (ok('MG90S') && holds.MG90S.share < .25) pick.splice(2, 1)                    // a light robot: the big one would only be ballast
-  if (ok('MG90S') && !pick.includes('DS3218')) pick.unshift('SG90')
-  if (!ok('DS3218') || holds.DS3218.share > .3) pick.push('STS3215-12V')           // a heavy one: the strongest there is
-  if (own && !pick.some(p => servoName(own) === p)) pick.push(own)
-  return pick.slice(-MAX_LANES).sort((a, b) => servoData(a).torque - servoData(b).torque || servoData(a).mass - servoData(b).mass)
+  const force = s => servoData(s).torque, pick = []
+  for (const n of COMMON) if (holds[n]?.ok && holds[n].level === 'ok' && !(pick.length && force(n) < 1.4 * force(pick.at(-1)))) pick.push(n)
+  const weak = pick.length ? COMMON.filter(n => !holds[n]?.ok && force(n) < force(pick[0])).slice(-1) : [], out = pick.length ? [...weak, ...pick.slice(0, 3 - weak.length)] : COMMON.slice(-3)
+  if (own && !out.some(n => n === servoName(own))) out.push(own)
+  return out.sort((a, b) => force(a) - force(b) || servoData(a).mass - servoData(b).mass)
 }
 
 // ------------------------------------------------------------------ the answer
 
-/** engine.canStand in short. cooks: it does stand, but the servos would overheat from that alone. */
-export const holding = s => ({ok: s.stands, level: s.level, share: s.load, cooks: !s.stands && !/cannot hold|only because/.test(s.says[0] || '')})
+/** engine.canStand in short. cooks: it does stand, but the servos would overheat from that alone. slips: it sinks only where the floor has no grip. */
+export function holding(s) {
+  const firm = s.held_grip >= EXAM.half, slick = s.held_no_grip >= EXAM.half
+  return {ok: s.stands, level: s.level, share: s.load, joint: s.joint, cooks: !s.stands && firm && slick, slips: firm && !slick}
+}
 export const entry = (row, servo) => ({servo, mass: row.mass, cooks: holding(row.stand).cooks, gait: row.gait, result: row.result, distances: row.distances.map((d, i) => row.up[i] ? d : 0)})
 const sorted = a => [...a].sort((x, y) => x - y)
 export const typical = d => { const s = sorted(d), n = s.length; return n ? n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2 : 0 }
 /** A bad world: nine of ten are better. */
 export const unlucky = d => d.length ? sorted(d)[Math.floor((1 - SURE) * d.length)] : 0
 export const hottest = e => e.result?.load ? Object.entries(e.result.load).reduce((a, b) => b[1] > a[1] ? b : a) : null
+
+/** The longest distance this one passes, in steps of 10 cm, 0 if no distance would help. */
+export function passes(e) {
+  const most = Math.floor(unlucky(e.distances) * 10 + 1e-9) / 10
+  return most > 0 && judged(e, most).pass ? most : 0
+}
+/** 'hind2_L' -> 'left hind, joint 3': the engine counts from 0, people do not. */
+export const jointName = n => { const m = /^(.*?)_?(\d+)(?:_([LR]))?$/.exec(n); return m ? `${m[3] ? (m[3] === 'L' ? 'left ' : 'right ') : ''}${m[1] || 'limb'}, joint ${+m[2] + 1}` : n }
 
 /** Does this one do the job? The distance can change without asking the engine again: that is what `distances` is for. */
 export function judged(e, need) {
@@ -63,11 +74,10 @@ export function answer(name, entries, need) {
     ...group(list, 'weak', s => `${s} cannot hold this ${name} up.`), ...group(list, 'cooks', s => `${s} would overheat just holding this ${name} up.`), ...group(list, 'stuck', s => `${s} did not find a walk.`), ...group(list, 'hot', (s, g) => `${s} would get too hot${g.length === 1 ? `: ${Math.round(J[g[0]].hot * 100)}% of its strength on average` : ''}.`),
     ...group(list, 'slow', (s, g) => g.length === 1 ? `${s} only walks ${m1(J[g[0]].mid)} in ${TEN}.` : `${s} are too slow.`), ...group(list, 'shaky', (s, g) => g.length === 1 ? `${s} makes it in only ${Math.round(J[g[0]].made * 100)}% of the changed worlds.` : `${s} do not make it in every world.`)]
   if (pick < 0) {
-    const all = J.every(j => j.code === 'weak' || j.code === 'cooks')
-    return {pick, head: 'None of these does the job', why: fails(order).join(' ') + (all ? ' Try stronger servos, shorter legs or less weight.' : J.some(j => j.code === 'slow' || j.code === 'shaky') ? ' Try a shorter distance, stronger servos or longer legs.' : ' Try stronger servos or less weight.')}
+    return {pick, head: entries.length > 1 ? 'None of these does the job' : `${N(0)} does not do the job`, why: fails(order).join(' ')}      // what would help is measured in lab.js
   }
-  const j = J[pick], cool = j.hot === null ? '' : j.hot <= .3 ? ' and stays cool' : ' and gets warm, but not too hot'
-  return {pick, head: `Take ${N(pick)}`, why: [...fails(order.slice(0, order.indexOf(pick))), `${N(pick)} walks ${m1(j.mid)} in ${TEN}${cool}.`].join(' ')}
+  const j = J[pick], flaws = entries[pick].result?.problems?.length || 0, cool = j.hot === null ? '' : j.hot <= .3 ? ' and stays cool' : ' and gets warm, but not too hot'
+  return {pick, head: `Take ${N(pick)}`, why: [...fails(order.slice(0, order.indexOf(pick))), `${N(pick)} walks ${m1(j.mid)} in ${TEN}${cool}.`, ...flaws ? [`The exam still found ${flaws === 1 ? 'one problem' : flaws + ' problems'}.`] : []].join(' ')}
 }
 
 // ------------------------------------------------------------------ painting on the floor
@@ -143,6 +153,18 @@ export function createRace(mj, scene, lanes) {
     heat(gaits) { t = acc = 0; mode = 'heat'; world = 'good'; R.forEach((r, i) => { if (!r.lost || !r.gait) begin(r, gaits[i], WORLDS.good) }) },
     /** Ten seconds for all, in one world. Resolves when it is over. */
     race(gaits, where = 'good') { t = acc = 0; mode = 'race'; world = where; R.forEach((r, i) => begin(r, gaits[i], WORLDS[where])); return new Promise(ok => { done = ok }) },
+    /** Would this racer miss the line with somebody else's walk? Tried out of sight, tick for tick as in the race. */
+    misses(i, gait) {
+      const r = R[i], keep = t
+      begin(r, gait, WORLDS.good)
+      for (let k = 0; k < Math.round(READY / TICK); k++) r.w.step([1, 0, 0, 0])
+      r.w.t = 0; r.w.stick = [1, 0, 0, 1]
+      const x0 = r.w.qpos[0]
+      let there = false
+      for (let k = 0; k < RACE / TICK && !there && !r.w.down; k++) { r.w.step([1, 0, 0, 1]); there = r.w.qpos[0] - x0 >= need }
+      t = keep; begin(r, null, WORLDS.good)
+      return !there
+    },
     /** Straight to the end of a race, for people who asked for less motion. */
     skip() { while (mode === 'race') step(); acc = 0; for (const r of R) r.A = r.B },
     frame(dt) {
@@ -165,8 +187,8 @@ export function createRace(mj, scene, lanes) {
       a = Math.max(a, b - 9 * size - (over ? 99 : 0))
       const goal = [(a + b) / 2, b - a], k = 1 - Math.exp(-dt * (over ? 1.8 : 3.2))
       eye = eye ? eye.map((v, i) => v + (goal[i] - v) * k) : goal
-      const [W, H] = scene.view ? [scene.view.W, scene.view.H] : [16, 9], el = Math.sin(scene.cam.el), tight = 1 / .62
-      return {actors: R.map(r => ({parts: r.parts, M: r.M, pale: r.pale})), things, aim: [eye[0], -.06 * wide, .35 * high], far: Math.max(eye[1] * tight * Math.min(H / W, .87) * (over ? 1.1 : 1.3), (wide * Math.max(.4, el) + 1.5 * high) * tight * 1.12), span: Math.max(.62 * eye[1] + size, .75 * wide + size), race: self}
+      const [W, H] = scene.view ? [scene.view.W, scene.view.H] : [16, 9], el = Math.sin(scene.cam.el), tight = 1 / .62, across = eye[1] * Math.min(1, Math.abs(Math.sin(scene.cam.az)) / .94)      // seen along the track it needs less room
+      return {actors: R.map(r => ({parts: r.parts, M: r.M, pale: r.pale})), things, aim: [eye[0], -.06 * wide, .35 * high], far: Math.max(across * tight * Math.min(H / W, .87) * (over ? 1.1 : 1.3), (wide * Math.max(.4, el) + 1.5 * high) * tight * 1.12), span: Math.max(.62 * eye[1] + size, .75 * wide + size), race: self}
     },
     /** Where the name of a racer belongs on the screen. */
     tag(r) { return scene.onto([r.M[1][12], y(r.i) + .1 * lane, Math.max(r.M[1][14] + .5 * r.height, .7 * r.height) + .12 * size]) },
@@ -176,3 +198,7 @@ export function createRace(mj, scene, lanes) {
   }
   return self
 }
+
+// ---- the race on the first page: a link as this page makes it, learned from zero by engine.compare with seed 0. lab.test.mjs checks that it still fits the dog.
+// To renew it: open the page, press "Which servos do I need?" for the untouched dog, copy the link of the finished race.
+export const EXAMPLE = '#race=z5VRNj9s2EP0rAXulFuRwSEk-F-gpl-QY-CDH2rVR21rI3jTtYv973yPpVnY3-QPFYmW--X7DGb6ab2blrZnN6tWchuNoVmY7PRlrhs30cgE6H4fD4cPj9DI3h_Hpadx-KPrzOH-boP_4W9-nTxB8nQ4TwphfHmXjg0KymbZ_mtWXV3PeDc-MvJm-03P_F8AX9yBi3YPr-Ulra47D-WxW7kHjm733GS7Zw6t1NI_rRRjX5gj3YdxPwnSxxNGbOIGiEPN3GcgvyMlGtirmDfrD_rg5Z361cY_TPCLJcT_PNL7ML-M_KStN67Lj6ffiOHzf42Dm6XCA42WiqS2VwG4eTk8srQnOBrcmnerwvL983V09GnIFH_62cemXnE0_9iP_q1_3jp8FoenCwbg28fy8GzPFedjuX2pzwjvdectJa1t2-9P2_bY0_8O-IK05Yeecs2Ys21G2yH1mk8yq65LPk7tcLsh96CJiPjHxI2CvghB_sK6oahvfiVXB4RalFh_xkqxytu-xts56FxJkIlATN1lQsQQKk_Vt6i0RQZMRKoIvepUSMwI1GTbEonDstcenZ0ZAogx8p8juLetZnGGijmHd8giLgOyKq-7vQPJM21pJt2CdG2aGw2WcT8NlNOj5Fo0SlCgBtQl-VXCGORKLgq66XLNoV8-QB49_6nz9p31ffHIMYE_cLWx8iRt9jcs4yCWuxM1ytb6rtdAmtzuW2NleSx38zfV1pZZcF21TkTNuQM14ArM_hk4EZxdKfTEWuYTq6ypnqTWFwtkzJtrd06fNfDyGLccmt3jtjVb-ba2trzGhi-DU9pWLq_11pQbf_cuRPSNHlXUeX7Fmh69yIZ6xOngbsAQq1x349XOAf90B1dsd6MCi7kDn691hFm5AGzk3LkUbMNj_wYLXB9sonC1qiJssKDj2IAUQfWt5xqJAT9T02J0eb4yPkPUcVaImw4A-Yk3yOiVuEgUZF4hr5CaxFTdnaTngwsW6Awl8UJUwxfLMDUIm67lxC_CjLVA0RjFNXDBJeCZww8oScIOq3L0Wv5Dj1oGUUiwnWlk0vnjTw_fZu2xLtsZNKyaQfp0NYKuYKzzTtIZn6BJ1ErM---NCIYnCKGhCiLAMWqJhVnIu2gmrhk7oD7sUcrXXP-r4DcUr6hW5PjPRQEasoFgzqmdlXZs5UhqcZF3M_KnztQsh-hIhM5fSJwxK4DvKRxH5Al4hV2bal5lOdaZDnmnvo-L5_xs'

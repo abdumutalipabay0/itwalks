@@ -8,7 +8,8 @@
 #include <string>
 #include <algorithm>
 typedef uint8_t byte;
-extern unsigned long now_ms; extern float pulse[64], pin_volts; extern double real_clock;     // pulse 0: the servo gets none and is limp
+extern unsigned long now_ms; extern float pulse[64], pin_volts; extern double real_clock; extern bool asleep;     // asleep: a PCA9685 after it got power, until begin().
+// pulse 0: the servo gets none and is limp
 inline unsigned long millis() { return now_ms; }
 inline void delay(unsigned long ms) { now_ms += ms; }
 template <class A, class B, class C> auto constrain(A x, B lo, C hi) { return x < lo ? (A)lo : x > hi ? (A)hi : x; }

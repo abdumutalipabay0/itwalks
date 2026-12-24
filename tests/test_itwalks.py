@@ -61,6 +61,20 @@ def run(*args):
     return code, out.getvalue(), err.getvalue()
 
 
+def changed(change):
+    """The built-in dog with something done to it."""
+    d = json.loads((ROOT / "skills/itwalks/robots/dog.json").read_text())
+    change(d)
+    return d
+
+
+def stays_up(r):
+    sim, z = w.Sim(r, 2), np.zeros((1, r.nu))
+    M = sim.run(dict(off=z, sin=z, cos=z, sin2=z, cos2=z, fb=np.zeros((1, r.nu, 6)), freq=np.ones(1)), 1.0)
+    sim.close()
+    return not M["fell"][0]
+
+
 class Bodies(unittest.TestCase):
     def test_every_built_in_robot_is_sound(self):
         for n in BUILT_IN:
@@ -128,6 +142,34 @@ class Bodies(unittest.TestCase):
         with self.assertRaisesRegex(w.Problem, "not an earlier link"):
             w.Robot(bad)
 
+    def test_mistakes_inside_a_part_get_a_plain_message(self):
+        for change, words in ((lambda d: d["body"][0].update(mass_kg=2), "mass_kg"), (lambda d: d["limbs"][0].update(mirorr=True), "mirorr"),
+                              (lambda d: d["body"][0].update(axis="roll"), "axis"), (lambda d: d["limbs"][0]["links"][2]["foot"].update(raduis=1), "raduis"),
+                              (lambda d: d["limbs"][0].update(mirror="false"), "without quotes"), (lambda d: d["limbs"][0]["links"][1].update(axis=[0, 0, 0]), "axis must not"),
+                              (lambda d: d.update(servo=dict(torque=.5, speed=0, mass=.02)), "above 0")):
+            with self.subTest(words), self.assertRaisesRegex(w.Problem, words):
+                w.Robot(changed(change))
+        named = lambda d: (d["body"][0].update(name="box", about="holds the battery"), d.update(servo=dict(name="mine", torque=.9, speed=6, mass=.05)))
+        self.assertEqual(w.Robot(changed(named)).servos["fore0_L"]["name"], "mine")
+
+    def test_check_warns_about_millimeters_wide_ranges_and_a_missing_half(self):
+        with tempfile.TemporaryDirectory() as t:
+            for change, words in ((lambda d: d["limbs"][0]["links"][1]["to"].__setitem__(2, -75), "millimeters"),
+                                  (lambda d: d["limbs"][0]["links"][2].update(range=[-130, 130]), "90 degrees"),
+                                  (lambda d: d["body"][0].update(at=[0, .25, 0]), "off the middle")):
+                with self.subTest(words):
+                    Path(t, "d.json").write_text(json.dumps(changed(change)))
+                    self.assertIn(words, run("check", f"{t}/d.json", "-o", f"{t}/d.png", "--threads", "2")[1])
+
+    def test_the_origin_of_the_drawing_does_not_matter(self):
+        for up in (.173, .3, -.2):                  # the same dog; at .173 its origin lies on the floor
+            with self.subTest(up):
+                r = w.Robot(changed(lambda d: [a.setdefault("at", [0, 0, 0]).__setitem__(2, a["at"][2] + up) for a in d["body"] + d["limbs"]]))
+                self.assertTrue(stays_up(r))
+                self.assertGreater(r.height, .1)
+                self.assertGreater(w.train(r, 600, False, 0, 3, log=QUIET)["score"], .3)
+                self.assertEqual(standing(r)["held_grip"], 1)
+
     def test_unknown_file_and_bad_json(self):
         code, _, err = run("check", "nope.json")
         self.assertEqual(code, 2)
@@ -153,6 +195,77 @@ class Bodies(unittest.TestCase):
             self.assertAlmostEqual(r.stall[0], w.SERVOS["STS3215"]["torque"])
             self.assertAlmostEqual(r.mass, 1.4, places=6)
             self.assertAlmostEqual(w.load_robot(str(p)).stall[0], 2.0)           # the file's own limit
+
+
+def urdf(folder, head="", speed="5"):
+    """A small dog with eight motors as a URDF. head: links before the trunk."""
+    solid = lambda name, kg, i, at, shape: (f'<link name="{name}"><inertial><origin xyz="{at}"/><mass value="{kg}"/><inertia ixx="{i}" iyy="{i}" izz="{i}" ixy="0" ixz="0" iyz="0"/></inertial>'
+                                            f'<collision><origin xyz="{at}"/><geometry>{shape}</geometry></collision></link>')
+    joint = lambda name, parent, at: (f'<joint name="{name}" type="revolute"><parent link="{parent}"/><child link="{name}"/><origin xyz="{at}"/><axis xyz="0 1 0"/>'
+                                      f'<limit effort="1.5" velocity="{speed}" lower="-1" upper="1"/></joint>')
+    text = solid("base", 1, 1e-3, "0 0 0", '<box size=".2 .1 .05"/>')
+    for n, x, y in (("a", .09, .07), ("b", .09, -.07), ("c", -.09, .07), ("d", -.09, -.07)):
+        text += solid(n + "1", .05, 1e-4, "-.02 0 -.035", '<sphere radius=".01"/>') + joint(n + "1", "base", f"{x} {y} 0")
+        text += solid(n + "2", .05, 1e-4, ".04 0 -.08", '<sphere radius=".013"/>') + joint(n + "2", n + "1", "-.045 0 -.07")
+    Path(folder, "q.urdf").write_text(f'<robot name="q">{head}{text}</robot>')
+    return str(Path(folder, "q.urdf"))
+
+
+class Files(unittest.TestCase):
+    """Robots that somebody else drew."""
+
+    def test_an_empty_base_footprint_is_not_the_trunk(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = w.load_robot(urdf(t, '<link name="base_footprint"/><joint name="f" type="fixed"><parent link="base_footprint"/><child link="base"/><origin xyz="0 0 .165"/></joint>'))
+            self.assertGreater(r.height, .1)
+            self.assertAlmostEqual(r.model.body_mass[r.root], 1, places=3)
+            self.assertTrue(stays_up(r))
+            page = mujoco.MjModel.from_xml_string(w.live(r, gait_for(r))["xml"])
+            self.assertAlmostEqual(page.body_subtreemass[r.root], r.mass, places=5)           # nothing is weighed twice
+
+    def test_speeds_in_a_urdf_count(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = w.load_robot(urdf(t, speed="3"))
+            self.assertEqual(set(r.speed), {3.0})
+            self.assertIn("3 rad/s", " ".join(r.notes))
+            r = w.load_robot(urdf(t, speed="0"))
+            self.assertEqual(set(r.speed), {20.0})
+            self.assertIn("no speed for 8 of 8", " ".join(r.notes))
+            r = w.load_robot(urdf(t, speed="3"), servo_name="MG996R")
+            self.assertEqual(set(r.speed), {6.2})
+            self.assertIn("weight stays", " ".join(r.notes))
+
+    def test_motors_without_names_and_motors_that_only_pull(self):
+        leg = lambda i, x, y: f'<body pos="{x} {y} 0"><joint name="joint{i}" axis="0 1 0" range="-60 60"/><geom type="capsule" fromto="0 0 0 0 0 -.15" size=".01"/></body>'
+        legs = "".join(leg(i, x, y) for i, (x, y) in enumerate(((.1, .1), (.1, -.1), (-.1, .1), (-.1, -.1))))
+        motors = "".join(f'<motor joint="joint{i}" ctrllimited="true" ctrlrange="{-i - 1} {0 if i % 2 else i + 1}"/>' for i in range(4))
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t, "m.xml")
+            f.write_text(f'<mujoco><worldbody><body pos="0 0 .2"><freejoint/><geom type="box" size=".1 .05 .02"/>{legs}</body></worldbody><actuator>{motors}</actuator></mujoco>')
+            r = w.load_robot(str(f))
+            np.testing.assert_allclose(r.stall, [1, 2, 3, 4])
+            self.assertIn("2 of 4 motors are stronger one way", r.doubts[0])
+            self.assertEqual(w.load_robot(str(f), servo_name="MG996R").doubts, [])           # those motors are gone
+
+    def test_feet_without_grip_are_a_doubt(self):
+        with tempfile.TemporaryDirectory() as t:
+            for of, more, words in (("feet", 'priority="1" condim="1"', "no friction at all"), ("feet", 'priority="1" friction=".2"', "only 0.2"),
+                                    ("feet", 'friction=".2"', ""), ("trunk", 'priority="1" friction=".2"', "")):      # the floor's grip counts; the trunk does not walk
+                feet, trunk = (more, "") if of == "feet" else ("", more)
+                legs = "".join(f'<body pos="{x} {y} 0"><joint axis="0 1 0" range="-60 60"/><geom type="capsule" fromto="0 0 0 0 0 -.15" size=".01" {feet}/></body>' for x in (.1, -.1) for y in (.1, -.1))
+                Path(t, "m.xml").write_text(f'<mujoco><worldbody><body pos="0 0 .2"><freejoint/><geom type="box" size=".1 .05 .02" {trunk}/>{legs}</body></worldbody></mujoco>')
+                with self.subTest(more, of=of):
+                    d = w.load_robot(f"{t}/m.xml", servo_name="MG996R").doubts
+                    self.assertEqual(len(d), bool(words))
+                    self.assertIn(words, " ".join(d))
+
+    def test_no_hobby_sketch_for_a_robot_with_its_own_motors(self):
+        with tempfile.TemporaryDirectory() as t:
+            run("walk", urdf(t), "--walks", "100", "--once", "--threads", "2", "--no-video", "--no-steer", "-o", f"{t}/o")
+            report = Path(t, "o/report.md").read_text(encoding="utf-8")
+            self.assertFalse(Path(t, "o/arduino").exists())
+            self.assertNotIn(".ino", report)
+            self.assertIn("## About your file", report)
 
 
 class Ground(unittest.TestCase):
@@ -274,6 +387,29 @@ class Exam(unittest.TestCase):
                 out = w.judge(r, mix(res, change))
                 self.assertEqual(out["verdict"], verdict, out["problems"])
                 self.assertIn(word, " ".join(out["problems"]))
+
+    def test_a_file_that_was_not_simulated_as_written_is_never_clean(self):
+        r, res = self.good()
+        r.doubts.append("one-way motors")
+        self.assertEqual(w.judge(r, res), dict(verdict="WALKS, WITH PROBLEMS", problems=["one-way motors"]))
+
+    def test_parts_drawn_into_each_other_are_reported(self):
+        guard = lambda y: dict(shape="box", size=[.30, .012, .04], at=[0, y, -.056], mass=.02)         # it runs through the thighs
+        r = w.Robot(changed(lambda d: d["body"].extend([guard(.105), guard(-.105)])))
+        swing = np.tile(r.start_state(), (200, 1))
+        swing[:, 1 + r.qadr[r.names.index("fore0_L")]] += np.linspace(-.3, .3, 200)
+        into = w.sinks_in(r, swing)
+        self.assertGreater(into["deeper"], .003)
+        self.assertIn("base", into["parts"])
+        _, res = self.good()
+        self.assertIn("go through each other", " ".join(w.judge(r, {**res, "sinks_in": into})["problems"]))
+        self.assertIsNone(w.sinks_in(w.load_robot("dog"), swing))
+
+    def test_the_report_knows_what_the_maker_allows(self):
+        r, res = self.good()
+        says = lambda rated: dict(w.exam_rows({**res, "rated": rated}))["Hottest servo"]
+        self.assertIn("allows 26% for long", says(w.SERVOS["STS3215"]["rated"]))
+        self.assertNotIn("maker", says(None))
 
     def test_a_robot_too_heavy_for_its_servos_cannot_stand(self):
         light, heavy = standing(w.Robot(splayed(.3))), standing(w.Robot(splayed(4)))
@@ -818,6 +954,13 @@ class Sketch(unittest.TestCase):
         got = self.play(400, "-1!volts=8", "0:w", "50!volts=6.2", "300:w")
         self.assertIn("Battery low: stopped.", self.said)
         self.assertIn("Battery low.\n", self.said)
+        np.testing.assert_allclose(got[-1], r.home[r.qadr], atol=.005)
+
+    def test_getting_up_again_wakes_a_servo_board_that_lost_power(self):
+        r, g = self.build("dog", "MG996R")
+        self.ready()
+        got = self.play(300, "50!dip=1", "100:o", "150:g")
+        self.assertTrue(np.isnan(got[60:150]).all())
         np.testing.assert_allclose(got[-1], r.home[r.qadr], atol=.005)
 
     def test_the_clock_of_the_servo_board(self):

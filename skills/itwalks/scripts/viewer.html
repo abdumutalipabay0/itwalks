@@ -171,7 +171,7 @@ function simulate(mj,L,cruise){
   for(const b of balls)if(b.end&&all>b.end){b.end=0;q.set([-50,3*b.b,L.ball],b.q);v.fill(0,b.v,b.v+6)}
   // where it is, how fast, still on its feet?
   const x=q[L.fq],y=q[L.fq+1],S=posture();yaw=S[2];trail.push([x,y]);if(trail.length>51)trail.shift();if(k%25==0){walked+=Math.hypot(x-mark[0],y-mark[1]);mark=[x,y]}
-  const up=Math.cos(S[0])*Math.cos(S[1]),z=q[L.fq+2]-high(x,y),ok=up>.5&&z>.45*L.height&&(z<2.2*L.height+.05||all<look_);if(pull)look_=all+50;if(up>.9&&!down){faces.push(yaw);if(faces.length>30)faces.shift();face=faces[0]}
+  const up=Math.cos(S[0])*Math.cos(S[1]),z=q[L.fq+2]+(L.lift||0)*up-high(x,y),ok=up>.5&&z>.45*L.height&&(z<2.2*L.height+.05||all<look_);if(pull)look_=all+50;if(up>.9&&!down){faces.push(yaw);if(faces.length>30)faces.shift();face=faces[0]}
   if(ok||pull)bad=0;else if(!down&&++bad>15){down=all+100;say(`Fell after ${(t-.3).toFixed(1)} s and ${walked.toFixed(2)} m. Getting up…`,2400)}
   if(down&&all>=down)stand(DATA.ground.length?null:[x,y],DATA.ground.length?0:face);
   if(all%10==0)paint()}

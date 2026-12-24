@@ -1,12 +1,12 @@
-/* The page: pick a robot, change it, watch it learn, drive it, take it with you. Everything runs here; there is no server.  (MIT)
+/* The page: shape a robot, see which servos can walk it, watch it learn, drive it, take it with you. Everything runs here; there is no server.  (MIT)
    engine.js learns, scene.js draws, show.js, race.js and drive.js move what is drawn, body.js stretches the robot, share.js puts it into a link. */
 import {createEngine, SERVOS, steerText, withServo} from './engine.js'
 import {createScene} from './scene.js'
 import {createDrive} from './drive.js'
-import {standing, looping, heats, TESTS} from './show.js'
-import {derive, neutral, carry, pairChoices, measure, stronger, kgcm, pretty} from './body.js'
+import {standing, resting, looping, heats, TESTS} from './show.js'
+import {derive, neutral, carry, countServos, pairChoices, measure, stronger, kgcm, pretty} from './body.js'
 import {limits, toHash, fromHash, raceToHash, raceFromHash} from './share.js'
-import {createRace, pickServos, servoName, servoData, ownServo, holding, entry, judged, answer, typical, COLORS, MAX_LANES, HOT} from './race.js'
+import {createRace, pickServos, servoName, servoData, ownServo, holding, entry, judged, answer, passes, jointName, typical, COLORS, MAX_LANES, HOT, EXAMPLE} from './race.js'
 import {START} from './start.js'
 
 const $ = id => document.getElementById(id), el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e }
@@ -15,15 +15,15 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = ma
 // a phone gets hot and has few fast cores: it practises half as much, and the page says so
 const phone = touch && Math.min(screen.width, screen.height) < 700, cores = navigator.hardwareConcurrency || 4, workers = Math.max(1, phone ? Math.min(cores - 1, 4) : Math.min(cores - 1, 12))
 
-const S = {mode: 'design', animal: 'dog', base: START.dog.robot, p: neutral(START.dog.robot), robot: START.dog.robot, facts: START.dog.facts, gait: null, result: null, seed: START.dog.seed, sent: false}
-let engine = null, view = null, parts = null, drive = null, show = null, job = null, aim = null, far = null, last = 0
+const S = {mode: 'design', animal: 'dog', base: START.dog.robot, p: neutral(START.dog.robot), robot: START.dog.robot, facts: START.dog.facts, gait: null, result: null, seed: START.dog.seed, sent: false, sample: false}
+let engine = null, view = null, rest = null, parts = null, drive = null, show = null, job = null, aim = null, far = null, last = 0
 
 // ------------------------------------------------------------------ physics, loaded when it is first needed
 
 function physics() {
   if (!engine) {
     engine = createEngine({workers})
-    engine.ready.then(() => { if (S.mode === 'design') hold(S.robot) }, () => { engine = null })
+    engine.ready.then(() => hold(S.robot), () => { engine = null })
   }
   return engine.ready
 }
@@ -40,14 +40,17 @@ const scene = createScene($('gl'), {
 })
 if (!scene) { document.body.replaceChildren(el('p', 'This page draws with WebGL 2. Please open it in a current browser.')); throw new Error('no WebGL 2') }
 $('gl').addEventListener('click', e => { if (view && view === T.track && T.entries && !job && press && Math.hypot(e.offsetX - press[0], e.offsetY - press[1]) < 6) driveRacer(T.track.pick(e.offsetX, e.offsetY)) })
-const CAMS = {race: [-1.22, .5], design: [-.95, .3], learn: [-.72, .42], result: [-1.05, .28]}
+const CAMS = {race: phone || innerWidth < 761 ? [-.82, .56] : [-1.22, .5],      // on a narrow screen more along the track, so that all of it fits
+  design: [-.95, .3], learn: [-.72, .42], result: [-1.05, .28]}
 function look(mode) { const [az, l] = CAMS[mode] || CAMS.design; Object.assign(scene.cam, {az, el: l, zoom: 1, touched: false}) }
 function setParts(facts) { const old = parts; parts = scene.parts(facts.geoms); if (old) scene.drop(old); return parts }
 /** Show the robot of S.facts: walking if it is an untouched animal that has learned before, standing if not. */
 function display() {
+  if (T.track || rest || S.sample) leave()
   setParts(S.facts)
   const known = S.mode !== 'json' && pristine()
-  view = known && !still ? looping(parts, S.facts, START[S.animal].loop) : standing(parts, S.facts)
+  if (!known && engine?.mj && S.facts.live) rest = resting(engine.mj, parts, S.facts, still)
+  view = known && !still ? looping(parts, S.facts, START[S.animal].loop) : rest || standing(parts, S.facts)
   aim = null
   caption(known)
 }
@@ -58,13 +61,13 @@ function caption(known) {
   if (S.mode !== 'design') return
   if (known) {
     const b = el('button', 'Drive it')
-    b.onclick = () => { S.gait = START[S.animal].gait; S.result = START[S.animal].result; S.took = 0; ride() }
+    b.onclick = () => { const {gait, result} = START[S.animal]; S.gait = gait; S.took = 0; S.result = result.stand ? result : null; ride({exam: !S.result}) }      // a result from an older exam does not count: take this one now
     c.append(el('span', `This ${S.animal} has learned to walk before.`), b)
   } else if (S.gait) {
     const b = el('button', 'Drive it')
     b.onclick = () => ride(S.result ? {finish: S.result.spare_kg === undefined} : {exam: true})
     c.append(el('span', 'This one has learned to walk.'), b)
-  } else c.append(el('span', 'A new body. It cannot walk yet.'))
+  } else c.append(el('span', 'A new body. It has not learned to walk yet.'))
 }
 
 let room = null, roomT = 0
@@ -72,15 +75,15 @@ let room = null, roomT = 0
 function space(t) {
   if (t < roomT) return room
   roomT = t + 250
-  const v = $('view').getBoundingClientRect(), m = $('meters').getBoundingClientRect(), d = $('drive').getBoundingClientRect(), c = $('caption').getBoundingClientRect(), k = $('clock').getBoundingClientRect(), p = $('replay').getBoundingClientRect()
-  return room = [m.height ? m.bottom - v.top : k.height && innerWidth <= 760 ? k.bottom - v.top : 0, Math.min(v.height, ...[d, c, p].map(b => b.height ? b.top - v.top : Infinity))]
+  const v = $('view').getBoundingClientRect(), m = $('meters').getBoundingClientRect(), d = $('drive').getBoundingClientRect(), c = $('caption').getBoundingClientRect(), s = $('sample').getBoundingClientRect(), k = $('clock').getBoundingClientRect(), p = $('replay').getBoundingClientRect()
+  return room = [S.sample && innerWidth > 760 ? s.bottom - v.top : m.height ? m.bottom - v.top : k.height && innerWidth <= 760 ? k.bottom - v.top : 0, Math.min(v.height, ...[d, c, p].map(b => b.height ? b.top - v.top : Infinity))]
 }
 function frame(t) {
   const gap = Math.min(1, (t - last) / 1000), dt = Math.min(.05, gap)
   last = t
   try {
     if (drive) drive.advance(gap)
-    const f = drive ? {...drive.frame(), far: 2.9 * S.facts.size, span: 2.3 * S.facts.size} : view?.frame(gap)
+    const f = drive ? {...drive.frame(), far: 2.9 * S.facts.size, span: 2.3 * S.facts.size} : view?.frame(S.sample && T.paused ? 0 : gap)
     if (f) {
       const k = drive ? f.follow : f.race ? 60 : show && view === show ? 4 : 12, ease = (a, b) => a + (b - a) * (1 - Math.exp(-dt * k))
       aim = aim ? aim.map((v, i) => ease(v, f.aim[i])) : f.aim
@@ -90,6 +93,7 @@ function frame(t) {
       if (drive) { band(); strip(); const h = drive.hovering(); if (h !== null) $('gl').style.cursor = h ? 'grab' : 'default' }
       if (view === show && show) heat(f)
       if (f.race) raceFrame()
+      if (rest && view === rest) restFrame()
     }
   } catch (e) { console.error(e); if (drive) { drive.end(); drive = null; say('The simulation stopped. Teach it again, or reload the page.', 6000); view = standing(parts, S.facts) } }
   requestAnimationFrame(frame)
@@ -108,6 +112,8 @@ function leave() {                            // stop whatever runs
   job?.abort(new DOMException('stopped', 'AbortError')); job = null
   if (drive) { drive.end(); drive = null }
   if (show) { if (view === show) view = null; show.end(); show = null }
+  if (rest) { if (view === rest) view = null; rest.end(); rest = null; $('tags').replaceChildren() }
+  if (S.sample) { S.sample = false; paintSample(); $('tags').replaceChildren(); $('caption').replaceChildren(); look('design'); far = null }
   if (T.track) { running++; staged++; if (view === T.track) view = null; T.track.end(); T.track = null }
 }
 
@@ -136,7 +142,7 @@ function numbers() {
   $('sMass').textContent = kilo(f.mass); $('sServos').textContent = f.joints; $('sKind').textContent = kinds.length === 1 ? `× ${kinds[0].replace(/^\d+x /, '')}` : 'servos of several kinds'
   hold(S.robot)
   const n = budget(f)
-  $('teachSays').textContent = `${n.toLocaleString('en')} tries` + (phone ? ', fewer than on a laptop' : f.effort > 1e4 ? ', a few minutes' : ', a minute or two')
+  $('teachSays').textContent = `${n.toLocaleString('en')} tries per robot` + (phone ? ', fewer than on a laptop' : f.effort > 1e4 ? ', a few minutes' : ', a minute or two')
 }
 const budget = f => phone ? f.effort / 2 : f.effort
 function notes(list, bad) {
@@ -381,6 +387,7 @@ addEventListener('keydown', e => {
   if (!own(e)) return
   if (e.code === 'Space') { if (/^(BUTTON|A)$/.test(e.target.tagName)) return; e.preventDefault(); if (!e.repeat) drive.go() } else if (KEYS[e.code]) { e.preventDefault(); if (!e.repeat) drive.press(e.code, KEYS[e.code]) }
 })
+addEventListener('keydown', e => { if (e.key === 'Escape' && job && /^(learn|race)$/.test(S.mode)) $(S.mode === 'learn' ? 'stop' : 'raceStop').click() })
 addEventListener('keyup', e => { if (KEYS[e.code]) drive?.press(e.code, null) })
 addEventListener('blur', () => drive?.release()); document.addEventListener('visibilitychange', () => { if (document.hidden) drive?.release() })
 {                                             // the pad: hold, slide from arrow to arrow, use two thumbs
@@ -413,30 +420,53 @@ function strip() {                            // which foot stood on the ground 
 // ------------------------------------------------------------------ which servos do I need
 
 /** The race: who runs, what they did, and what was asked for. entries stay until the robot or its load changes. */
-const T = {servos: [], chosen: false, mine: null, holds: {}, entries: null, extra: 0, need: 1, asked: false, track: null, live: [], sent: false, back: null, of: null, order: 0, shown: false}
+const T = {example: false, paused: false, servos: [], chosen: false, mine: null, holds: {}, entries: null, extra: 0, need: 1, asked: false, track: null, live: [], sent: false, back: null, of: null, order: 0, shown: false}
 const canStand = async r => holding(await engine.canStand(r))
 const what = () => S.animal || (Object.hasOwn(START, String(S.robot.name)) ? S.robot.name : 'robot'), laden = () => carry(S.robot, T.extra), all = () => [...Object.keys(SERVOS), ...T.mine ? [T.mine] : []]
 
 /** One bar for one question: how much of its strength does a servo need just to hold the robot? */
 function gauge(bar, h) { const i = bar.firstElementChild; i.style.width = clamp(h.share * 100, 2, 100) + '%'; bar.className = 'bar ' + (!h.ok ? 'bad' : h.level === 'problem' || h.share > HOT ? 'warn' : 'good') }
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), holdText = h => h.cooks ? `They would overheat just holding this robot: ${pct(h.share)} of their strength` : !h.ok ? 'They cannot hold it up' : h.level === 'problem' ? `They can hold it, but get hot: ${pct(h.share)} of their strength` : `These servos can hold this robot: ${pct(h.share)} of their strength`
-function holdSays(h) { const [p, bar] = $('hold').children; p.textContent = holdText(h); gauge(bar, h) }
-let asked = 0
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), holdText = h => h.cooks ? `They would overheat just holding this robot: ${pct(h.share)} of their strength` : !h.ok ? h.slips ? 'They hold it only while the feet do not slide' : 'These servos cannot hold it up' : h.level === 'problem' ? `${h.share > HOT ? 'They can hold it, but get hot' : 'They hold it only while they are fresh'}: ${pct(h.share)} of their strength` : `These servos can hold it: ${pct(h.share)} of their strength`
+function holdSays(h) { const [p, bar] = $('hold').children; p.replaceChildren(holdText(h), ...h.ok && h.level === 'ok' ? [] : [el('small', `The weakest: ${jointName(h.joint)}.${h.ok ? '' : ' Stronger servos, shorter legs or less weight help.'}`)]); gauge(bar, h) }
+let nextHold = null, checking = false
+/** Only the newest question counts, but a check that runs may end: so the answer keeps up while a slider moves. */
 async function hold(r) {
-  const me = ++asked
+  nextHold = r
   if (!engine?.mj) { $('hold').firstElementChild.textContent = 'Can these servos hold it? Checking…'; return }
-  try { const h = await canStand(r); if (me === asked) holdSays(h) } catch (e) { if (e.name !== 'Problem') console.warn(e) }
+  if (checking) return
+  checking = true
+  while (nextHold) {
+    const r = nextHold
+    nextHold = null
+    try { const h = await canStand(r); holdSays(h); if (rest && r === S.robot) sinks(h) } catch (e) { if (e.name !== 'Problem') console.warn(e) }
+  }
+  checking = false
+}
+/** On the first page the robot stands on its servos. If they are too weak it goes down, and the weakest joint gets a label. */
+function sinks(h) {
+  rest.weak = h.ok && h.level === 'ok' ? null : h.joint
+  $('tags').replaceChildren(...rest.weak ? [el('span', `${jointName(h.joint)}: ${pct(h.share)}`, h.ok ? '' : 'fell')] : [])
+  if (h.ok || h.cooks) return
+  rest.fail(h.slips); rest.slips = h.slips; rest.told = null
+}
+function restFrame() {
+  const t = $('tags').firstElementChild
+  if (rest.weak && t) { const [x, y] = scene.onto(rest.spot(rest.weak)); t.style.left = x + 'px'; t.style.top = y - 26 + 'px' }
+  if (S.mode !== 'design' || rest.told !== null || !rest.sunk && rest.age < 4) return
+  rest.told = true
+  $('caption').replaceChildren(el('span', !rest.sunk ? 'This one just holds. Others like it, with a little more weight or looser gears, sink.' : `It sinks${rest.slips ? ' on a smooth floor' : ''}${rest.heavy ? ', a little heavier than drawn: just as drawn it hardly holds' : ''}.`))
 }
 /** The same for every servo there is, with the weight that is set now. */
 async function holdAll() {
   const me = ++T.order, r = laden()
-  for (const s of [...T.servos, ...all().filter(x => !T.servos.includes(x))]) {
+  await Promise.all([...T.servos, ...all().filter(x => !T.servos.includes(x))].map(async s => {
     const h = await canStand(withServo(r, s)).catch(e => { if (e.name !== 'Problem') throw e; return {ok: false, share: 1} })
-    if (me !== T.order) return false
+    if (me !== T.order) return
     T.holds[servoName(s)] = h
     const row = [...$('servos').children].find(l => l.dataset.name === servoName(s))
     if (row) { gauge(row.querySelector('.bar'), h); row.querySelector('em').textContent = h.ok ? pct(h.share) : h.cooks ? 'overheats' : 'too weak' }
-  }
+  }))
+  if (me !== T.order) return false
   if (S.mode === 'race') table()
   return true
 }
@@ -463,8 +493,8 @@ function table() {
   t.append(head)
   const row = (label, f, more) => { const r = el('tr'), h = el('th', label); h.scope = 'row'; if (more) h.append(el('small', more)); r.append(h); T.servos.forEach((s, i) => { const v = f(servoName(s), i), c = el('td', undefined, i === best ? 'best' : ''); c.append(v ?? ''); r.append(c) }); t.append(r) }
   const mark = (text, cls) => el('span', text, cls), live = i => T.live[i]
-  row('Robot weighs', (n, i) => T.lanes?.[i] ? kilo(T.lanes[i].mass) : '…')
-  row('Holds itself up', n => { const h = T.holds[n]; if (!h) return '…'; const o = el('span'), b = el('span', undefined, 'bar'); b.append(el('i')); gauge(b, h); o.append(h.ok ? pct(h.share) : mark(h.cooks ? 'overheats' : 'no', 'bad'), b); return o }, 'strength it needs')
+  row('Robot weighs', (n, i) => T.lanes?.[i] ? kilo(T.lanes[i].mass) : E ? kilo(E[i].mass) : '…')
+  row('Holds itself up', n => { const h = T.holds[n]; if (!h) return '…'; const o = el('span'), b = el('span', undefined, 'bar'); b.append(el('i')); gauge(b, h); o.append(h.ok ? pct(h.share) : mark(h.cooks ? 'overheats' : 'no', 'bad'), b); return o }, 'of its strength')
   if (!E && !job) { if (T.entries) row('Learning', () => 'done') } else if (!E) row('Learning', (n, i) => { const p = live(i); if (T.holds[n]?.ok === false) return 'too weak'; const o = el('span', p?.done >= 1 ? 'ready' : pct(p?.done || 0)), b = el('span', undefined, 'bar ink'), k = el('i'); k.style.width = 100 * (p?.done || 0) + '%'; b.append(k); o.append(b); return o })
   else {
     const m = v => v.toFixed(v < 9.95 ? 2 : 1) + ' m', dash = '–', c = i => !!E[i].gait
@@ -482,23 +512,25 @@ function table() {
 function paintRace() {
   const E = T.shown && T.entries, busy = !!job
   $('raceGo').hidden = $('raceBack').hidden = busy; $('raceStop').hidden = !busy; $('raceTake').hidden = $('raceSays').hidden = !E
-  $('raceGo').textContent = T.entries ? 'Race again from zero' : 'Race'; $('raceGo').classList.toggle('go', !T.entries); $('clock').hidden = $('replay').hidden = !T.entries
+  $('raceGo').textContent = !T.entries ? 'Race' : T.example ? 'Run it in my browser' : 'Race again from zero'; $('raceGo').classList.toggle('go', !T.entries || T.example)
+  $('raceTag').hidden = !E || !(T.example || T.sent); $('raceTag').firstElementChild.textContent = T.example ? 'Example' : 'From a link'; $('raceTag').lastElementChild.textContent = T.example ? 'Learned earlier, by this page.' : 'Measured in the browser of the sender.'
+  $('clock').hidden = $('replay').hidden = !T.entries
   $('oNeed').textContent = T.need.toFixed(1) + ' m'; $('need').value = T.need; $('need').setAttribute('aria-valuetext', T.need.toFixed(1) + ' meters')
   $('oExtra').textContent = T.extra ? '+' + kilo(T.extra) : 'none'; $('extra').value = T.extra * 1000; $('extra').setAttribute('aria-valuetext', $('oExtra').textContent); $('extra').disabled = $('myAdd').disabled = busy
-  $('askSays').textContent = E ? 'The distance changes the answer at once. A new weight needs a new race.' : ''
+  $('askSays').textContent = E ? 'A new weight needs a new race.' : ''
   if (T.track) T.track.need = T.need
   table()
-  if (!E) return
-  const a = answer(what(), E, T.need); T.pick = a.pick
+  if (!E) { $('fixes').hidden = true; return }
+  const a = answer(what(), E, T.need); T.pick = a.pick; help(E, a.pick < 0)
   const n = a.pick >= 0 ? servoName(E[a.pick].servo) : ''
   $('raceTitle').textContent = a.head; $('raceLead').textContent = a.why; $('raceTitle').className = a.pick < 0 ? 'no' : ''
   $('raceUse').hidden = a.pick < 0; $('raceUse').textContent = `Use ${n} in my robot`; $('raceUse').onclick = () => adopt(E[a.pick].servo)
   const found = (E[a.pick]?.result?.problems || []).filter(Boolean)
-  $('raceSays').replaceChildren(...found.slice(0, 3).map(t => el('span', plain(t)))); $('raceSays').append((T.sent ? 'These numbers came with the link; race again to measure them in your browser. ' : '') + 'Measured in changed worlds: slippery floors, other weights, weak motors, loose gears.')
+  $('raceSays').replaceChildren(...found.slice(0, 3).map(t => el('span', plain(t)))); $('raceSays').append('Measured in changed worlds: slippery floors, other weights, weak motors, loose gears.')
 }
 /** Something changed that the finished race does not cover. */
 function outdated() {
-  T.entries = null; T.shown = false; T.sent = false; forget()
+  T.entries = null; T.shown = T.sent = T.example = false; forget()
   $('raceTitle').textContent = 'Which servos do I need?'; $('raceTitle').className = ''; $('raceLead').textContent = T.extra ? `With ${kilo(T.extra)} on its back. Press Race to see who still makes it.` : 'Press Race to see who makes it.'
   paintRace(); stage().catch(e => { if (e.name !== 'AbortError') $('raceLead').textContent = e.name === 'Problem' ? cap(e.message) : offline(e) })
 }
@@ -509,7 +541,7 @@ let staged = 0
 async function stage() {
   const me = ++staged, r = laden(), list = [...T.servos], F = []
   for (const s of list) F.push(await engine.build(withServo(r, s)))
-  if (me !== staged || S.mode !== 'race') return false
+  if (me !== staged || S.mode !== 'race' && !S.sample) return false
   T.track?.end(); T.lanes = F; running++; $('caption').replaceChildren()
   view = T.track = createRace(engine.mj, scene, F.map((facts, i) => ({facts, color: COLORS[i]}))); aim = far = null
   T.track.need = T.entries ? T.need : 0
@@ -518,9 +550,9 @@ async function stage() {
   table()
   return true
 }
-async function openRace() {
-  leave(); mode('race'); look('race')
-  if (T.of !== S.robot) { Object.assign(T, {of: S.robot, extra: 0, entries: null, chosen: false, holds: {}, asked: false, need: 1, lanes: null}); T.servos = [] }
+async function openRace(fresh = false) {
+  leave(); mode('race'); look('race'); $('raceTitle').focus({preventScroll: true})
+  if (T.of !== S.robot || fresh && T.example) { Object.assign(T, {of: S.robot, example: false, sent: false, extra: 0, entries: null, chosen: false, holds: {}, asked: false, need: 1, lanes: null}); T.servos = [] }
   $('raceTitle').textContent = 'Which servos do I need?'; $('raceTitle').className = ''; $('raceLead').textContent = engine?.mj ? '' : 'Loading the physics engine, 1.5 MB…'; T.shown = !!T.entries; T.live = []
   paintRace(); picker()
   if (await ready()) { if (T.entries) { await stage(); run() } else learnRace() }
@@ -531,15 +563,16 @@ async function ready() {
     if (!await holdAll()) return false
     if (!T.chosen && !T.entries) T.servos = pickServos(S.robot.servo && servoData(S.robot.servo) ? S.robot.servo : null, T.holds)
     picker(); return S.mode === 'race'
-  } catch (e) { $('raceLead').textContent = e.name === 'Problem' ? cap(e.message) : offline(e); return false }
+  } catch (e) { const t = e.name === 'Problem' ? cap(e.message) : offline(e); if (T.shown) $('caption').replaceChildren(el('span', t)); else $('raceLead').textContent = t; return false }      // an answer that stands there stays
 }
 
+const LEARN = phone ? 'Each one learns its own walk now, with a quarter of the practice it gets on a laptop. ' : 'Each one learns its own walk now. '
 /** All of them learn at the same time, each its own walk; then they race. */
 async function learnRace() {
   job?.abort(new DOMException('stopped', 'AbortError'))
   const me = job = new AbortController(), {signal} = me, r = laden(), list = [...T.servos], names = list.map(servoName), t0 = performance.now()
-  T.entries = null; T.shown = T.sent = false; T.live = list.map(() => null); forget(); picker(); paintRace()
-  $('raceTitle').textContent = `${list.length} ${what()}s, ${list.length} kinds of servos`; $('raceTitle').className = ''; $('raceLead').textContent = 'Each one learns its own walk now. Then they race.'
+  T.entries = null; T.shown = T.sent = T.example = false; T.live = list.map(() => null); forget(); picker(); paintRace()
+  $('raceTitle').textContent = `${list.length} ${what()}s, ${list.length} kinds of servos`; $('raceTitle').className = ''; $('raceLead').textContent = LEARN + 'Then they race.'
   $('pick').open = false; if (innerWidth <= 760) scrollTo(0, 0); else $('side').scrollTop = 0
   try {
     if (!await stage() || signal.aborted) throw signal.reason || new DOMException('stopped', 'AbortError')
@@ -549,13 +582,13 @@ async function learnRace() {
       const done = p.phase === 'train' ? .9 * Math.min(1, p.walks / p.budget) : p.phase === 'exam' ? .9 + .1 * p.done : p.done ?? was?.done ?? 0
       T.live[i] = {done: p.phase === 'out' ? 1 : Math.max(done, was?.done || 0), gait: p.bestGait || was?.gait || null}
       const all = T.live.filter((_, k) => T.holds[names[k]]?.ok !== false), share = all.reduce((s, l) => s + (l?.done || 0), 0) / Math.max(1, all.length), sec = (performance.now() - t0) / 1000, left = sec / share - sec
-      if (sec > 4 && share > .06) $('raceLead').textContent = `Each one learns its own walk now. Then they race, in ${left < 12 ? 'a few seconds' : left < 75 ? `about ${Math.ceil(left / 10) * 10} seconds` : `about ${Math.round(left / 60)} minutes`}.`
+      if (sec > 4 && share > .06) $('raceLead').textContent = LEARN + `Then they race, in ${left < 12 ? 'a few seconds' : left < 75 ? `about ${Math.ceil(left / 10) * 10} seconds` : `about ${Math.round(left / 60)} minutes`}.`
     }})
     if (job !== me) return
     const entries = rows.map((row, i) => entry(row, list[i]))
     job = null; T.entries = entries; T.took = (performance.now() - t0) / 1000
     const best = Math.max(0, ...entries.map(e => typical(e.distances)))
-    if (!T.asked) T.need = clamp(Math.floor(6 * best) / 10, .2, 1)
+    if (!T.asked) T.need = best ? clamp(Math.floor(6 * best) / 10, .2, 1) : 1
     $('need').max = Math.max(3, Math.ceil(best * 1.3))
     picker(); paintRace(); run()
   } catch (e) {
@@ -571,26 +604,32 @@ let running = 0, drawn = 0
 const pause = ms => new Promise(ok => setTimeout(ok, ms))
 /** Run it: on a good floor, and once more in a bad world. The answer is told at the first finish. */
 async function run(world) {
-  const me = ++running, tr = T.track, E = T.entries, best = E.reduce((a, b) => typical(b.distances) > typical(a?.distances || []) ? b : a, null), gaits = E.map(e => e.gait || best?.gait || null), here = () => me === running && T.track === tr && S.mode === 'race'
+  const me = ++running, tr = T.track, E = T.entries, best = E.reduce((a, b) => typical(b.distances) > typical(a?.distances || []) ? b : a, null), here = () => me === running && T.track === tr && view === tr
   if (!tr) return
+  tr.need = T.need
+  // a servo that is out shows why with the best walk of the others; if it would get through on this easy floor, it stays at the start: it did not pass
+  const gaits = E.map((e, i) => e.gait || (best?.gait && tr.misses(i, best.gait) ? best.gait : null)), waits = E.filter((e, i) => !gaits[i]).map(e => servoName(e.servo))
   const go = async w => {
     for (const [id, k] of [['good', 'good'], ['bad', 'bad']]) $(id).setAttribute('aria-pressed', k === w)
-    const weak = E.map((e, i) => e.gait ? null : servoName(e.servo)).filter(Boolean)
-    $('caption').replaceChildren(el('span', w === 'bad' ? 'A bad world: half the grip, 15% heavier, weaker motors.' : weak.length && best?.gait ? `${weak.join(' and ')} could not learn a walk, so ${weak.length > 1 ? 'they try' : 'it tries'} the best one of the others.` : 'Ten seconds. Click a robot to drive it.'))
+    const weak = E.filter((e, i) => !e.gait && gaits[i]).map(e => servoName(e.servo))
+    $('caption').replaceChildren(el('span', w === 'bad' ? 'A bad world: half the grip, 15% heavier, weaker motors.' : weak.length && best?.gait ? `${weak.join(' and ')} cannot even stand safely, so ${weak.length > 1 ? 'they try' : 'it tries'} the best walk of the others.` : waits.length && best?.gait ? `${waits.join(' and ')} did not pass the standing test, so ${waits.length > 1 ? 'they stay' : 'it stays'} at the start.` : touch ? 'Ten seconds. Tap a robot to drive it.' : 'Ten seconds. Click a robot to drive it.'))
     tr.need = T.need; tr.lanes.forEach((l, i) => { l.lost = !E[i].gait }); const over = tr.race(gaits, w)
     if (still) tr.skip()
     await over
   }
   if (!T.shown) { $('raceTitle').textContent = 'They race'; const skip = el('button', 'Skip to the answer', 'text'); skip.type = 'button'; skip.onclick = tell; $('raceLead').replaceChildren('Ten seconds, and a line to cross. ', skip) }
-  await go(world || 'good')
+  await go(world || (best?.gait ? 'good' : 'bad'))      // if nobody can stand, there is nothing to see on a good floor
   if (!here()) return
   if (!T.shown) tell()
-  if (world || still) return
-  await pause(3200)
-  if (here() && tr.mode === 'over') await go('bad')
+  if (world || still || !best?.gait) return
+  do {                                          // the bad world once; on the first page both in turn, until somebody stops it
+    await pause(3200)
+    while (S.sample && T.paused && here()) await pause(200)
+    if (here() && tr.mode === 'over') await go(tr.world === 'bad' ? 'good' : 'bad')
+  } while (S.sample && here())
 }
 function tell() { T.shown = true; paintRace(); raceAddress() }
-async function raceAddress() { try { const h = await raceToHash({robot: laden(), need: T.need, entries: T.entries}); if (S.mode === 'race' && T.entries) { own_ = h; history.replaceState(null, '', h) } } catch (e) { console.warn(e) } }
+async function raceAddress() { if (T.example) return; try { const h = await raceToHash({robot: laden(), need: T.need, entries: T.entries}); if (S.mode === 'race' && T.entries) { own_ = h; history.replaceState(null, '', h) } } catch (e) { console.warn(e) } }
 
 /** Every frame of the race: names over the robots, the clock, and new tries while they learn. */
 function raceFrame() {
@@ -603,10 +642,10 @@ function raceFrame() {
     const t = tag[i]
     if (!t) return
     const [x, y, d] = tr.tag(l), n = servoName(T.servos[i]), w = $('view').clientWidth, m = Math.max(0, l.way).toFixed(2) + ' m'
-    t.textContent = tr.mode === 'heat' ? n : l.down && !l.lost ? `${n} fell at ${m}` : `${n} ${m}`
-    const h = t.offsetWidth / 2 + 6, X0 = x > -10 && x < w + 10 ? clamp(x, h, w - h) : x; let Y = y
+    t.textContent = tr.mode === 'heat' ? n : l.lost && !l.gait ? `${n} is out` : l.down && !l.lost ? `${n} fell at ${m}` : `${n} ${m}`
+    const h = t.offsetWidth / 2 + 6, X0 = x > -10 && x < w + 10 ? clamp(x, h, w - h) : x; let Y = Math.max(y, 32)
     for (const [X, q, g] of at) if (Math.abs(X - X0) < h + g && Math.abs(q - Y) < 22) Y = q - 22
-    at.push([X0, Y, h]); t.style.left = X0 + 'px'; t.style.top = Y + 'px'; t.hidden = d < 0 || x < -h || x > w + h; t.classList.toggle('won', !!l.crossed && racing); t.classList.toggle('pick', T.shown && !racing && i === T.pick)
+    at.push([X0, Y, h]); t.style.left = X0 + 'px'; t.style.top = Y + 'px'; t.hidden = d < 0 || x < -h || x > w + h; t.classList.toggle('won', !!l.crossed && racing && !l.lost); t.classList.toggle('pick', T.shown && !racing && i === T.pick)
   })
 }
 /** A racer takes the whole stage; its robot is the one on screen from then on. */
@@ -624,9 +663,9 @@ function adopt(servo) {
   if (!T.extra && typeof servo === 'string') { S.p.servo = servo; leave(); S.robot = derive(S.base, S.p) } else { const r = withServo(laden(), servo); leave(); Object.assign(S, {robot: r, base: r, p: neutral(r), animal: null}) }
   S.facts = T.lanes[i]; S.gait = e.gait; S.result = e.result?.disturbed ? e.result : null; T.of = null; home()
 }
-function home() { leave(); S.sent = false; $('toRace').hidden = true; history.replaceState(null, '', location.pathname + location.search); mode('design'); look('design'); far = null; knobs(); numbers(); notes(S.facts.notes); display() }
+function home() { leave(); S.sent = false; T.back = null; $('toRace').hidden = true; history.replaceState(null, '', location.pathname + location.search); mode('design'); look('design'); far = null; knobs(); numbers(); notes(S.facts.notes); display() }
 
-$('which').onclick = () => openRace()
+$('which').onclick = () => openRace(true)
 $('raceGo').onclick = async () => { if (await ready()) learnRace() }
 $('raceStop').onclick = () => job?.abort(new DOMException('stopped', 'AbortError'))
 $('raceBack').onclick = home
@@ -646,24 +685,90 @@ $('myAdd').onclick = async () => {
   if (T.servos.length >= MAX_LANES) T.servos.pop()
   T.servos = [...T.servos, T.mine].sort((a, b) => servoData(a).torque - servoData(b).torque)
   $('mySays').textContent = again ? 'Changed. Press Race.' : 'It is on the track. Press Race.'
-  picker(); await holdAll(); outdated()
+  T.entries = null; T.shown = false; picker()      // the old race did not have this one
+  if (await holdAll()) outdated()
 }
 $('raceLink').onclick = async () => copyLink($('raceLink'), await raceToHash({robot: laden(), need: T.need, entries: T.entries}), n => { $('raceSays').textContent = `The link is ${n.toLocaleString('en')} letters long: the robot, the servos and their walks are inside. Whoever opens it sees this race at once. There is no server.` })
-/** A race from a link: checked in share.js, then shown without learning anything. */
+/** A finished race, from a link or the example of the first page. The answer needs no physics, so it is there at once; the robots follow. */
+async function showRace(got, example) {
+  const {robot} = got, entries = got.entries(countServos(robot))      // checked in share.js
+  leave()
+  if (!example) Object.assign(S, {animal: null, base: robot, robot, p: neutral(robot), gait: null, result: null, seed: 0, sent: false})
+  Object.assign(T, {of: S.robot, extra: 0, need: got.need, asked: !example, chosen: true, servos: entries.map(e => e.servo), mine: entries.map(e => e.servo).find(s => typeof s === 'object') || null, holds: {}, entries, shown: true, sent: !example, example, paused: false, live: [], lanes: null})
+  $('need').max = Math.max(3, Math.ceil(got.need), Math.ceil(1.3 * Math.max(...entries.map(e => typical(e.distances)))))
+  const here = () => T.entries === entries && (example ? S.sample : S.mode === 'race')
+  if (example) { S.sample = true; paintSample() } else {
+    view = {frame: () => ({actors: [], aim: [0, 0, .1], far: 2, span: 2})}
+    mode('race'); look('race'); paintRace(); picker(); $('caption').replaceChildren(el('span', 'Loading the physics engine, 1.5 MB…')); $('raceBack').disabled = true
+  }
+  try {
+    await physics()
+    if (!example) { S.facts = await engine.build(robot); knobs(); numbers(); notes(S.facts.notes) }
+  } finally { $('raceBack').disabled = false }
+  if (!here() || !await stage()) return
+  $('clock').hidden = false; look('race'); run()
+  if (!example) holdAll().then(picker, e => console.warn(e))
+}
 async function openShared(hash) {
   const got = await raceFromHash(hash)
   if (!got) return false
-  $('caption').replaceChildren(el('span', 'Opening the race from the link…'))
-  await physics()
-  const facts = await engine.build(got.robot), entries = got.entries(facts.joints)
-  leave()
-  Object.assign(S, {animal: null, base: got.robot, robot: got.robot, p: neutral(got.robot), facts, gait: null, result: null, seed: 0, sent: false})
-  const mine = entries.map(e => e.servo).find(s => typeof s === 'object')
-  Object.assign(T, {of: got.robot, extra: 0, need: got.need, asked: true, chosen: true, servos: entries.map(e => e.servo), mine: mine || null, holds: {}, entries, shown: false, sent: true, live: [], lanes: null}); $('need').max = Math.max(3, Math.ceil(got.need), Math.ceil(1.3 * Math.max(...entries.map(e => typical(e.distances)))))
-  mode('race'); look('race'); knobs(); numbers(); notes(facts.notes); paintRace(); picker()
-  if (await stage()) run()
-  holdAll().then(picker, e => console.warn(e))
+  await showRace(got, false)
   return true
+}
+
+/** The first page opens with a race that this page has run before, on its own dog. */
+async function sample() {
+  const got = await raceFromHash(EXAMPLE)
+  if (S.mode === 'design' && S.animal === 'dog' && pristine()) await showRace(got, true)
+}
+function paintSample() {
+  $('sample').hidden = !S.sample; document.body.classList.toggle('sample', S.sample); $('clock').hidden = S.sample; roomT = 0
+  if (!S.sample) return
+  $('caption').replaceChildren(el('span', 'Loading the race, 1.5 MB…'))
+  const a = answer('dog', T.entries, T.need)
+  T.pick = a.pick
+  $('sampleAsk').textContent = `This dog has to walk ${+T.need.toFixed(1)} m in 10 s.`
+  $('sampleHead').textContent = a.head; $('sampleWhy').textContent = a.why; $('samplePause').hidden = still; $('samplePause').textContent = 'Pause'
+}
+$('sampleAll').onclick = () => openRace()
+$('samplePause').onclick = e => { T.paused = !T.paused; e.target.textContent = T.paused ? 'Go on' : 'Pause' }
+
+// ---- nobody does the job: what would help?
+
+let helping = 0
+/** Up to three changes, each with a button. A change of the body or of the servo is tried in the engine before it is offered: the servo must hold the robot
+    with it. Whether it also walks well is what the next race shows. */
+async function help(E, needed) {
+  const me = ++helping, box = $('fixes'), N = servoName, tip = (text, label, f) => { const a = el('article', text), b = el('button', label); b.type = 'button'; b.onclick = f; a.append(b); box.append(a); box.hidden = false }
+  box.replaceChildren(); box.hidden = true
+  if (!needed) return
+  const far = E.map(passes), best = far.indexOf(Math.max(...far)), strong = E.reduce((a, b) => servoData(b.servo).torque > servoData(a.servo).torque ? b : a).servo
+  if (far[best]) tip(`${N(E[best].servo)} makes ${far[best].toFixed(1)} m in 9 of 10 worlds.`, `Ask for ${far[best].toFixed(1)} m`, () => { T.asked = true; T.need = far[best]; paintRace(); raceAddress() })
+  try {
+    await physics()
+    const fine = h => h && h.ok && h.level === 'ok' && h.share <= HOT, test = r => canStand(r).catch(() => null), here = () => me === helping && S.mode === 'race' && T.entries === E
+    // a stronger servo that has not raced, first of the same kind: a bus servo needs another board
+    const kind = s => servoData(s).bus === servoData(strong).bus
+    const more = all().filter(s => servoData(s).torque > servoData(strong).torque && !T.servos.some(x => N(x) === N(s))).sort((a, b) => kind(b) - kind(a) || servoData(a).mass - servoData(b).mass || servoData(a).torque - servoData(b).torque)
+    const holds = await Promise.all(more.map(s => test(withServo(laden(), s)))), k = holds.findIndex(fine)
+    if (!here()) return
+    if (k >= 0) tip(`${N(more[k])} is stronger and can hold this robot: ${pct(holds[k].share)} of its strength.`, `Race ${N(more[k])} too`, () => { T.servos = [...T.servos.slice(T.servos.length >= MAX_LANES ? 1 : 0), more[k]].sort((a, b) => servoData(a).torque - servoData(b).torque); T.chosen = true; T.asked = true; learnRace() })
+    if (!/weak|cooks|hot|stuck/.test(judged(E.find(e => e.servo === strong), T.need).code)) return      // shorter legs do not make it faster
+    // another body for the strongest one that raced
+    const m = measure(S.robot), p = S.p, legs = m.leg > 0 ? [.9, .8, .7, .6, .5, .4].map(k => Math.round(p.leg * k * 20) / 20).filter(v => v >= .6 && v < p.leg) : [], loads = [.8, .6, .4, .3, .2].map(k => Math.round(p.load * k * 20) / 20).filter(v => v >= .4 && v < p.load)
+    const now = await test(withServo(laden(), strong)), less = h => fine(h) && (!now || !now.ok || h.share < now.share - .02), body = (q, extra = T.extra) => { const s = {...p, ...q}, r = derive(S.base, s); return {p: s, r, extra} }
+    const first = async list => { const H = await Promise.all(list.map(b => test(withServo(carry(b.r, b.extra), strong)))), i = H.findIndex(less); return i < 0 ? null : {...list[i], h: H[i]} }
+    const [bare, short, light] = await Promise.all([first(T.extra ? [.5, 0].map(k => body({}, Math.round(T.extra * k * 20) / 20)) : []), first(legs.map(leg => body({leg}))), first(loads.map(load => body({load})))])
+    const both = bare || short || light ? null : await first(legs.map((leg, i) => body({leg, load: loads[Math.min(i, loads.length - 1)] ?? p.load})))
+    if (!here()) return
+    const use = b => async () => { const f = await engine.build(b.r).catch(() => null); if (!f || !here()) return; Object.assign(S, {p: b.p, robot: b.r, facts: f, gait: null, result: null}); Object.assign(T, {of: b.r, extra: b.extra, holds: {}, entries: null, shown: false, example: false, chosen: true, asked: true}); knobs(); if (await ready()) learnRace() }
+    const then = b => `, ${N(strong)} can hold it: ${pct(b.h.share)} of its strength.`, leg = b => cm(measure(b.r).leg), trunk = b => pct(1 - b.p.load / p.load)
+    if (bare) tip(`With ${bare.extra ? kilo(bare.extra) + ' on its back' : 'nothing on its back'}${then(bare)}`, 'Take weight off and race', use(bare))
+    if (short) tip(`With legs of ${leg(short)} instead of ${cm(m.leg)}${then(short)}`, 'Shorten the legs and race', use(short))
+    if (light) tip(`With a body and battery ${trunk(light)} lighter${then(light)}`, 'Make it lighter and race', use(light))
+    if (both) tip(`With legs of ${leg(both)} and a body and battery ${trunk(both)} lighter${then(both)}`, 'Change both and race', use(both))
+    if (!box.children.length) { box.append(el('article', 'Much shorter legs and a much lighter body do not save it either. Start from a smaller robot, or with more legs.')); box.hidden = false }
+  } catch (e) { if (e.name !== 'AbortError') console.warn(e) }
 }
 
 // ------------------------------------------------------------------ the verdict
@@ -674,7 +779,7 @@ function verdict() {
   v.className = kind; v.replaceChildren()
   if (r) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', MARK[kind]); s.append(p); v.append(s, r.verdict) } else v.append(' Taking the exam…')
   $('rTitle').textContent = kind === 'bad' ? `${name} does not walk yet` : `${name} walks`
-  $('rLead').textContent = !r ? 'Somebody sent you this robot. It walks here, live, in a physics simulation. Your browser is checking now how good it is.'
+  $('rLead').textContent = !r ? (S.sent ? 'Somebody sent you this robot.' : T.back ? `This is the one that raced on ${servoName(S.robot.servo)}.` : 'It learned this walk earlier.') + ' It walks here, live, in a physics simulation. Your browser is checking now how good it is.'
     : kind === 'bad' ? 'Watch how it fails, then change something.' : S.sent ? 'Somebody sent you this robot. The numbers below were measured just now, in your browser.' : `It found this walk by itself, after ${(r.walks_tried || S.gait.evals || 0).toLocaleString('en')} tries${S.took ? ` in ${Math.round(S.took)} seconds` : ''}. Now it is yours to drive.`
   $('takeSays').textContent = `The link opens this robot${kind === 'bad' ? '' : ', already walking'}. There is no server: the robot is in the link itself.`
   problems(r); rows(r)
@@ -757,16 +862,15 @@ async function open(hash) {
     knobs(); numbers(); notes(facts.notes)
     if (gait) await ride({exam: true}); else { mode('design'); look('design'); far = null; display() }
   } catch (e) {
-    if (e.name === 'Problem') { choose('dog'); notes([`That link does not work: ${e.message}. Here is a dog instead.`], true) } else { notes([offline(e)], true); caption(pristine()) }
-    history.replaceState(null, '', location.pathname + location.search)
+    if (e.name === 'Problem') { choose('dog'); notes([`That link does not work: ${e.message}. Here is a dog instead.`], true); history.replaceState(null, '', location.pathname + location.search) } else { notes([offline(e)], true); $('caption').replaceChildren(el('span', offline(e))) }      // the address keeps the link: loading the page again may work
   }
 }
 addEventListener('hashchange', () => open(location.hash))
 
-setTimeout(() => { if (!navigator.connection?.saveData) physics().catch(() => { $('hold').firstElementChild.textContent = 'The physics engine did not load yet.' }) }, 900)      // the first answer, whether the servos can hold the robot, should not wait for a click
 look('design'); portraits(); knobs(); numbers(); notes(S.facts.notes); display()
 requestAnimationFrame(t => { last = t; frame(t) })
-open(location.hash)
+if (/^#(walk|race)/.test(location.hash)) open(location.hash)
+else if (!navigator.connection?.saveData) setTimeout(() => sample().catch(e => { $('caption').replaceChildren(el('span', offline(e))); $('hold').firstElementChild.textContent = 'The physics engine did not load yet.' }))      // 1.5 MB, for the example and for the first answer
 new ResizeObserver(() => { if (S.mode === 'learn') chart() }).observe($('chart'))
 /** For tests. */
 window.lab = {S, workers, scene, get drive() { return drive }, get engine() { return engine }, get show() { return show }, T, teach, choose}

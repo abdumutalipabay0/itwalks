@@ -1,9 +1,9 @@
-// Usage: run STEPS [STEP:LETTERS ...] [STEP!tilt=DEG | STEP!deaf=1 | STEP!volts=V ...]
+// Usage: run STEPS [STEP:LETTERS ...] [STEP!tilt=DEG | STEP!deaf=1 | STEP!volts=V | STEP!dip=1 ...]
 // Prints one line per control step: how many ms the step kept the board waiting, and the pulse of every servo, 0 = none. "# start SERVO MS" when one is switched on.
 // What the sketch says goes to stderr. The file named in $EEPROM is its memory; $CLOCK is the true clock of the servo board.
 #include "Arduino.h"
 #include "Wire.h"
-unsigned long now_ms = 0; float pulse[64], pin_volts = 0; double real_clock = 25e6, tilt = 0; bool deaf = false;
+unsigned long now_ms = 0; float pulse[64], pin_volts = 0; double real_clock = 25e6, tilt = 0; bool deaf = false, asleep = true;
 TwoWire Wire; HardwareSerial Serial, Serial1;
 #include SKETCH
 int main(int argc, char **argv) {
@@ -13,7 +13,9 @@ int main(int argc, char **argv) {
       char *p; if (strtol(argv[i], &p, 10) != k) continue;
       if (*p == ':') { Serial.in += p + 1; continue; }
       double v = atof(strchr(p, '=') + 1);
-      if (!strncmp(p, "!tilt", 5)) tilt = v; else if (!strncmp(p, "!deaf", 5)) deaf = v; else pin_volts = v / DIVIDER;
+      if (!strncmp(p, "!tilt", 5)) tilt = v; else if (!strncmp(p, "!deaf", 5)) deaf = v;
+      else if (!strncmp(p, "!dip", 4)) { asleep = true; std::fill(pulse, pulse + 64, 0); }      // the servo board lost its power for a moment
+      else pin_volts = v / DIVIDER;
     }
   };
   events(-1);                         // before it gets power

@@ -78,7 +78,7 @@ In a [test by Dewesoft](https://dewesoft.com/blog/servo-motor-comparison-accurac
   different motors under one name.
 - DS3218 and stronger: no independent torque test found. They are sold with 180 and with 270 degrees of travel under the same name: check it, and set `US_PER_RAD` in the sketch.
 
-The exam in itwalks weakens motors to 70% at most. A copy with half the torque is outside of that. That is what `--servo-test` is for.
+The verdict of itwalks weakens motors to 70% at most. A separate line, "With cheap copies", tries 45 to 60% and does not change the verdict. To know what yours give, use `--servo-test`.
 
 ## Not in the table
 

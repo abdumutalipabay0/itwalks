@@ -1,6 +1,6 @@
 ---
 name: itwalks
-description: Design a legged robot from a description and find out whether it can walk before anyone builds it. Use when someone wants a walking robot, creature or legged mechanism (dog, spider, crab, hexapod, biped, lizard), wants to know which servos a legged robot needs or whether they will overheat, wants a gait for an existing MJCF or URDF robot, asks how much current, battery or payload such a robot needs, or wants an Arduino walking sketch with remote control. Learns the gait and the steering in about a minute on a laptop CPU with MuJoCo, tests them, and writes a 3D page, video, report, parts list and Arduino sketch. Not for wheels, drones, arms or full-size humanoids.
+description: Design a legged robot from a description and find out whether it can walk before anyone builds it. Use when someone wants a walking robot, creature or legged mechanism (dog, spider, crab, hexapod, biped, lizard), wants to know which servos a legged robot needs or whether they will overheat, wants a gait for an existing MJCF or URDF robot, asks how much current, battery or payload such a robot needs, wants a walking controller tested by an exam its author did not write, or wants an Arduino walking sketch with remote control. Learns the gait and the steering in about a minute on a laptop CPU with MuJoCo, tests them, and writes a 3D page, video, report, parts list and Arduino sketch. Not for wheels, drones, arms or full-size humanoids.
 license: MIT
 ---
 
@@ -30,9 +30,9 @@ Easiest: `uv run scripts/itwalks.py ...`, which fetches Python and the packages 
    A gait that walks is then taught to go back, turn and step sideways, and tested with random commands.
 4. **If there are problems, change the body, not the numbers in the report.** Each problem says what to change. Go back to 2.
    Two or three rounds are normal.
-5. **`motors robot.json`** (several minutes) when the person will build it or asks what to buy: it tries the common servos
-   and names the smallest one that works. STS and XL servos sit on a serial bus and need an adapter board; the Arduino sketch is
-   written for the servo in `robot.json`, so set the chosen one there and `walk` again before handing over the sketch.
+5. **`motors robot.json`** (several minutes) when the person will build it or asks what to buy: it tries 13 common servos
+   and names the one with the least torque that WALKS in two exams. That is not always the lightest or smallest: it prints weight and size.
+   STS and XL servos sit on a serial bus and need an adapter board; the Arduino sketch is written for the servo in `robot.json`, so set the chosen one there and `walk` again before handing over the sketch.
 6. Show the person `robot.html` (3D, opens in a browser) and the video, and tell them the verdict with its problems, what it can steer,
    and what it needs for power. Give them `parts.md` if they want to build it.
 
@@ -41,14 +41,52 @@ Several designs or terrains? `walk` each into its own folder with `-o`, then `ra
 ## What `walk` writes
 
 - `robot.html`: the walk in 3D. `walk.mp4` or `walk.gif`: the video.
-- `report.md`: the exam, steering, power (current, regulator, battery packs with weight and minutes) and weights, with how much more it can carry.
-- `parts.md`: shopping list, which servo goes on which channel or bus id, wiring in words, what to check before the first step. No prices.
-- `arduino/NAME/NAME.ino`: a new robot moves nothing until asked. `c` over the serial port (Serial Monitor at 9600 baud, or a Bluetooth module such as an
-  HC-05) starts the setup: all joints to their middle, trims, directions, a test move with words for each joint, `S` saves. After that it stands up leg by leg when it
-  gets power, and waits: `w` forward, `s` back, `a`/`d` turn, `q`/`e` step left/right, `x` stop; `wa` is a curve; `o` servos off, `g` get up. The top of the sketch lists only
-  what this robot can do. It stops 5 s after the last letter, on a low battery if that is wired, and lets go after a fall if it has a motion sensor.
+- `report.md`: the exam, what to fix, steering, power (current, regulator, battery packs with weight and minutes) and weights, with how much more it can carry.
+- `parts.md`: shopping list, a ten-minute test for one servo, which servo goes on which channel or bus id, wiring in words, what to check before the first step. No prices.
+- `arduino/NAME/NAME.ino`: the gait with setup and remote control, see below. Not written for a robot file that keeps its own motors: they do not speak hobby-servo.
 - `controller.py`: the same in numpy, `act(model, data, forward=1, side=0, turn=0, go=1)`. `robot.xml`: the MuJoCo model.
 - `gait.json`, `result.json`: all the numbers; `result.json` has `steering`, `power`, `weights` and `spare_kg`.
+
+## What the verdict means
+
+Every gait takes the exam. Limits and reasons: `validation/EXAM.md` in the repository.
+
+- **DOES NOT WALK**: it falls in the ideal world; or falls by itself in more than half of 100 worlds with all faults at once (friction, weights, weak and soft servos, delay, loose
+  gears, noise, a small nudge); or hardly moves; or cannot hold its own standing pose; or a servo averages more than 50% of its stall torque.
+- **WALKS, WITH PROBLEMS**: it walks, but at least one thing is wrong. For example: fewer than 90 of the 100 worlds, falls when it stops, starts or turns, fails on 6 mm bumps,
+  a servo above 36%, cannot get up, stands only with fresh servos, creeps, no weight left for the battery, parts that go through each other.
+- **WALKS**: none of that.
+
+Two lines of the report never change the verdict, but tell the person about them:
+
+- **With cheap copies**: 40 worlds with servos that give 45-60% of the listed torque, and "works down to": how weak they may get. If few worlds pass, tell them to test one servo before
+  buying the set, or to take a stronger one.
+- **Can carry**: the extra weight that still passed.
+
+**Gets up** starts from lying on its trunk, or from its lowest pose if the joints do not fold further. If it fails, somebody has to lift the robot into its pose, also after every fall.
+Robots with fewer than four feet are not tested: somebody has to set them up.
+
+## Test somebody's own controller: `exam`
+
+```bash
+itwalks.py exam robot.xml controller.py --servo MG90S
+```
+
+For a robot and a gait that this tool did not make. The controller is a file with `act(t, qpos, qvel, forward=1, turn=0)` that returns one joint target per motor in radians, 50 times a
+second; or a `controller.py` or `gait.json` of this tool. `forward=0` must mean stand still. The robot walks towards +x. The exam replaces floor, gravity, friction and motors in the file and
+lists what it replaced. `--keep-servo` believes the torques in the file instead. `--json` prints all numbers, `-o result.json` saves them. Exit code: 0 WALKS, 1 the other two, 2 bad input.
+It runs the Python file it is given, so read a stranger's file first.
+
+## The Arduino sketch
+
+A new robot moves nothing until asked. Letters go over the serial port: Serial Monitor at 9600 baud, or a Bluetooth module such as an HC-05.
+
+- **Setup**, robot in the air: `c` puts all joints to their middle, one leg after another. Screw the horns on so that it looks like the drawing. A number or `n` chooses a servo, `+` `-` trim it
+  by half a degree, `t` moves it and says which way it should go, `f` reverses it, `p` lists all, `S` saves for good, `R` forgets, `x` leaves. With a PCA9685, `k` measures its clock.
+- **Driving**: once a setup is saved it stands up leg by leg when it gets power, and waits: `w` forward, `s` back, `a`/`d` turn, `q`/`e` step left/right, `x` stop; `wa` is a curve; `o` servos off,
+  `g` get up. The top of the sketch lists only what this robot can do.
+- It stops 5 s after the last letter, on a low battery if that is wired, and lets go after a fall if it has a motion sensor. If a power dip left servos limp: `o`, then `g`.
+- PWM servos turn 90 degrees each way at most: keep `range` inside that. DYNAMIXEL needs an OpenRB-150; an Uno or Mega with a DYNAMIXEL Shield does not work with this sketch.
 
 ## robot.json
 
@@ -85,6 +123,8 @@ No part has a rotated frame. Joint angle 0 is the pose you draw.
   `{"torque": N*m, "speed": rad/s, "mass": kg}` (add `"bus": "feetech"` or `"dynamixel"` for a serial-bus servo). Its weight is added for you at each joint.
   Sources, and what is known about copies: `references/servos.md`.
 - `servo_test`: what the person's own servo lifted, like `"300 g at 4 cm"`. It replaces the listed torque of `servo`.
+- An unknown key is an error, so that a misspelled `mass` cannot pass unnoticed. For remarks use `name` or `about`, on any part.
+- Parts that overlap as drawn do not touch in the simulation. That is fine at a joint. A guard drawn through a leg is not: the exam reports parts that sink more than 3 mm deeper.
 
 What makes a body walk: feet outside the trunk's outline, low trunk, thighs and shins of similar length with bent knees,
 and per leg one joint that swings the foot along the travel direction and one that lifts it. A leg pointing sideways (spider, crab, hexapod)
@@ -94,6 +134,8 @@ flat box feet, hip `roll`, and ankles with `pitch` and `roll`.
 ## Existing robots
 
 `walk my_robot.xml` or `walk my_robot.urdf` takes MuJoCo and URDF files as they are. If the file has no torque limits, add `--servo STS3215`.
+Read the notes it prints, they are also in the report: where the motor speeds came from (a URDF's `velocity` counts; without one it assumes 20 rad/s), and that the weight stays as in the file. `--servo`
+and `motors` do not change the weight of an imported robot, so the person has to correct the masses. Feet without grip, or motors that pull harder one way than the other, are listed as problems.
 
 ## Options worth knowing
 
@@ -111,7 +153,7 @@ flat box feet, hip `roll`, and ankles with `pitch` and `roll`.
 ## Telling the person
 
 - Say **WALKS**, **WALKS, WITH PROBLEMS** or **DOES NOT WALK** as the tool did, and pass every problem on. Do not turn a problem into a footnote.
-- It is a simulation: loose gears, delay and weak motors are tested, but flexing parts, cables and bad servo clones are not. "It earned a prototype",
+- It is a simulation: loose gears, delay, weak motors and weak copies are tested, but flexing parts and dragging cables are not. "It earned a prototype",
   never "it will work". No robot has been built from it yet.
 - Steering: say what the `Steers` line says, also what the robot did not learn. Two-legged robots often steer badly and may fall when a
   command changes; robots with four or more feet mostly get every direction.

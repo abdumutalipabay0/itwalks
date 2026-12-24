@@ -19,11 +19,40 @@
    await engine.sketch(robot, gait)          -> Arduino sketch, text
    engine.close()
 
+   A robot is robot.json as an object or as text. A servo is a name from SERVOS (upper or lower case), {torque, speed, mass, ...} or
+   {name, test: '300 g at 4 cm'}, a known one that somebody tested; "servo_test": '300 g at 4 cm' in robot.json does the same.
+
+   await engine.canStand(robot, {servo, worlds: 4, seed: 5, signal})       // servo: put this one into every joint first
+     Does it hold its own weight, also on a floor without grip and with warm servos? Only the standing part of the exam, in fewer worlds, no gait
+     needed. A fraction of a second. -> {
+       stands: boolean                       // false: the exam will say DOES NOT WALK with any gait. Close calls (load near 0.5) can go either way
+       level: 'no' | 'problem' | 'ok'        // 'problem': it stands, but not when weak or warm, or its servos overheat from standing
+       says: [text]                          // why, in the words of the exam; empty when 'ok'
+       load: 0..1, joint: name               // the hardest working servo: average torque / listed stall torque
+       loads: {joint: 0..1}
+       held_no_grip, held_grip, held_no_grip_weak, held_grip_weak: 0..1      // share of the worlds in which it kept its pose; weak: 70% of the torque
+       mass: kg, servos: text}               // with the weight of these servos
+
+   await engine.compare(robot, [servo, ...], {budget, seed, imu, start, fMax, maxLoad, worlds: 100, shove: false, spare: false, signal, onProgress})
+     The same body on several servos (default: all of SERVOS). Each learns its own gait, all at the same time; a servo that cannot hold the robot is out
+     at once. budget: walks per servo, as in train. worlds: changed worlds in the exam. -> one row per servo, in the order given: {
+       servo: name, mass: kg, stand: what canStand says
+       out: null | text                      // why it was out before learning; then gait and result are null, distances and up are empty
+       gait, result                          // as from train and exam; result.copies and result.spare_kg only with spare: true
+       distances: [m], up: [boolean]         // per changed world: how far it got in 10 s, and whether it was still up
+       seconds}                              // from the start of compare until this row was done
+     reach(row, 2) -> the share of the changed worlds in which it is up and got at least 2 m; 0 for a row that is out
+     onProgress gets, with {index, servo} of the row: {phase: 'stand', stand}, {phase: 'out', why}, everything train and exam report, {phase: 'done', row}.
+     It throws Problem for an unknown servo and signal.reason (an AbortError) when stopped; then all servos stop.
+
    onProgress({phase: 'train', round: 1..3, ideas: [{label, score}], walks, budget, best, bestGait, sample: [{gait, score, fell, distance}], history, seconds})
      once per generation. `sample` has up to 12 gaits of the generation that was just tried, good and bad mixed, to show side by side.
    exam and steer report {phase, part, done: 0..1}; steer also {sample: [{gait, stick, score}]}, to show candidates that try a command.
 
    const w = new Walker(engine.mj, live); w.step([forward, side, turn, go]); w.qpos, w.xpos, w.xquat     // 20 ms per step; w.delete() at the end
+
+   The training is a part of its own: the sections `gait` and `search` below, Engine.train and Engine.practise. Everything else only needs a gait
+   {freq, off, sin, cos, sin2, cos2, fb, mode} and, for steering, CMA. So a new way to learn in itwalks.py changes nothing outside of them.
 
    The same seed gives the same gait on any number of workers: all random numbers are drawn here or from a seed that travels with each walk. */
 
@@ -35,7 +64,7 @@ const ODD = [-1, 1, -1, -1, 1, -1]            // sign of each signal seen in a l
 const SIG_SCALE = [1, 1, 1, .1, .1, .1]
 const PACE = 8, HEAT = 14                     // how much the search values speed, and cool motors
 const HOT = .33                               // a servo that averages more than about a third of its stall torque overheats
-const IDLE = .06                              // a servo that turns without load draws about this share of its stall current
+const IDLE = {pwm: [.14, .36], bus: [.06, .14]}      // share of its stall current that a servo draws without load, where nobody lists it
 const PRINTED = 600                           // kg/m3: a 3D-printed part, walls and infill, not solid plastic
 const AHEAD = [1, 0, 0, 1]                    // the stick: forward, side, turn, go
 /** The exam. The same numbers as EXAM in itwalks.py; the search never sees these worlds. */
@@ -46,17 +75,25 @@ export const EXAM = {worlds: 100, seconds: 10, friction: [.5, 1.2], mass: .2, st
   slow: [.02, .1], still: [.01, .05],                                  // m/s and body lengths/s: a problem, does not walk
   few: 40, copies: [.45, .6], ladder: [.9, .8, .7, .6, .5, .4, .3], ladder_worlds: 12,
   bump: .006, loads: [.1, .2, .3, .4, .5, .75, 1], load_worlds: 16, load_check: 48,
-  no_grip: .1, grip: 1, slippery: .3, grippy: 1.2, weak: .7, stand_worlds: 16, held: .75, risen: .85, level: .9}
+  no_grip: .1, grip: 1, slippery: .3, grippy: 1.2, weak: .7, stand_worlds: 16, held: .75, risen: .85, level: .9,
+  sunk: .003}                                                          // m that overlapping parts may sink deeper than drawn
 const PI = Math.PI, RAD = PI / 180
 
-// stall torque N*m, no-load speed rad/s, mass kg, body size m, stall current A: see itwalks.py for the sources
+// stall torque N*m, no-load speed rad/s, mass kg, body size m, all at `volts`. amps: stall current. idle: least and most amps while it turns
+// without load. rated: the maker's own limit for lasting load, as a share of stall torque. What is missing nobody lists: it gets an estimate.
+// Every number with its source: skills/itwalks/references/servos.md
 export const SERVOS = {
-  'SG90': {torque: .176, speed: 10.5, mass: .009, size: [.023, .012, .027], volts: 4.8, amps: .6},
-  'MG90S': {torque: .176, speed: 10.5, mass: .0134, size: [.023, .012, .029], volts: 4.8, amps: .7},
-  'MG996R': {torque: .92, speed: 6.2, mass: .055, size: [.041, .020, .043], volts: 4.8, amps: 2.5},
-  'DS3218': {torque: 1.96, speed: 7.5, mass: .060, size: [.040, .020, .040], volts: 6.8},
-  'STS3215': {bus: 'feetech', torque: 1.91, speed: 5.5, mass: .055, size: [.045, .025, .035], volts: 7.4, amps: 2.5},
-  'STS3215-12V': {bus: 'feetech', torque: 2.94, speed: 4.7, mass: .055, size: [.045, .025, .035], volts: 12, amps: 2.7},
+  'SG90': {torque: .176, speed: 10.5, mass: .009, size: [.023, .012, .027], volts: 4.8, amps: .6, idle: [.09, .25]},
+  'ES08MA-II': {torque: .148, speed: 8.7, mass: .012, size: [.023, .0115, .024], volts: 4.8},
+  'MG90S': {torque: .176, speed: 10.5, mass: .0134, size: [.023, .012, .029], volts: 4.8, amps: .7, idle: [.10, .25]},
+  'MG92B': {torque: .304, speed: 8.1, mass: .0138, size: [.023, .012, .031], volts: 4.8},
+  'S3003': {torque: .311, speed: 4.55, mass: .037, size: [.040, .020, .036], volts: 4.8, amps: .43, idle: [.105, .105]},
+  'MG996R': {torque: .92, speed: 6.2, mass: .055, size: [.041, .020, .043], volts: 4.8, amps: 2, idle: [.17, .72]},
+  'DS3218': {torque: 1.96, speed: 7.5, mass: .060, size: [.040, .020, .040], volts: 6.8, amps: 2.6},
+  'DS3225': {torque: 2.40, speed: 7.5, mass: .060, size: [.040, .020, .0405], volts: 6.8, amps: 2.9},
+  'DS3235': {torque: 3.43, speed: 9.5, mass: .060, size: [.040, .020, .0385], volts: 7.4, amps: 2.3},
+  'STS3215': {bus: 'feetech', torque: 1.91, speed: 5.5, mass: .055, size: [.045, .025, .035], volts: 7.4, amps: 2.5, idle: [.15, .15], rated: .26},
+  'STS3215-12V': {bus: 'feetech', torque: 2.94, speed: 4.7, mass: .055, size: [.045, .025, .035], volts: 12, amps: 2.7, idle: [.2, .2], rated: .33},
   'XL330-M288': {bus: 'dynamixel', torque: .52, speed: 10.8, mass: .018, size: [.020, .034, .026], volts: 5, amps: 1.47},
   'XL430-W250': {bus: 'dynamixel', torque: 1.50, speed: 6.4, mass: .0572, size: [.0285, .0465, .034], volts: 12, amps: 1.4},
 }
@@ -256,22 +293,42 @@ function num(v, what) {
   return x
 }
 
+/** Everything about a servo: a name from SERVOS, your own numbers, or {name, test: '300 g at 4 cm'}: a known one that was measured. */
 export function servo(ref) {
+  if (isObject(ref) && has(ref, 'test')) {
+    const s = servo(ref.name), [torque, tested] = servoTest(ref.test, s)
+    return {...s, torque, listed: s.torque, tested}
+  }
   if (isObject(ref)) {
     const missing = ['mass', 'speed', 'torque'].filter(k => !has(ref, k))
     if (missing.length) throw new Problem(`custom servo needs ${repr(missing)} (N*m, rad/s, kg)`)
-    for (const k of ['torque', 'speed', 'mass']) if (!(num(ref[k], `custom servo ${k}`) > 0)) throw new Problem(`custom servo ${k} must be above 0, got ${repr(ref[k])}`)
+    if (!['torque', 'speed', 'mass'].every(k => typeof ref[k] === 'number' && ref[k] > 0)) throw new Problem('custom servo: torque, speed and mass must be numbers above 0 (N*m, rad/s, kg)')
     return {size: [.03, .02, .03], name: 'custom', ...ref}
   }
   for (const [name, s] of Object.entries(SERVOS)) if (name.toLowerCase() === String(ref).toLowerCase()) return {name, ...s}
   throw new Problem(`unknown servo ${repr(ref)}. Known: ${Object.keys(SERVOS).join(', ')}; or give {"torque": N*m, "speed": rad/s, "mass": kg}`)
 }
 
-/** Stall current, and whether it is only an estimate: known servos turn 43-76% of volts x stall amps into torque x speed; take 55%. */
+/** Stall current, and whether it is only an estimate. Known servos turn 41-76% of volts x stall amps into torque x speed. Without a figure take
+    55%. A listing that promises more than 85% cannot be right: then the current is raised to that. */
 function stallAmps(s) {
-  if (s.amps) return [+s.amps, false]
-  if (!s.volts) return [null, true]
-  return [s.torque * s.speed / .55 / s.volts, true]
+  if (!s.volts) return [s.amps ? +s.amps : null, !s.amps]
+  const work = (s.listed ?? s.torque) * s.speed / s.volts      // a weak copy does not draw less
+  return s.amps ? [Math.max(+s.amps, work / .85), work / .85 > s.amps] : [work / .55, true]
+}
+/** Least and most current without load, as shares of the stall current. */
+const idleShare = s => s.idle ? s.idle.map(i => i / stallAmps(s)[0]) : IDLE[s.bus ? 'bus' : 'pwm']
+
+/** '300 g at 4 cm' -> [torque in N*m, what it means next to the listing]. */
+export function servoTest(text, listed) {
+  const m = /^\s*([\d.]+)\s*(g|kg|oz|lb)\s*(?:at|@|x)\s*([\d.]+)\s*(mm|cm|m|in)\s*$/.exec(String(text).toLowerCase().replaceAll(',', '.'))
+  const got = m ? 9.81 * Number(m[1]) * {g: .001, kg: 1, oz: .02835, lb: .4536}[m[2]] * Number(m[3]) * {mm: .001, cm: .01, m: 1, in: .0254}[m[4]] : NaN
+  if (Number.isNaN(got)) throw new Problem(`servo test ${repr(text)}: write what it lifted and how far from the shaft, like "300 g at 4 cm"`)
+  const share = got / listed.torque, facts = `${text} is ${fixed(got, 2)} N*m, ${percent(share)} of the ${fixed(listed.torque, 2)} N*m listed for the ${listed.name}`
+  if (!(share >= .1 && share <= 1.6)) throw new Problem(`servo test: ${facts}. That is hard to believe. Check grams against kilograms, the distance (from the middle of the shaft), and the name of the servo`)
+  return [got, `Servo test: ${facts}` + (share >= .9 ? '. As good as listed.' : share >= .6 ? '. Weaker than listed, as many copies are; everything here is computed with what you measured.'
+    : '. Far below the listing: a bad copy, a supply that sags, or a different servo. Test a second one before you build with them.')
+    + (share > 1.1 && listed.volts ? ` More than listed is normal at a higher voltage than the listing's ${listed.volts} V.` : '')]
 }
 
 function rgba(c, dflt = [.85, .85, .87]) {
@@ -290,9 +347,19 @@ function vec(v, what, n = 3) {
   return [...v]
 }
 
+const SHAPE = ['shape', 'size', 'at', 'rotate', 'radius', 'length', 'width', 'from', 'to', 'mass', 'density', 'color', 'ghost', 'name', 'about'].sort()
+const LIMB = ['name', 'links', 'mirror', 'on', 'at', 'color', 'servo', 'about'].sort(), LINK = [...SHAPE, 'axis', 'range', 'servo', 'foot', 'extra'].sort()
+
+/** A misspelled `mass` would otherwise be a wrong robot with a right verdict. */
+function knownKeys(d, allowed, where) {
+  if (!isObject(d)) throw new Problem(`${where}: expected {...}, got ${repr(d)}`)
+  const odd = Object.keys(d).filter(k => !allowed.includes(k)).sort()
+  if (odd.length) throw new Problem(`${where}: unknown key(s) ${repr(odd)}; it can have ${repr(allowed)}`)
+  for (const k of ['mirror', 'ghost']) if (typeof get(d, k, false) !== 'boolean') throw new Problem(`${where}: ${k} must be true or false without quotes, got ${repr(d[k])}`)
+}
+
 /** One solid. Sizes are full lengths in meters; a capsule/cylinder may run `from` -> `to`. */
 function addShape(body, s, where, color, flip = 1) {
-  if (!isObject(s)) throw new Problem(`${where}: a shape must look like {"shape": "box", "size": [x, y, z]}, got ${repr(s)}`)
   const kind = get(s, 'shape', has(s, 'to') ? 'capsule' : 'box'), m = v => [v[0], v[1] * flip, v[2]]
   if (!SHAPES.includes(kind)) throw new Problem(`${where}: unknown shape ${repr(kind)}. Known: ${SHAPES.join(', ')}`)
   const g = {type: kind, rgba: rgba(s.color, color.slice(0, 3)), solid: !s.ghost}
@@ -330,9 +397,9 @@ export function buildTree(robot) {
   const yaw = TRAVEL[way] * RAD, part = (name, pos) => ({name, pos, geoms: [], kids: [], joint: null})
   const root = part('base', [0, 0, 0]), bodies = new Map(), servos = {}
   root.quat = [Math.cos(yaw / 2), 0, 0, Math.sin(yaw / 2)]
-  robot.body.forEach((s, i) => addShape(root, s, `body[${i}]`, color))
+  robot.body.forEach((s, i) => { knownKeys(s, SHAPE, `body[${i}]`); addShape(root, s, `body[${i}]`, color) })
   robot.limbs.forEach((limb, li) => {
-    if (!isObject(limb)) throw new Problem(`limbs[${li}] must be an object with \`links\`, got ${repr(limb)}`)
+    knownKeys(limb, LIMB, `limbs[${li}]`)
     const name = get(limb, 'name', `limb${li}`), links = limb.links
     if (!links || !links.length) throw new Problem(`limb ${repr(name)} needs \`links\``)
     for (const [side, flip] of limb.mirror ? [['L', 1], ['R', -1]] : [['', 1]]) {
@@ -347,11 +414,11 @@ export function buildTree(robot) {
       let pos = [at[0], at[1] * flip, at[2]]
       links.forEach((ln, k) => {
         const where = `limb ${name} link ${k}`
-        if (!isObject(ln)) throw new Problem(`${where} must be an object, got ${repr(ln)}`)
+        knownKeys(ln, LINK, where)
         let ax = get(ln, 'axis', 'pitch')
         ax = typeof ax === 'string' && has(AXES, ax) ? AXES[ax] : vec(ax, `${where} axis`)
         const l = norm(ax)
-        if (!(l > 0)) throw new Problem(`${where} axis has no direction`)
+        if (!(l >= 1e-6)) throw new Problem(`${where}: axis must not be [0, 0, 0]`)
         ax = ax.map((v, i) => v / l * (flip < 0 && i !== 1 ? -1 : 1))
         const sv = servo(get(ln, 'servo', get(limb, 'servo', dflt)))
         // the servo sits in the parent part, at the joint, its long side in the plane of the limb
@@ -368,7 +435,8 @@ export function buildTree(robot) {
           pos = [to[0], to[1] * flip, to[2]]
         } else pos = [0, 0, 0]
         for (let sh of [...get(ln, 'extra', []), ...has(ln, 'foot') ? [ln.foot] : []]) {
-          if (isObject(sh) && !has(sh, 'at') && !has(sh, 'to')) sh = {...sh, at: [pos[0], pos[1] * flip, pos[2]]}
+          knownKeys(sh, SHAPE, `${where} foot or extra`)
+          if (!has(sh, 'at') && !has(sh, 'to')) sh = {...sh, at: [pos[0], pos[1] * flip, pos[2]]}
           addShape(b, sh, `${where} extra`, col, flip)
         }
         if (!has(ln, 'to') && !(ln.extra && ln.extra.length) && !has(ln, 'foot'))      // two servos stacked at one point: a bracket
@@ -449,6 +517,10 @@ function lowest(m, d, g) {
 export class Robot {
   constructor(mj, source, maxLoad = HOT) {
     this.mj = mj; this.source = source; this.maxLoad = maxLoad
+    if (isObject(source) && has(source, 'servo_test')) {      // what the person's own servo lifted
+      const {servo_test: test, ...rest} = source
+      source = test ? {...rest, servo: {name: get(rest, 'servo', 'MG996R'), test}} : rest
+    }
     try { this.tree = buildTree(source) } catch (e) {
       if (e instanceof Problem) throw e
       throw new Problem(`this robot.json has a value of the wrong kind (${e.message})`)
@@ -483,6 +555,8 @@ export class Robot {
     this.stall = js.map(j => +j.sv.torque); this.speed = js.map(j => +j.sv.speed)
     const amps = js.map(j => stallAmps(j.sv)[0])
     this.amps = amps.includes(null) ? null : amps
+    this.idle = this.amps && js.map(j => sum(idleShare(j.sv)) / 2)
+    this.tested = js.map(j => j.sv.tested).find(Boolean) || ''
     this.jbody = range(this.nu).map(i => m.jnt_bodyid[i + 1])
     this.parent = Array.from(m.body_parentid)
     const q = Float64Array.from(m.qpos0)
@@ -493,8 +567,12 @@ export class Robot {
     if (!this.solid.length) throw new Problem('nothing on the robot can touch the floor')
     q[2] = 5 - min(this.solid.map(g => lowest(m, d, g))) + .001
     this.home = q; this.bent = false
-    this.pose(q); this.findFeet(); this.bend(); this.pose(this.home)
-    this.height = d.xpos[5]; this.baseY = d.xpos[4]
+    this.pose(q)
+    // `height` is that of the trunk. Its frame may lie on the floor or above its back: then `lift` is what is missing to the middle of the trunk
+    const trunk = this.solid.filter(g => m.geom_bodyid[g] === 1), mid = trunk.length ? (min(trunk.map(g => lowest(m, d, g))) + max(trunk.map(g => 2 * d.geom_xpos[3 * g + 2] - lowest(m, d, g)))) / 2 : d.subtree_com[5]
+    this.lift = .6 * mid < q[2] && q[2] < 1.6 * mid ? 0 : mid - q[2]
+    this.findFeet(); this.bend(); this.pose(this.home)
+    this.height = d.xpos[5] + this.lift; this.leans = d.subtree_com[4] - this.home[1]; this.baseY = d.xpos[4]
     const gx = a => this.solid.map(g => d.geom_xpos[3 * g + a])
     this.size = Math.max(ptp(gx(0)), ptp(gx(1)), max(this.solid.map(g => d.geom_xpos[3 * g + 2] + m.geom_rbound[g])), .05)
     this.mass = m.body_subtreemass[1]
@@ -527,7 +605,7 @@ export class Robot {
       let g = gs[0]
       for (const x of gs) if (lowest(m, d, x) < lowest(m, d, g)) g = x
       const z = lowest(m, d, g)
-      if (z < .15 * this.home[2] + .004) this.feet.push({b, p: [d.geom_xpos[3 * g], d.geom_xpos[3 * g + 1], z]})
+      if (z < .15 * (this.home[2] + this.lift) + .004) this.feet.push({b, p: [d.geom_xpos[3 * g], d.geom_xpos[3 * g + 1], z]})
     }
     for (const {b, p} of this.feet) { const [J, Jr] = this.jacobian(b, p); this.jac.push(J); this.jacr.push(Jr) }
   }
@@ -536,7 +614,7 @@ export class Robot {
   straight(J, Jr) {
     const use = range(this.nu).filter(j => Math.abs(this.axes[j][1]) * (Math.max(...J.map(r => Math.abs(r[j]))) > 1e-6) > .7)
     if (use.length < 2) return false
-    const h = this.home[2], hold = [use.map(j => J[0][j])]
+    const h = this.home[2] + this.lift, hold = [use.map(j => J[0][j])]
     if (use.length >= 3) hold.push(use.map(j => Jr[1][j] * h))
     let up = use.map(j => J[2][j])
     // take out what the held rows can do (least squares; a direction a thousand times weaker than the other counts as none)
@@ -553,7 +631,7 @@ export class Robot {
       were, `depth` of body height closer. */
   bend(depth = .07) {
     if (!this.feet.length || !this.jac.every((J, i) => this.straight(J, this.jacr[i]))) return
-    const {mj, model: m, data: d, home, nu} = this, H = home[2], half = range(nu).map(j => (this.lo[j] + this.hi[j]) / 2), best = home.slice()
+    const {mj, model: m, data: d, home, nu} = this, H = home[2] + this.lift, half = range(nu).map(j => (this.lo[j] + this.hi[j]) / 2), best = home.slice()
     const lim = (v, j) => clip(v, this.lo[j], this.hi[j])
     for (const [f, {b, p}] of this.feet.entries()) {
       const use = range(nu).map(j => +(Math.max(...this.jac[f].map(r => Math.abs(r[j]))) > 1e-6)), knee = this.axes.map(a => +(Math.abs(a[1]) > .7))
@@ -611,12 +689,12 @@ export class Robot {
   /** Everything a worker needs to run walks: numbers, and the model as XML in its versions. */
   kit() {
     if (this.kit_) return this.kit_
-    const {nu, nbody, qadr, dadr, lo, hi, stall, speed, amps, yaw0, height} = this, o = {excludes: this.excludes, feet: this.footSites}
+    const {nu, nbody, qadr, dadr, lo, hi, stall, speed, amps, idle, yaw0, height, lift} = this, o = {excludes: this.excludes, feet: this.footSites}
     const loose = {qadr: qadr.map((_, i) => 7 + 2 * i), dadr: dadr.map((_, i) => 6 + 2 * i), home: new Float64Array(7 + 2 * nu)}
     loose.home.set(this.home.subarray(0, 7))
     for (let i = 0; i < nu; i++) loose.home[7 + 2 * i] = this.home[7 + i]
     const fine = {dt: .001, iters: [50, 30]}
-    return this.kit_ = {nu, nbody, nf: this.feet.length, lo, hi, stall, speed, amps, yaw0, height, models: {
+    return this.kit_ = {nu, nbody, nf: this.feet.length, lo, hi, stall, speed, amps, idle, yaw0, height, lift, models: {
       tight: {xml: mjcf(this.tree, o), qadr, dadr, home: this.home},
       loose: {xml: mjcf(this.tree, {...o, play: this.play}), ...loose},
       hard: {xml: mjcf(this.tree, {...o, play: this.play, hard: true}), ...loose},
@@ -635,7 +713,7 @@ const METRICS = ['distance', 'side', 'seconds', 'fell', 'turn', 'tilt', 'power',
 
 /** Runs walks with models it compiles once and keeps. A walk: {model, gait, seconds, world, lat, seed, tilt, noise, push, D, stick, hold, lead, shift, script, path, low}.
     push: [step, vx, vy, steps it is spread over]. shift: what to add to the start pose: x, y, z, joints. script: joint targets per step instead of a gait.
-    path: also return x, y, height, heading and uprightness after every step. low: a trunk below this share of its height has fallen.
+    path: also return x, y, height, heading and uprightness after every step. trace: instead of path, all positions at every n-th step of the physics. low: a trunk below this share of its height has fallen.
     stick: commands of `hold` steps each; before them the robot walks `lead` steps straight ahead, and dx, dy and yaw count from there. */
 export class Runner {
   constructor(mj) { this.mj = mj; this.kits = new Map(); this.ready = new Map() }
@@ -684,7 +762,7 @@ export class Runner {
   }
 
   walk(id, w) {
-    const kit = this.kits.get(id), v = this.get(id, w.model || 'tight'), {mj} = this, {m, d, nsub, qadr, dadr} = v, {nu, nf, lo, hi, stall, speed, amps, height} = kit
+    const kit = this.kits.get(id), v = this.get(id, w.model || 'tight'), {mj} = this, {m, d, nsub, qadr, dadr} = v, {nu, nf, lo, hi, stall, speed, amps, idle, height, lift} = kit
     this.enter(v, w.world || null)
     mj.mj_resetData(m, d)
     // views into MuJoCo's memory; compiling a model can move it, stepping cannot
@@ -697,7 +775,7 @@ export class Runner {
     let feels = false
     if (!script) for (let j = 0; j < nu; j++) for (let s = NW; s < W; s++) if (g[1 + j * W + s] !== 0) feels = true
     const lat = w.lat || 0, hist = new Float64Array(4 * nu), u = new Float64Array(nu), kp = new Float64Array(nu), back = new Float64Array(nu), home = new Float64Array(nu)
-    const N0 = NM + nf + 2 * nu, out = new Float64Array(N0 + (w.path ? 5 * steps : 0)), down = out.subarray(NM, NM + nf), top = out.subarray(NM + nf, NM + nf + nu), sq = out.subarray(NM + nf + nu, N0)
+    const N0 = NM + nf + 2 * nu, out = new Float64Array(N0 + (w.path ? 5 * steps : w.trace ? m.nq * Math.ceil(steps * nsub / w.trace) : 0)), down = out.subarray(NM, NM + nf), top = out.subarray(NM + nf, NM + nf + nu), sq = out.subarray(NM + nf + nu, N0)
     for (let j = 0; j < nu; j++) { kp[j] = stall[j] / (8 * RAD) * stiff; back[j] = stall[j] / speed[j]; home[j] = v.home[qadr[j]] }
     const foot = new Float64Array(2 * nf), path = new Float64Array(nf), on = new Float64Array(nf), stick = [1, 0, 0, 1]
     const lead = w.lead || 0, cy = Math.cos(kit.yaw0), sy = Math.sin(kit.yaw0), h0 = Math.cos(kit.yaw0 / 2), h3 = -Math.sin(kit.yaw0 / 2)
@@ -748,11 +826,12 @@ export class Runner {
       for (let s = 0; s < nsub; s++) {
         mj.mj_step(m, d)
         if (rec) rec.set(qpos, (k * nsub + s) * m.nq)
+        if (w.trace && (k * nsub + s) % w.trace === 0) out.set(qpos, N0 + (k * nsub + s) / w.trace * m.nq)
         for (let j = 0; j < nu; j++) {        // what the shaft delivers (and what heats the motor): drive minus back-EMF
           const S = stall[j], vj = qvel[dadr[j]], tq = clip(clip(kp[j] * (u[j] - qpos[qadr[j]]), -S, S) - back[j] * vj, -S, S), at = Math.abs(tq)
           if (at > top[j]) top[j] = at
           sq[j] += tq * tq / nsub; pw += at * Math.abs(vj)
-          if (amps) am += (IDLE + (1 - IDLE) * at / S) * amps[j]
+          if (amps) am += (idle[j] + (1 - idle[j]) * at / S) * amps[j]
         }
         for (let i = 0; i < nf; i++) {
           const fx = sen[3 * i], fy = sen[3 * i + 1], c = sen[3 * nf + i] > 0
@@ -766,7 +845,7 @@ export class Runner {
       drag += tr / nsub; power += pw / nsub; am /= nsub; ampSum += am
       if (am > ampMax) ampMax = am
       feel()
-      const up = Math.cos(sg[0]) * Math.cos(sg[1]), z = qpos[2]
+      const up = Math.cos(sg[0]) * Math.cos(sg[1]), z = qpos[2] + lift * up
       x = qpos[0]; y = qpos[1]
       if (!(up > .5 && z > low && z < 2.2 * height + .05)) { fell = 1; if (rec) for (let i = (k + 1) * nsub; i < steps * nsub; i++) rec.copyWithin(i * m.nq, (i - 1) * m.nq, i * m.nq); if (k < lead) { x0 = x; y0 = y; yaw = 0 } break }
       tAlive += CTRL_DT; dist = x - x0; side = Math.abs(y - y0); turned += Math.abs(sg[2]); yaw += wrap(sg[2] - last); last = sg[2]; tilt += 1 - up
@@ -1195,13 +1274,17 @@ class Engine {
     z[0] = 1
     this.pool.local.add(r.id, r.kit())
     const M = unpack(this.pool.local.walk(r.id, {gait: z, seconds: 2}), r.feet.length, r.nu), load = Array.from(M.torque_rms, (t, j) => t / r.stall[j]), k = argmax(load)
+    const far = r.names.find((k, j) => !r.servos[k].bus && Math.max(Math.abs(r.lo[j]), Math.abs(r.hi[j]), Math.abs(r.home[7 + j])) > 91 * RAD), big = Math.max(r.size, r.height)
+    if (far) notes.push(`${far} may turn more than 90 degrees from its middle. An ordinary PWM servo cannot: the sketch stops it there. Keep \`range\` within -90 to 90.`)
+    if (big > 3) notes.push(`It is ${fixed(big, 1)} m large. Lengths are in meters: was one of them written in millimeters?`)
+    if (Math.abs(r.leans) > .05 * r.size) notes.push(`Its weight sits ${fixed(Math.abs(r.leans) * 1000, 0)} mm off the middle. Is a part of the body missing on the other side?`)
     if (M.fell) notes.push('It cannot even stand: it tips over or folds in 2 s. Put the feet under and around the body.')
     if (!r.symmetric) notes.push('Not left-right symmetric, so the search is harder. Use "mirror": true for paired limbs if that was not on purpose.')
     if (r.feet.length < 2) notes.push('Fewer than two feet reach the ground as drawn. Check the lowest points of the legs.')
     if (load[k] > HOT) notes.push(`Just standing, ${r.names[k]} already holds ${percent(load[k])} of its stall torque. Stronger servo, shorter legs or less weight.`)
     if (r.bent) notes.push('The legs were drawn straight, and a straight leg cannot step, so it starts with bent knees.')
     if (r.excludes.length) notes.push('Parts that overlap as drawn (fine at a joint): ' + r.excludes.slice(0, 6).map(p => p.join('+')).join(', '))
-    return {name: r.name, about: r.about, joints: r.nu, names: r.names, servos: servoList(r), mass: r.mass, servo_mass: sum(r.names.map(n => +r.servos[n].mass)), height: r.height, size: r.size,
+    return {name: r.name, about: r.about, joints: r.nu, names: r.names, servos: servoList(r), tested: r.tested, mass: r.mass, servo_mass: sum(r.names.map(n => +r.servos[n].mass)), height: r.height, size: r.size,
       feet: r.feet.map(({b, p}) => ({b, name: footLabel(r.bodies[b]), at: p})), symmetric: r.symmetric, bent: r.bent, overlaps: r.excludes, stands: !M.fell,
       standing_load: Object.fromEntries(r.names.map((n, j) => [n, load[j]])), effort: effort(r), imu: r.feet.length < 4, notes, weights: weights(r),
       ...look(r), bodies: r.P0, live: liveOf(r, open(z))}
@@ -1261,9 +1344,10 @@ class Engine {
   /** Learn and take the exam. A robot that does not walk gets two longer tries, one that walks with problems gets one more. */
   async practise(source, o = {}) {
     const r = await this.robot(source, o.maxLoad), levels = ['DOES NOT WALK', 'WALKS, WITH PROBLEMS', 'WALKS']
-    let n = o.budget || effort(r), best = null
+    let n = o.budget || effort(r), best = null, tries = 0
     for (let k = 0; k < 3; k++) {
       const tell = o.onProgress && (p => o.onProgress({...p, attempt: k + 1}))
+      tries = k + 1
       const gait = await this.train(source, {...o, budget: n, seed: (o.seed || 0) + 1000 * k, onProgress: tell}), result = await this.exam(source, gait, {spare: false, ...o, seed: undefined, onProgress: tell})
       const rank = [levels.indexOf(result.verdict), Math.floor(result.disturbed.walked * 10 / result.disturbed.worlds), result.speed]
       const first = best && rank.findIndex((v, i) => v !== best.rank[i])
@@ -1272,6 +1356,8 @@ class Engine {
       if (o.once || level === 2 || level === 1 && k) break
       if (level === 0) n *= 2
     }
+    // the best of several was chosen by its exam, so that one flatters it: a new one counts
+    if (tries > 1) best.result = await this.exam(source, best.gait, {spare: false, ...o, seed: 54321, onProgress: o.onProgress && (p => o.onProgress({...p, attempt: tries}))})
     return {gait: best.gait, result: best.result}
   }
 
@@ -1289,19 +1375,21 @@ class Engine {
     // all random numbers are drawn here, in Python's order; then everything runs at once, so that no worker waits
     const many = this.hard(r, g, n, rng), stopgo = this.stopAndGo(r, gait, rng), bumps = this.hard(r, g, E.few, rng, {model: 'bumps'}), stand = this.stand(r, rng)
     const [[M, F, ...loose], H, S, B, st] = await Promise.all([
-      walk(this.sim(r, [{gait: g, seconds: 10}, {gait: g, seconds: 10, model: 'fine'}, ...['play1', 'play2'].flatMap(model => [0, 1, 2].map(lat => ({gait: g, seconds: 10, model, lat})))], signal), 'a perfect world'),
+      walk(this.sim(r, [{gait: g, seconds: 10, trace: 8}, {gait: g, seconds: 10, model: 'fine'}, ...['play1', 'play2'].flatMap(model => [0, 1, 2].map(lat => ({gait: g, seconds: 10, model, lat})))], signal), 'a perfect world'),
       walk(many(signal), 'changed worlds'), walk(stopgo(signal), 'stop and go'), walk(bumps(signal), 'bumps'), walk(stand(signal), 'standing and getting up')])
     const speed = M.distance / 10, ok = H.map(walked(r, speed)), count = a => a.filter(Boolean).length
     const out = {distance_10s: M.distance, speed, fell: M.fell, drift: M.side, heading_off: round(M.yaw / RAD, 1), foot_on_ground: Array.from(M.down, v => round(v, 2)), trunk_drags: M.drag, slip: M.slip, power_w: M.power}
-    out.peak_torque = named(Array.from(M.torque_max, v => round(v, 3))); out.fine_physics = {distance: F.distance, fell: F.fell}
+    out.peak_torque = named(Array.from(M.torque_max, v => round(v, 3))); out.fine_physics = {distance: F.distance, fell: F.fell}; out.sinks_in = sinksIn(r, M.path)
     out.disturbed = {worlds: n, walked: count(ok), calm: count(H.map(m => m.calm)), fell: count(H.map(m => m.fell)), median_distance: median(H.map(m => m.distance)), worst_distance: min(H.map(m => m.distance))}
     out.load = named(r.stall.map((s, j) => round(Math.max(M.torque_rms[j] / s, mean(H.map(m => m.load[j]))), 2)))
+    const rated = r.names.map(k => r.servos[k].rated).filter(Boolean)
+    out.rated = rated.length ? min(rated) : null      // what the maker allows for long, where he says it
     out.stop = S(speed); out.bumps = {height: E.bump, worlds: E.few, walked: count(B.map(walked(r, speed)))}; out.stand = st; out.play = {}
     for (const i of [0, 1]) { const P = loose.slice(3 * i, 3 * i + 3); out.play[String(r.play * (i + 1))] = P.some(m => m.fell) ? 0 : median(P.map(m => m.distance)) / 10 }
-    if (shove) {                              // one shove from a random side, at increasing strength
+    if (shove) {                              // one shove at increasing strength: from 8 sides, each at 4 moments of the step
       out.shove = 0
       for (const v of [.1, .2, .3, .4, .6, .8]) {
-        const P = await this.sim(r, range(32).map(() => { const a = rng.uniform(0, 2 * PI); return {gait: g, seconds: 6, push: [125, v * Math.cos(a), v * Math.sin(a)]} }), signal)
+        const P = await this.sim(r, range(32).map(k => ({gait: g, seconds: 6, push: [125 + 7 * (k >> 3), v * Math.cos(k * PI / 4), v * Math.sin(k * PI / 4)]})), signal)
         if (P.filter(m => m.fell).length > 3.2) break
         out.shove = v
       }
@@ -1361,7 +1449,7 @@ class Engine {
     let tall = null
     for (const x of [U.at(-1), U[0]]) {       // how high it should end, and where it starts
       q.set(x, 7); r.pose(q)
-      q[2] += .001 - min(r.solid.map(g => lowest(m, d, g))); tall ??= q[2]
+      q[2] += .001 - min(r.solid.map(g => lowest(m, d, g))); tall ??= q[2] + r.lift
     }
     r.pose(r.home)
     shift[2] = q[2] - r.home[2]
@@ -1370,7 +1458,7 @@ class Engine {
     U.forEach((x, k) => flatU.set(x, k * nu))
     return async signal => {
       const M = await this.sim(r, walks, signal), good = m => !m.fell && m.path.at(-3) >= (rise ? E.risen : E.held) * tall && m.path.at(-1) > E.level, cell = (f, s) => M.slice((2 * f + s) * n, (2 * f + s + 1) * n)
-      return {ok: floors.map((_, f) => [0, 1].map(s => mean(cell(f, s).map(m => +good(m))))), load: r.stall.map((S, j) => max(floors.map((_, f) => mean(cell(f, 0).map(m => m.torque_rms[j])) / S))), low: q[2] / tall}
+      return {ok: floors.map((_, f) => [0, 1].map(s => mean(cell(f, s).map(m => +good(m))))), load: r.stall.map((S, j) => max(floors.map((_, f) => mean(cell(f, 0).map(m => m.torque_rms[j])) / S))), low: (q[2] + r.lift) / tall}
     }
   }
 
@@ -1431,21 +1519,13 @@ class Engine {
     return {spare_kg: (i ? E.loads[i - 1] : 0) * r.mass, spare_kg_more: i === E.loads.length, spare_check: check}
   }
 
-  /** Can this robot hold its own weight on this servo, also where the feet cannot push sideways against the floor? The exam's own test of standing, in
-      fewer worlds: `worlds` for each of four cases (little grip and good grip, full strength and 70%).
-      -> {stands, level: 'no' | 'problem' | 'ok', says: [text], load: share of the stall torque that the hardest working servo needs, joint, loads, held_..., mass, servos}
-      `stands` false means that the exam says DOES NOT WALK, whatever the gait. servo: put this one into every joint first. */
+  /** The exam's own test of standing, in fewer worlds: `worlds` for each of four cases (little and good grip, full strength and 70%). See the top. */
   async canStand(source, {servo: sv, worlds: n = 4, seed = 5, signal} = {}) {
     const r = await this.robot(sv ? withServo(source, sv) : source), {load, rise, ...held} = await this.hold(r, new Rng(seed), n)(signal), {bad, warn} = standing({load, ...held}, r.nu), k = argmax(r.names.map(j => load[j]))
     return {stands: !bad.length, level: bad.length ? 'no' : warn.length ? 'problem' : 'ok', says: [...bad, ...warn], load: load[r.names[k]], joint: r.names[k], loads: load, ...held, mass: r.mass, servos: servoList(r)}
   }
 
-  /** The same body on several servos, each with its own weight, torque and speed; each learns its own gait, all at the same time.
-      servos: names from SERVOS, or {torque, speed, mass}. Those that cannot stand are out at once.
-      -> one row per servo, in the order given: {servo, mass, stand, out: null | why, gait, result, distances, up, seconds}. distances and up: meters in 10 s and whether
-      it was still up, in every changed world; reach(row, 2) is the share that got at least 2 m. `out` rows have no gait and no result.
-      onProgress gets {index, servo, phase: 'stand', stand} | {index, servo, phase: 'out', why} | what train and exam say | {index, servo, phase: 'done', row}.
-      budget, seed, imu, start: as in train, per servo. spare: also weak copies and extra weight. */
+  /** The same body on several servos, each with its own weight, torque and speed. See the top. */
   async compare(source, servos = Object.keys(SERVOS), {signal, onProgress, budget, seed, imu, start, fMax, maxLoad, worlds: n, shove = false, spare = false} = {}) {
     stop(signal)
     const names = servos.map(s => servo(s).name), me = new AbortController(), quit = () => me.abort(signal.reason), t0 = now(), robots = servos.map(s => withServo(source, s))
@@ -1745,19 +1825,40 @@ function weights(r) {
 const PACKS = [.5, 1, 1.5, 2.2, 3.3, 5, 8]     // Ah, common sizes
 const C_RATE = 15                             // a small lithium pack gives this many times its capacity in amps for a moment, whatever the label promises
 
-/** What the servos draw while they walk, and what has to feed them. */
+/** Lithium cells in series: even an empty pack must be above what the regulator needs. */
+function cellsFor(volts) { let c = 2; while (!(3.3 * c > volts + .7) && c < 19) c++; return c }
+/** Battery volts for each volt at the Arduino's pin, so that a full battery gives less than 3.3 V: safe for every board. */
+function divider(cells) { let k = 2; while (!(4.2 * cells / k < 3.2)) k++; return k }
+
+/** What the servos draw while they walk, and what has to feed them. Nobody agrees what a cheap servo draws just to turn, so currents come as a
+    range (walking_range, peak_range: [least, most]); regulator and battery are chosen for its upper end. */
 export function powerPlan(r, amps, peak) {
   const volts = new Set(r.names.map(n => r.servos[n].volts)), v = [...volts][0]
   if (!r.amps || volts.size !== 1 || !v) return null
-  const stalled = sum(r.amps)
-  let need = Math.min(1.5 * peak, stalled), cells = 2
-  need = need > 2 ? Math.ceil(need) : Math.ceil(need * 2) / 2
-  while (!(3.3 * cells > v + .7) && cells < 19) cells++      // an empty pack must still be above what the regulator needs
+  const stalled = sum(r.amps), idle = [0, 1].map(k => sum(r.names.map((n, j) => idleShare(r.servos[n])[k] * r.amps[j])) / stalled), mid = mean(idle)
+  const span = a => idle.map(i => round(stalled * (i + (1 - i) * Math.max(0, a / stalled - mid) / (1 - mid)), 2)), walking = span(amps), hard = span(peak), top = Math.max(peak, hard[1]), cells = cellsFor(v)
+  let need = Math.min(1.5 * top, stalled)
+  need = need > 2 ? Math.ceil(need - 1e-9) : Math.ceil(need * 2 - 1e-9) / 2      // ten servos of 0.7 A are 7 A, not 7.000000000000001
   const draw = a => v * a / .85 + 1.5                        // regulator losses, and a small computer
-  const watts = draw(amps), hardest = draw(peak) / (3.3 * cells), grams = ah => 3.7 * cells * ah / 130 * 1000 + 10, ten = Math.max(watts / 6 / .8 / (3.7 * cells), hardest / C_RATE), tens = x => rint(x / 10) * 10
-  return {volts: v, walking: round(amps, 2), peak: round(peak, 2), all_stalled: round(stalled, 1), regulator: need, cells, watts: round(watts, 1), battery_peak: round(hardest, 1),
+  const watts = draw(amps), hardest = draw(top) / (3.3 * cells), grams = ah => 3.7 * cells * ah / 130 * 1000 + 10, ten = Math.max(watts / 6 / .8 / (3.7 * cells), hardest / C_RATE), tens = x => rint(x / 10) * 10
+  return {volts: v, walking: round(amps, 2), peak: round(peak, 2), walking_range: walking, peak_range: hard, all_stalled: round(stalled, 1), regulator: need, cells, watts: round(watts, 1), battery_peak: round(hardest, 1),
     packs: PACKS.filter(ah => hardest / ah <= C_RATE).map(ah => ({mah: rint(ah * 1000), grams: tens(grams(ah)), minutes: rint(.8 * 3.7 * cells * ah / watts * 60), c: round(hardest / ah, 1)})),
     ten_minutes: {mah: tens(ten * 1000), grams: tens(grams(ten))}, estimated: r.names.some(n => stallAmps(r.servos[n])[1])}
+}
+
+/** Parts that overlap as drawn do not touch in the simulation. Which of them goes deepest while it walks (trace: positions on the way), and how much
+    deeper than drawn (m)? */
+export function sinksIn(r, trace) {
+  const {mj, model: m, data: d} = r, name = g => r.bodies[m.geom_bodyid[g]], drawn = new Set(r.excludes.flatMap(([a, b]) => [a + ' ' + b, b + ' ' + a])), P = r.solid.flatMap(a => r.solid.filter(b => a < b && drawn.has(name(a) + ' ' + name(b))).map(b => [a, b]))
+  if (!P.length) return null
+  const gaps = q => { d.qpos.set(q); mj.mj_kinematics(m, d); return P.map(([a, b]) => Math.min(0, mj.mj_geomDistance(m, d, a, b, .01, null))) }, at = gaps(r.home), deep = P.map(() => 0)
+  for (let i = 0; i + m.nq <= trace.length; i += m.nq) {
+    const q = trace.subarray(i, i + m.nq)
+    if (q[3] || q[4] || q[5] || q[6]) gaps(q).forEach((v, k) => { deep[k] = Math.min(deep[k], v) })      // zeros: it had fallen by then
+  }
+  r.pose(r.home)
+  const more = at.map((v, k) => v - deep[k]), k = argmax(more)
+  return {parts: P[k].map(name), deeper: more[k]}
 }
 
 /** Up at the end, and a third of the way it goes in the ideal world. */
@@ -1816,6 +1917,7 @@ export function judge(robot, r) {
   if (ride && ride.rides !== undefined && ride.upright < E.clean * ride.rides) warn.push(`It may fall when the command changes: ${ride.upright} of ${ride.rides} rides with random commands stayed up. Give one command at a time, or enlarge the feet.`)
   if (b && share(b.walked, b.worlds) < E.clean) warn.push(`Flat floors only: on bumps of ${mm(b.height)} mm (a cable, the edge of a rug) it kept walking in ${b.walked} of ${b.worlds} worlds. Lift the feet higher or make them round and larger.`)
   if (fp.fell || fp.distance < .6 * r.distance_10s) warn.push(`Finer physics disagrees (${fixed(fp.distance, 2)} m against ${fixed(r.distance_10s, 2)} m): this gait leans on simulator error. Run again with another --seed.`)
+  if (r.sinks_in && r.sinks_in.deeper > E.sunk) warn.push(`Parts go through each other: ${r.sinks_in.parts.join(' and ')} overlap as drawn, so the simulation lets them pass, and while walking they sink ${mm(r.sinks_in.deeper)} mm deeper. Draw them apart, or they will jam.`)
   if (r.trunk_drags > .05) warn.push('The trunk touches the ground while walking. Lift it higher, or bend the knees less.')
   if (r.slip > .35 * Math.max(r.speed, .02)) warn.push(`The feet slide (${fixed(r.slip, 2)} m/s while touching). Real grip will change the speed. Rubber feet, or a gait that lifts them.`)
   const p = r.power, kg = r.weights
@@ -1835,7 +1937,7 @@ export function examRows(r) {
   rows.push(['Holds its pose', `${pc(Math.min(st.held_grip, st.held_no_grip))} of the worlds, ${pc(Math.min(st.held_grip_weak, st.held_no_grip_weak))} at 70% strength (lower figure of a floor with and without grip)`],
     ['Gets up', !up ? 'not tested: with fewer than four feet somebody has to set it up' : (up.from_floor ? '' : `from its lowest pose, ${pc(up.from_height)} of its height (the joints do not fold further): `)
       + `slippery floor ${pc(up.slippery)}, grippy ${pc(up.grippy)}; at 70% strength ${pc(up.slippery_weak)}, ${pc(up.grippy_weak)}`],
-    ['Hottest servo', `${hot[0]} at ${pc(hot[1])} of stall torque walking; ${warm[0]} at ${pc(warm[1])} standing`])
+    ['Hottest servo', `${hot[0]} at ${pc(hot[1])} of stall torque walking; ${warm[0]} at ${pc(warm[1])} standing` + (r.rated ? `; its maker allows ${pc(r.rated)} for long` : '')])
   if (c) rows.push(['With cheap copies', `(45-60% of the listed torque) kept walking in ${c.walked} of ${c.worlds} worlds, hottest servo ${pc(c.hottest)}; ` + (c.works_down_to ? `works down to ${pc(c.works_down_to)} of the listed torque` : 'needs all of the listed torque')])
   if (r.spare_kg !== undefined) rows.push(['Can carry', r.spare_kg ? `${r.spare_kg_more ? 'more than ' : ''}${fixed(r.spare_kg, 2)} kg on the trunk (${r.spare_check.walked} of ${r.spare_check.worlds} worlds with all faults)` : 'nothing more'])
   return rows
@@ -1847,9 +1949,48 @@ export const reach = (row, meters) => row.distances.length ? row.distances.filte
 /** The same robot with this servo in every joint. */
 export function withServo(source, sv) {
   const o = typeof source === 'string' ? JSON.parse(source) : structuredClone(source)
+  const name = v => isObject(v) ? null : String(v).toLowerCase()
+  if (name(sv) === null || name(sv) !== name(get(o, 'servo', 'MG996R'))) delete o.servo_test      // the test was made with the other servo
   o.servo = sv
   for (const l of o.limbs || []) { delete l.servo; for (const k of l.links || []) delete k.servo }
   return o
+}
+
+/** For the setup of the real robot: how far to move each joint out of the middle, and in words where that takes the leg. */
+function jointWays(r) {
+  const {mj, model: m, data: d, nu} = r, q = r.home.slice(), T = (M, v) => [0, 1, 2].map(k => M[k] * v[0] + M[3 + k] * v[1] + M[6 + k] * v[2]), size = v => Math.sqrt(dot(v, v))
+  q.fill(0, 7); d.qpos.set(q); mj.mj_kinematics(m, d)
+  const R = Array.from(d.xmat.subarray(9, 18)), under = (c, b) => { while (c > 0) { if (c === b) return true; c = r.parent[c] } return false }      // words are the robot's own: its front, its left
+  const out = range(nu).map(i => {
+    const [lo, hi] = [r.lo[i], r.hi[i]].map(v => v / RAD), deg = hi > 29.9 ? 30 : lo < -29.9 ? -30 : rint(hi >= -lo ? hi : lo), own = r.jbody[i]
+    const moves = range(m.ngeom).filter(g => under(m.geom_bodyid[g], own)), touch = moves.filter(g => r.solid.includes(g)), solid = touch.length ? touch : moves, feet = r.feet.filter(f => under(f.b, own))
+    let foot = null
+    if (feet.length === 1) for (const g of r.solid.filter(g => m.geom_bodyid[g] === feet[0].b)) if (foot === null || lowest(m, d, g) < lowest(m, d, foot)) foot = g
+    const axis = T(R, d.xaxis.subarray(3 * i + 3, 3 * i + 6)), at = Array.from(d.xanchor.subarray(3 * i + 3, 3 * i + 6)), flat_ = p => { const c = dot(axis, p); return p.map((v, k) => v - axis[k] * c) }      // what counts is the distance from the axis
+    const place = (g, k) => {
+      const M = d.geom_xmat, b = k.map((v, a) => m.geom_aabb[6 * g + a] + m.geom_aabb[6 * g + 3 + a] * v)
+      return T(R, [0, 1, 2].map(a => d.geom_xpos[3 * g + a] + M[9 * g + 3 * a] * b[0] + M[9 * g + 3 * a + 1] * b[1] + M[9 * g + 3 * a + 2] * b[2] - at[a]))
+    }
+    let far = null, most = -1
+    for (const g of foot !== null ? [foot] : solid) for (let k = 0; k < 27; k++) {
+      const p = place(g, [Math.floor(k / 9) - 1, Math.floor(k / 3) % 3 - 1, k % 3 - 1]), l = size(flat_(p))
+      if (l > most + 1e-9) { most = l; far = p }
+    }
+    let what = foot !== null ? 'the foot' : 'the far end', p = far
+    if (foot !== null && m.geom_type[foot] === TYPE.box) {
+      p = place(foot, [0, 0, 0])
+      if (size(flat_(p)) < .6 * most) {       // an ankle: a flat foot tilts more than it travels
+        const o = flat_(far.map((v, k) => v - p[k])), k = Math.abs(o[1]) > Math.abs(o[0]) ? 1 : 0
+        what = `the ${[['back', 'front'], ['right', 'left']][k][+(o[k] > 0)]} edge of the foot`; p = far
+      }
+    }
+    const a = deg * RAD, c = Math.cos(a), s = Math.sin(a), along = dot(axis, p) * (1 - c)      // Rodrigues
+    const v = [0, 1, 2].map(k => p[k] * c + (axis[(k + 1) % 3] * p[(k + 2) % 3] - axis[(k + 2) % 3] * p[(k + 1) % 3]) * s + axis[k] * along - p[k])
+    const big = [0, 1, 2].sort((x, y) => Math.abs(v[y]) - Math.abs(v[x]) || x - y)
+    return [deg, `${what} goes ${big.filter(k => Math.abs(v[k]) > .4 * Math.abs(v[big[0]])).slice(0, 2).map(k => [['back', 'forward'], ['right', 'left'], ['down', 'up']][k][+(v[k] > 0)]).join(' and ')}`]
+  })
+  r.pose(r.home)
+  return out
 }
 
 /** From standing down until the trunk lies on the floor, feet staying under their places as well as the legs allow.
@@ -1882,8 +2023,8 @@ function fold(r) {
 /** What the 3D page and Walker need to simulate this robot by themselves: the model as XML and the gait. */
 function liveOf(r, gait, balls = 3) {
   const size = clip(.22 * r.height, .012, .09), volts = new Set(r.names.map(n => r.servos[n].volts)), n = (a, k = 5) => Array.from(a, v => Array.isArray(v) ? v.map(x => round(x, k)) : round(v, k))
-  return {mjs: MUJOCO_JS, xml: mjcf(r.tree, {excludes: r.excludes, balls, ball: size, ballMass: .06 * r.mass}), root: 1, fq: 0, fv: 0, yaw0: round(r.yaw0, 6), height: r.height, mass: r.mass, qpos: n(r.home, 6),
-    lo: n(r.lo), hi: n(r.hi), stall: n(r.stall), speed: n(r.speed), qadr: r.qadr, dadr: r.dadr, amps: r.amps && n(r.amps), idle: IDLE, volts: volts.size === 1 ? [...volts][0] ?? null : null, names: r.names,
+  return {mjs: MUJOCO_JS, xml: mjcf(r.tree, {excludes: r.excludes, balls, ball: size, ballMass: .06 * r.mass}), root: 1, fq: 0, fv: 0, yaw0: round(r.yaw0, 6), height: r.height, lift: r.lift, mass: r.mass, qpos: n(r.home, 6),
+    lo: n(r.lo), hi: n(r.hi), stall: n(r.stall), speed: n(r.speed), qadr: r.qadr, dadr: r.dadr, amps: r.amps && n(r.amps), idle: r.amps ? round(dot(r.idle, r.amps) / sum(r.amps), 4) : .1, volts: volts.size === 1 ? [...volts][0] ?? null : null, names: r.names,
     balls: range(balls).map(k => r.nbody + k), ball: size, gait: {...Object.fromEntries([...WAVES, 'fb'].map(k => [k, n(gait[k])])), freq: gait.freq, drive: gait.drive ?? null}}
 }
 
@@ -1892,80 +2033,252 @@ function liveOf(r, gait, balls = 3) {
 const SKETCH = o => `// ${o.name}: walking gait found by itwalks. ${o.n} servos, ${fixed(o.freq, 2)} steps per second.
 ${o.note}
 //
-// REMOTE CONTROL: type into the Serial Monitor (9600 baud), or use a Bluetooth serial module such as an HC-05 on the
-// same serial port (unplug it while you upload). One letter is one command, and it goes on until the next one:
-${o.keys}//
-// BEFORE THE FIRST RUN: hold the robot in the air. With all joints at 0 it must stand as in the drawing.
-// If a joint is off, change TRIM (degrees). If it turns the wrong way, change its DIR to -1.
+// FIRST RUN: hold the robot up, feet in the air, and open the Serial Monitor (9600 baud). Nothing moves until you ask. Send
+//   c  setup: every joint goes to its middle, one leg after another: the pose of the drawing. Screw the horns on so that it matches.
+//      Then, always for the chosen servo:
+//      5 (and Enter)  choose servo 5      n  the next one      + -  turn it by half a degree      f  reverse it
+//      t  test: it moves, and the monitor says which way it should go      p  list all${o.clock_help}
+//      S  save for good      R  forget all trims and directions      x  leave setup
+//   g  get up: stand and wait for a command. Once a setup is saved, the robot does this by itself when it gets power.
+//   o  all servos off
+//
+// REMOTE CONTROL: the same Serial Monitor, or a Bluetooth serial module such as an HC-05 on the same serial port (unplug it
+// while you upload). One letter is one command:
+${o.keys}// It stops by itself: when no command came for a while (STOP_AFTER)${o.fall_help}, and on a low battery (BATTERY_PIN).
 #include <Wire.h>
 #include <${o.header}>
+#if defined(ARDUINO_ARCH_SAMD) || defined(ARDUINO_ARCH_SAM) || defined(ARDUINO_ARCH_MBED)
+#define NO_EEPROM                  // these boards cannot remember the setup: S prints a line to paste below instead
+#else
+#include <EEPROM.h>
+#endif
 #ifndef PROGMEM                    // the tables live in flash: an Uno has only 2 KB of RAM
 #define PROGMEM
 #endif
-#ifndef pgm_read_float
-#define pgm_read_float(p) (*(const float *)(p))
+#ifndef pgm_read_word
+#define pgm_read_word(p) (*(const uint16_t *)(p))
+#endif
+#ifndef pgm_read_byte
+#define pgm_read_byte(p) (*(const uint8_t *)(p))
 #endif
 #define REMOTE Serial              // where the commands come from; Serial2, say, if a Bluetooth module sits there
 
+const unsigned long STOP_AFTER = 5000;    // ms without a command until it stops; 0 = walk until x
+const int LEG_PAUSE = 250;                // ms between two legs when the servos start: all at once would pull the supply down
+// Low battery: battery plus - ${o.r1}k resistor - this pin - 10k resistor - ground. Example: BATTERY_PIN = A0. -1 = not connected
+const int BATTERY_PIN = -1;
+const float LOW_BATTERY = ${fixed(o.low, 1)};           // volts; ${o.cells} lithium cells at 3.3 V each
+const float DIVIDER = ${o.ratio};                  // battery volts for each volt at the pin
+#if defined(ESP32)
+const float ADC_STEP = 3.3 / 4095;
+#elif defined(__AVR__)
+const float ADC_STEP = 5.0 / 1023;
+#else
+const float ADC_STEP = 3.3 / 1023;
+#endif
+
 const int N = ${o.n};
-// joint:                    ${o.names}
-const float HOME_[N] PROGMEM = {${o.home}};
-const float LOW_[N] PROGMEM  = {${o.lo}};
-const float HIGH_[N] PROGMEM = {${o.hi}};
-const float GAIT[5][N] PROGMEM = {   // offset, sin, cos, sin of the double angle, cos of the double angle
+const char NAMES[] PROGMEM = "${o.names} ";
+const byte LEG_END[] = {${o.legs}};       // the servos start in these groups
+// Tables in units of ${o.unit} rad. One column per joint, in the order of NAMES.
+const int16_t HOME_[N] PROGMEM = {${o.home}};      // standing
+const int16_t LOW_[N] PROGMEM  = {${o.lo}};
+const int16_t HIGH_[N] PROGMEM = {${o.hi}};
+const int8_t TEST[N] PROGMEM = {${o.tests}};      // degrees that t moves a joint
+const int BLOCKS = ${o.blocks};
+// Rows: offset, sin, cos, sin of the double angle, cos of the double angle.
+// First block: walking forward.${o.blocks_note}
+const int16_t GAIT[BLOCKS][5][N] PROGMEM = {
 ${o.gait}};
-${o.steer}int8_t DIR[N] = {${o.dirs}};
-float TRIM[N] = {${o.trims}};
-const float FREQ = ${fixed(o.freq, 4)};
+const float UNIT = ${o.unit}, FREQ = ${fixed(o.freq, 4)};
+
+const bool SET_UP = false;         // true: the numbers below are already right for your robot
+struct Setup { uint16_t id; int8_t dir[N], trim[N]; };     // trim in half degrees
+Setup cal = {${o.id}u, {${o.dirs}},
+                 {${o.trims}}};
 ${o.imu_const}
-float angle(int i, float rad) { return DIR[i] * (rad + TRIM[i] * 0.0174533); }
+#define say(text) REMOTE.println(F(text))
+int16_t table(const int16_t *p) { return (int16_t)pgm_read_word(p); }
+float angle(int i, float rad) { return cal.dir[i] * rad + cal.trim[i] * 0.00872665; }     // of the servo, from its middle
 ${o.driver}
 
-float want[4] = {1, 0, 0, 1};      // the stick: forward, side, turn, go. It starts by walking forward
-float now_[4] = {1, 0, 0, 1};      // the stick as the legs feel it: a command takes effect over 0.4 s
-unsigned long heard = 0;
+enum { LIMP, STANDING, SETTING };
+byte mode = LIMP;
+bool walked = false, low = false;
+float want[4] = {0, 0, 0, 0};      // the stick: forward, side, turn, go
+float now_[4] = {1, 0, 0, 0};      // the stick as the legs feel it: a command takes effect over 0.4 s
+unsigned long heard = 0, next_ = 0, tick = 0;
 
-void listen() {
-  while (REMOTE.available()) {
-    char c = REMOTE.read();
-    if (!strchr("${o.letters}", c) || !c) continue;
-    if (millis() - heard > 100) { want[0] = want[1] = want[2] = 0; want[3] = 1; }   // after a pause: a new command
-    heard = millis();
-${o.cases}    if (c == 'x') { want[0] = want[1] = want[2] = want[3] = 0; }
+void sayName(int i) {
+  char c;
+  for (const char *p = NAMES; (c = pgm_read_byte(p)); p++) {
+    if (c == ' ') i--;
+    else if (i == 0) REMOTE.write(c);
   }
 }
 
-unsigned long next_, tick = 0;
+void way(int i) {                  // where the test move should go, seen from the robot
+  switch (i) {
+${o.ways}  }
+}
+
+void halt() { want[0] = want[1] = want[2] = want[3] = 0; }
+
+void letGo() { servosOff(); halt(); mode = LIMP; }
+
+void switchOn(const float *u) {       // one leg after another
+  for (byte k = 0; k < sizeof(LEG_END); k++) { sendAll(u, LEG_END[k]); delay(LEG_PAUSE); }
+}
+
+void standUp() {
+  if (mode == LIMP) startServos();  // again: a dip of the supply may have reset the servo board or a servo
+${o.imu_start}  float u[N];
+  for (int i = 0; i < N; i++) u[i] = table(&HOME_[i]) * UNIT;
+  halt();
+  walked = low = false;
+  now_[0] = 1; now_[1] = now_[2] = now_[3] = 0;
+  switchOn(u);
+  mode = STANDING;
+  next_ = millis();
+  say("Standing. Waiting for a command.");
+}
+
+void middle(int i, float rad) {    // all joints in the middle, joint i turned by rad
+  float u[N];
+  for (int k = 0; k < N; k++) u[k] = k == i ? rad : 0;
+  if (mode == SETTING) sendAll(u, N); else switchOn(u);
+}
+
+int pick = 0, number = -1;
+void show(int i) {
+  REMOTE.print(i); REMOTE.print(' '); sayName(i);
+  REMOTE.print(F("  trim ")); REMOTE.print(cal.trim[i]); REMOTE.println(cal.dir[i] < 0 ? F(" reversed") : F(""));
+}
+
+void save() {
+#ifdef NO_EEPROM
+  say("This board cannot save. Paste this over the old line, and set SET_UP to true:");
+  REMOTE.print(F("Setup cal = {${o.id}u, {"));
+  for (int i = 0; i < N; i++) { REMOTE.print(cal.dir[i]); REMOTE.print(i < N - 1 ? F(", ") : F("}, {")); }
+  for (int i = 0; i < N; i++) { REMOTE.print(cal.trim[i]); REMOTE.print(i < N - 1 ? F(", ") : F("}};\\n")); }
+#else
+  EEPROM.put(0, cal);
+#if defined(ESP32) || defined(ESP8266) || defined(ARDUINO_ARCH_RP2040)
+  EEPROM.commit();
+#endif
+  say("Saved.");
+#endif
+}
+
+bool load() {                      // false: never saved, or saved by a robot with other joints
+#ifdef NO_EEPROM
+  return SET_UP;
+#else
+#if defined(ESP32) || defined(ESP8266) || defined(ARDUINO_ARCH_RP2040)
+  EEPROM.begin(sizeof(Setup));
+#endif
+  Setup s;
+  EEPROM.get(0, s);
+  if (s.id != cal.id) return SET_UP;
+  cal = s;
+  return true;
+#endif
+}
+
+void choose() {
+  if (number < 0) return;
+  if (number < N) { pick = number; show(pick); } else say("There is no such servo.");
+  number = -1;
+}
+
+void setupKey(char c) {
+  if (c >= '0' && c <= '9') { number = min((number < 0 ? 0 : number) * 10 + c - '0', 999); return; }
+  choose();
+  int8_t &trim = cal.trim[pick], &dir = cal.dir[pick];
+  switch (c) {
+    case 'n': pick = (pick + 1) % N; break;
+    case '+': if (trim < 60) trim++; break;      // more than 30 degrees: rather move the horn by a tooth
+    case '-': if (trim > -60) trim--; break;
+    case 'f': dir = -dir; break;
+    case 'R': for (int i = 0; i < N; i++) { cal.dir[i] = 1; cal.trim[i] = 0; } say("All forgotten. S makes it last."); break;
+    case 't':
+      sayName(pick); REMOTE.print(F(" moves ")); REMOTE.print(abs((int8_t)pgm_read_byte(&TEST[pick]))); REMOTE.print(F(" degrees: "));
+      way(pick); say(". Other way? Send f.");
+      middle(pick, (int8_t)pgm_read_byte(&TEST[pick]) * 0.0174533); delay(1200); middle(pick, 0);
+      return;
+    case 'p': for (int i = 0; i < N; i++) show(i); return;
+${o.clock_key}    case 'S': save(); return;
+    case 'o': letGo(); say("Servos off."); return;
+    case 'x': standUp(); return;
+    default: return;
+  }
+  middle(pick, 0);
+  show(pick);
+}
+
+void driveKey(char c) {
+  if (c == 'g') { if (mode == STANDING) halt(); else standUp(); return; }
+  if (c == 'o') { letGo(); say("Servos off."); return; }
+  if (c == 'c') { halt(); middle(0, 0); mode = SETTING; say("Setup. All joints in the middle."); show(pick); return; }
+  if (!strchr("${o.letters}", c) || !c) return;
+  if (mode == LIMP) { say("Servos are off. g: get up, c: setup"); return; }
+  if (low) { say("Battery low."); return; }
+  if (millis() - heard > 100) { want[0] = want[1] = want[2] = 0; want[3] = 1; }   // after a pause: a new command
+  heard = millis();
+${o.cases}  if (c == 'x') halt();
+  if (want[3] && !walked) { walked = true; tick = 0; now_[3] = 1; }     // the first step since it stood up: begin as in the simulation
+}
+
+void checkBattery() {
+  static float volts = 0;
+  if (BATTERY_PIN < 0) return;
+  float v = analogRead(BATTERY_PIN) * ADC_STEP * DIVIDER;
+  volts = volts ? volts + 0.02 * (v - volts) : v;           // a jerk of a servo is no empty battery
+  if (volts < LOW_BATTERY && !low) { low = true; halt(); say("Battery low: stopped. Charge it."); }
+}
+
 void setup() {
   REMOTE.begin(9600);
   Wire.begin();
+#ifdef WIRE_HAS_TIMEOUT
+  Wire.setWireTimeout(3000, true);     // a loose wire must not freeze the legs
+#endif
+  bool ready = load();
   startServos();
-  float u[N];
-  for (int i = 0; i < N; i++) u[i] = pgm_read_float(&HOME_[i]);
-  sendAll(u);
-${o.imu_setup}  delay(3000);                      // stand still, then walk
+  for (int i = 0, bad = 0; i < N; i++) if (!answers(i)) { if (!bad++) REMOTE.print(F("No answer from: ")); sayName(i); REMOTE.print(i < N - 1 ? F(" ") : F("\\n")); }
+  if (ready) standUp();
+  else say("New robot: servos off. Hold it in the air and send c for setup, or g to get up.");
   next_ = millis();
 }
 
 void loop() {
   if ((long)(millis() - next_) < 0) return;
   next_ += 20;                      // 50 times a second
-  listen();
-  for (int k = 0; k < 4; k++) now_[k] += constrain(want[k] - now_[k], -0.05, 0.05);
-  float t = tick++ * 0.02, a = 6.2831853 * fmod(FREQ * t, 1.0);
+  if ((long)(millis() - next_) > 100) next_ = millis();     // it was busy with something else: do not hurry after it
+  while (REMOTE.available()) if (mode == SETTING) setupKey(REMOTE.read()); else driveKey(REMOTE.read());
+  if (mode == SETTING) {               // a number needs no Enter: a short pause will do
+    static byte quiet = 0;
+    quiet = number < 0 ? 0 : quiet + 1;
+    if (quiet > 25) choose();
+  }
+  if (mode != STANDING) return;
+  checkBattery();
+  if (STOP_AFTER && want[3] && millis() - heard > STOP_AFTER) { halt(); say("No command: stopped."); }
+  if (walked) for (int k = 0; k < 4; k++) now_[k] += constrain(want[k] - now_[k], -0.05, 0.05);
+  float t = tick * 0.02, a = 6.2831853 * fmod(FREQ * t, 1.0);
+  if (walked) tick++;
   float ramp = (t < 0.4 ? t / 0.4 : 1) * now_[3];
   float wave[5] = {1, sin(a), cos(a), sin(2 * a), cos(2 * a)};
-${o.steer_use}${o.imu_loop}  float u[N];
+${o.stick}  int16_t mix[BLOCKS][5];           // whole numbers: float sums over all tables would take an Uno most of its 20 ms
+  for (int c = 0; c < BLOCKS; c++) for (int h = 0; h < 5; h++) mix[c][h] = lround(8192 * ramp * e[c] * wave[h]);
+${o.imu_loop}  float u[N];
   for (int i = 0; i < N; i++) {
-    float s = 0;
-    for (int h = 0; h < 5; h++) {
-      float w = pgm_read_float(&GAIT[h][i]);
-${o.steer_add}      s += w * wave[h];
-    }
-    u[i] = pgm_read_float(&HOME_[i]) + ramp * s;
-${o.imu_use}    u[i] = constrain(u[i], pgm_read_float(&LOW_[i]), pgm_read_float(&HIGH_[i]));
+    int32_t s = 0;
+    for (int c = 0; c < BLOCKS; c++) for (int h = 0; h < 5; h++) if (mix[c][h]) s += (int32_t)mix[c][h] * table(&GAIT[c][h][i]);
+    u[i] = (table(&HOME_[i]) + s / 8192.0) * UNIT;
+${o.imu_use}    u[i] = constrain(u[i], table(&LOW_[i]) * UNIT, table(&HIGH_[i]) * UNIT);
   }
-  sendAll(u);
+  sendAll(u, N);
 }
 `
 
@@ -1973,12 +2286,35 @@ const DRIVERS = {
   pwm: ['Adafruit_PWMServoDriver.h', o => `// Boards: any Arduino or ESP32, plus ${o.boards} PCA9685 servo driver${o.s}${o.imu}.
 // Library: "Adafruit PWM Servo Driver Library". Servos need their own supply, not the Arduino's pin.
 // Joint number i goes to channel i.`, o => `
-const float US_PER_RAD = 636.6;   // 500-2500 us over 180 degrees: check your servo
+const float US_PER_RAD = 636.6;   // 500-2500 us over 180 degrees. A 270 degree servo: 424.4. Test (t) and measure the angle
+const int PULSE_MIN = ${o.us_min}, PULSE_MAX = ${o.us_max};   // us. If a servo hums at the end of its way, bring these closer to 1500
+// The clock of each PCA9685 should be 25 MHz, but real ones run at 23 to 27, and all pulses are wrong by as much. To measure it: setup,
+// choose a servo of that board, wire from its signal pin to CLOCK_PIN, send k. Write the number it prints here and upload again.
+const float PWM_CLOCK[] = {${o.clocks}};
+const int CLOCK_PIN = 2;
 Adafruit_PWMServoDriver board[] = {${o.init}};
-void startServos() { for (int b = 0; b < ${o.boards}; b++) { board[b].begin(); board[b].setPWMFreq(50); }
-  Wire.setClock(400000); }         // the usual 100 kHz is too slow for many servos
-void sendAll(const float *rad) {
-  for (int i = 0; i < N; i++) board[i / 16].writeMicroseconds(i % 16, constrain(1500 + angle(i, rad[i]) * US_PER_RAD, 500, 2500));
+float tickUs(int b) { return floor(PWM_CLOCK[b] / 204800 + 0.5) * 1e6 / PWM_CLOCK[b]; }      // length of one of 4096 ticks at 50 Hz
+void servosOff() { for (int i = 0; i < N; i++) board[i / 16].setPWM(i % 16, 0, 4096); }      // no pulse: the servo lets go
+void startServos() {
+  for (int b = 0; b < ${o.boards}; b++) { board[b].begin(); board[b].setOscillatorFrequency(PWM_CLOCK[b]); board[b].setPWMFreq(50); }
+  Wire.setClock(400000);          // the usual 100 kHz is too slow for many servos
+  servosOff();
+}
+bool answers(int i) { Wire.beginTransmission(0x40 + i / 16); return Wire.endTransmission() == 0; }
+void sendAll(const float *rad, int count) {       // the first \`count\` servos; the others stay as they are
+  float us[${o.boards}];
+  for (int b = 0; b < ${o.boards}; b++) us[b] = tickUs(b);
+  for (int i = 0; i < count; i++)
+    board[i / 16].setPWM(i % 16, 0, lround(constrain(1500 + angle(i, rad[i]) * US_PER_RAD, PULSE_MIN, PULSE_MAX) / us[i / 16]));
+}
+void measureClock(int i) {
+  int b = i / 16;
+  float sum = 0, sent = lround(1500 / tickUs(b)) * tickUs(b);
+  board[b].setPWM(i % 16, 0, lround(1500 / tickUs(b)));
+  pinMode(CLOCK_PIN, INPUT);
+  for (int k = 0; k < 20; k++) sum += pulseIn(CLOCK_PIN, HIGH, 50000) / 20.0;
+  if (sum < 1200 || sum > 1800) { REMOTE.println(F("No servo pulse on CLOCK_PIN.")); return; }
+  REMOTE.print(F("PWM_CLOCK of board ")); REMOTE.print(b); REMOTE.print(F(": ")); REMOTE.println((long)(PWM_CLOCK[b] * sent / sum));
 }`],
   feetech: ['SCServo.h', o => `// These are serial-bus servos: a PCA9685 cannot drive them.
 // Boards: a board with a free Serial1 (ESP32, Mega, Teensy), plus a Feetech bus servo adapter${o.imu}.
@@ -1987,46 +2323,83 @@ SMS_STS bus;
 uint8_t ids[N], acc[N];
 int16_t pos[N];
 uint16_t vel[N];
+int holding = 0;                  // so many servos are switched on
+void servosOff() { for (int i = 0; i < N; i++) bus.EnableTorque(i + 1, 0); holding = 0; }
 void startServos() {
   Serial1.begin(1000000);         // on an ESP32: Serial1.begin(1000000, SERIAL_8N1, RX_PIN, TX_PIN)
   bus.pSerial = &Serial1;
   for (int i = 0; i < N; i++) { ids[i] = i + 1; acc[i] = 0; vel[i] = 0; }   // 0: as fast as it can
+  servosOff();
 }
-void sendAll(const float *rad) {
-  for (int i = 0; i < N; i++) pos[i] = constrain(2048 + angle(i, rad[i]) * 651.9, 0, 4095);   // 4096 steps a turn
-  bus.SyncWritePosEx(ids, N, pos, vel, acc);
+bool answers(int i) { return bus.Ping(i + 1) == i + 1; }
+void sendAll(const float *rad, int count) {       // the first \`count\` servos; the others stay as they are
+  for (int i = 0; i < count; i++) pos[i] = constrain(2048 + angle(i, rad[i]) * 651.9, 0, 4095);   // 4096 steps a turn
+  for (; holding < count; holding++) bus.EnableTorque(holding + 1, 1);
+  bus.SyncWritePosEx(ids, count, pos, vel, acc);
 }`],
   dynamixel: ['Dynamixel2Arduino.h', o => `// These are serial-bus servos: a PCA9685 cannot drive them.
-// Board: OpenRB-150 (or an Arduino with a DYNAMIXEL Shield: set DIR_PIN to 2)${o.imu}. Library: "Dynamixel2Arduino".
+// Board: OpenRB-150 (an Uno or Mega with a DYNAMIXEL Shield does not work with this sketch: the shield takes the port that this sketch talks to you on)${o.imu}. Library: "Dynamixel2Arduino".
 // First use DYNAMIXEL Wizard to give the servos the ids 1, 2, 3... in the order of the joints below, and 1000000 baud.`, o => `
 const int DIR_PIN = -1;
 Dynamixel2Arduino bus(Serial1, DIR_PIN);
+int holding = 0;                  // so many servos are switched on
+void servosOff() { for (int i = 1; i <= N; i++) bus.torqueOff(i); holding = 0; }
 void startServos() {
   bus.begin(1000000);
   bus.setPortProtocolVersion(2.0);
-  for (int i = 1; i <= N; i++) { bus.torqueOff(i); bus.setOperatingMode(i, OP_POSITION); bus.torqueOn(i); }
+  servosOff();                    // the mode can only be changed while the servo is off
+  for (int i = 1; i <= N; i++) bus.setOperatingMode(i, OP_POSITION);
 }
-void sendAll(const float *rad) {
-  for (int i = 0; i < N; i++) bus.setGoalPosition(i + 1, 180 + angle(i, rad[i]) * 57.2958, UNIT_DEGREE);
+bool answers(int i) { return bus.ping(i + 1); }
+void sendAll(const float *rad, int count) {       // the first \`count\` servos; the others stay as they are
+  for (; holding < count; holding++) bus.torqueOn(holding + 1);
+  for (int i = 0; i < count; i++) bus.setGoalPosition(i + 1, 180 + angle(i, rad[i]) * 57.2958, UNIT_DEGREE);
 }`],
 }
 
 const IMU_CODE = o => `
 // Posture feedback from an MPU6050, mounted flat: its x axis forward, y left, z up.
-const float GAIN[N][6] PROGMEM = {${o.gain}};
+const float FALLEN = 0.8;                 // rad: leaning further than this for 0.2 s is a fall, and the servos let go
+const int16_t GAIN[N][6] PROGMEM = {${o.gain}};    // in 1/1000
 const float TC = ${fixed(o.c, 4)}, TS = ${fixed(o.s, 4)};   // travel direction against the body's x axis
 float roll_ = 0, pitch_ = 0, yaw_ = 0, bias[3] = {0, 0, 0};
+byte down = 0, lost = 0;                  // steps in a row on its side, and without an answer from the sensor
 
-void readImu(float *a, float *g) {
+bool readImu(float *a, float *g) {
   int16_t v[7];
   Wire.beginTransmission(0x68); Wire.write(0x3B); Wire.endTransmission(false);
-  Wire.requestFrom(0x68, 14);
+  if (Wire.requestFrom(0x68, 14) != 14) return false;
   for (int i = 0; i < 7; i++) { int hi = Wire.read(); int lo = Wire.read(); v[i] = (int16_t)((hi << 8) | lo); }
   for (int i = 0; i < 3; i++) { a[i] = v[i] / 16384.0; g[i] = v[i + 4] / 131.0 * 0.0174533 - bias[i]; }
+  return true;
 }
 
-void posture(float *sig, float dt) {
-  float a[3], g[3]; readImu(a, g);
+bool startImu() {                         // the robot is still: what the gyro shows now is its error, and gravity says how it leans
+  Wire.beginTransmission(0x68); Wire.write(0x6B); Wire.write(0);
+  if (Wire.endTransmission()) return false;
+  delay(100);
+  float a[3], g[3], sum[3], least, most;
+  for (byte turn = 0; turn < 5; turn++) {
+    for (int i = 0; i < 3; i++) bias[i] = sum[i] = 0;
+    least = 99; most = -99;
+    for (int k = 0; k < 100; k++) {
+      if (!readImu(a, g)) return false;
+      for (int i = 0; i < 3; i++) { sum[i] += g[i] / 100; least = min(least, g[i]); most = max(most, g[i]); }
+      delay(3);
+    }
+    if (most - least < 0.3) break;
+    REMOTE.println(F("Hold it still..."));
+  }
+  for (int i = 0; i < 3; i++) bias[i] = sum[i];
+  float ax = TC * a[0] - TS * a[1], ay = TS * a[0] + TC * a[1];
+  roll_ = atan2(ay, a[2]); pitch_ = atan2(-ax, sqrt(ay * ay + a[2] * a[2])); yaw_ = 0;
+  down = lost = 0;
+  return true;
+}
+
+bool posture(float *sig, float dt) {
+  float a[3], g[3];
+  if (!readImu(a, g)) return false;
   float ax = TC * a[0] - TS * a[1], ay = TS * a[0] + TC * a[1];
   float gx = TC * g[0] - TS * g[1], gy = TS * g[0] + TC * g[1];
   roll_  = 0.98 * (roll_  + gx * dt) + 0.02 * atan2(ay, a[2]);
@@ -2034,6 +2407,7 @@ void posture(float *sig, float dt) {
   yaw_ += g[2] * dt;
   float s[6] = {roll_, pitch_, yaw_, gx / 10, gy / 10, g[2] / 10};
   for (int i = 0; i < 6; i++) sig[i] = constrain(s[i], -1, 1);
+  return true;
 }
 `
 
@@ -2041,9 +2415,10 @@ void posture(float *sig, float dt) {
 export const steers = gait => { const d = gait.drive; return d && (d.back || d.side || d.turn) ? d : null }
 
 function sketch(r, gait) {
-  const n = r.nu, fb = gait.fb, dr = steers(gait), imu = fb.some(b => b.some(v => v)), boards = (n + 15) >> 4, nums = a => Array.from(a, v => fixed(v, 4)).join(', '), kinds = new Set(r.names.map(k => r.servos[k].bus || 'pwm'))
-  const [header, note, driver] = DRIVERS[kinds.size === 1 ? [...kinds][0] : 'pwm'] || DRIVERS.pwm, table = T => T.map(a => '  {' + nums(a) + '},\n').join('')
-  const fill = {boards, s: boards > 1 ? 's' : '', imu: imu ? ', and an MPU6050 motion sensor' : '', init: range(boards).map(b => `Adafruit_PWMServoDriver(0x${(0x40 + b).toString(16).padStart(2, '0')})`).join(', ')}
+  const n = r.nu, fb = gait.fb, dr = steers(gait), imu = fb.some(b => b.some(v => v)), boards = (n + 15) >> 4, kinds = new Set(r.names.map(k => r.servos[k].bus || 'pwm')), kind = kinds.size === 1 ? [...kinds][0] : 'pwm'
+  const [header, note, driver] = DRIVERS[kind], us = Math.max(.1, ...r.lo.map(Math.abs), ...r.hi.map(Math.abs)) < 1.41 ? 600 : 500      // 81 degrees each way, or all that a servo has
+  const fill = {boards, s: boards > 1 ? 's' : '', imu: imu ? ', and an MPU6050 motion sensor' : '', us_min: us, us_max: 3000 - us, clocks: range(boards).map(() => '25.0e6').join(', '),
+    init: range(boards).map(b => `Adafruit_PWMServoDriver(0x${(0x40 + b).toString(16).padStart(2, '0')})`).join(', ')}
   const can = dr || {back: 0, side: 0, turn: 0}, keys = [['w', 'forward', 'want[0] = 1; want[1] = 0;']]
   if (can.back) keys.push(['s', 'back', `want[0] = ${-can.back}; want[1] = 0;`])
   if (can.turn) keys.push(['a', 'turn left on the spot', 'want[2] = 1; want[1] = 0;'], ['d', 'turn right on the spot', 'want[2] = -1; want[1] = 0;'])
@@ -2052,21 +2427,31 @@ function sketch(r, gait) {
   if (can.turn) text += '// Letters sent together add up: wa walks forward in a curve to the left' + (can.back ? ', sd goes back and turns right.\n' : '.\n')
   const missing = [['back', 'go backwards'], ['turn', 'turn'], ['side', 'step sideways']].filter(([k]) => !can[k]).map(([, v]) => v)
   if (missing.length) text += gait.drive !== undefined ? `// This robot did not learn to ${missing.join(' or ')}.\n` : '// This gait was made without steering.\n'
-  return SKETCH({name: r.name, n, freq: gait.freq, header, driver: driver(fill), names: r.names.join(', '),
+  // the tables become whole numbers of two bytes: half the flash, and an Uno adds them up many times faster than floats
+  const waves = [WAVES.map(h => gait[h]), ...dr ? dr.waves : []], home = r.home.subarray(7), [lo, hi] = [r.lo, r.hi].map(a => a.map(v => clip(v, -PI, PI)))
+  const top = max([...waves.flat(2), ...home, ...lo, ...hi].map(Math.abs)), unit = [1e-4, 2e-4, 5e-4, 1e-3, 1e-2].find(u => top / u < 32767)
+  if (!unit) throw new Problem('this gait has numbers that no joint can follow')
+  const whole = (a, u = unit) => Array.from(a, v => String(rint(v / u))).join(', '), names = r.names.map(x => x.replace(/[^\p{L}\p{N}_.-]/gu, '_')), limb = names.map(x => x.replace(/\d+(?=(_[LR])?$)/, ''))      // fore2_L -> fore_L
+  const ways = jointWays(r), said = new Map(), volts = r.names.map(k => r.servos[k].volts).filter(Boolean), cells = volts.length ? cellsFor(max(volts)) : 2, ratio = divider(cells)
+  ways.forEach(([, words], i) => said.set(words, [...said.get(words) || [], i]))
+  return SKETCH({name: r.name, n, freq: gait.freq, header, driver: driver(fill), names: names.join(' '), unit, cells, ratio, low: 3.3 * cells, r1: 10 * (ratio - 1),
     note: note(fill) + (kinds.size > 1 ? '\n// WARNING: this robot mixes PWM and serial-bus servos. Only the PWM ones can work with this sketch.' : ''),
-    keys: text, letters: keys.map(k => k[0]).join('') + 'x', cases: keys.map(([k, , v]) => `    if (c == '${k}') { ${v} }\n`).join(''),
-    home: nums(r.home.subarray(7)), lo: nums(r.lo), hi: nums(r.hi), gait: table(WAVES.map(h => gait[h])), dirs: range(n).map(() => '1').join(', '), trims: range(n).map(() => '0').join(', '),
-    steer: dr ? '// what the stick adds to the gait: forward (counted from full speed), side, turn; same five rows each\n'
-      + 'const float STEER[3][5][N] PROGMEM = {\n' + dr.waves.map(T => ' {\n' + table(T) + ' },\n').join('') + '};\n' : '',
-    steer_use: dr ? '  float e[3] = {now_[0] - 1, now_[1], now_[2] * (1 - 0.6f * fabs(now_[0]))};   // turns less sharply while it also walks\n' : '',
-    steer_add: dr ? '      for (int c = 0; c < 3; c++) if (e[c] != 0) w += e[c] * pgm_read_float(&STEER[c][h][i]);\n' : '',
-    imu_const: imu ? IMU_CODE({gain: fb.map(b => '{' + nums(b) + '}').join(', '), c: Math.cos(r.yaw0), s: Math.sin(r.yaw0)}) : '',
-    imu_use: imu ? '    for (int k = 0; k < 6; k++) u[i] += pgm_read_float(&GAIN[i][k]) * sig[k];\n' : '',
-    imu_setup: imu ? '  Wire.beginTransmission(0x68); Wire.write(0x6B); Wire.write(0); Wire.endTransmission();\n'
-      + '  delay(500);\n  { float a[3], g[3], s[3] = {0, 0, 0};\n'
-      + '    for (int k = 0; k < 200; k++) { readImu(a, g); for (int i = 0; i < 3; i++) s[i] += g[i] / 200; delay(3); }\n'
-      + '    for (int i = 0; i < 3; i++) bias[i] = s[i]; }\n' : '',
-    imu_loop: imu ? '  float sig[6];\n  posture(sig, 0.02);\n' + (dr ? '  if (fabs(e[2]) > 0.02) yaw_ = sig[2] = 0;     // while it turns, any heading is the right one\n' : '') : ''})
+    keys: text, letters: keys.map(k => k[0]).join('') + 'x', cases: keys.map(([k, , v]) => `  if (c == '${k}') { ${v} }\n`).join(''),
+    home: whole(home), lo: whole(lo), hi: whole(hi), tests: ways.map(w => w[0]).join(', '), legs: range(n).map(i => i + 1).filter(i => i === n || limb[i] !== limb[i - 1]).join(', '),
+    ways: [...said].map(([words, who]) => who.map(i => `    case ${i}:`).join('') + ` REMOTE.print(F("${words}")); break;\n`).join(''),
+    blocks: waves.length, blocks_note: dr ? ' Then what the stick adds to it: forward (counted from full speed), side, turn.' : '', gait: waves.map(T => ' {\n' + T.map(a => '  {' + whole(a) + '},\n').join('') + ' },\n').join(''),
+    id: sum([...names.join(' ')].map((c, k) => (k + 1) * c.codePointAt(0))) % 65521 + 1, dirs: range(n).map(() => '1').join(', '), trims: range(n).map(() => '0').join(', '),
+    fall_help: imu ? ', after a fall (FALLEN: the servos let go)' : '', clock_help: kind === 'pwm' ? '      k  measure the clock (see PWM_CLOCK)' : '', clock_key: kind === 'pwm' ? "    case 'k': measureClock(pick); return;\n" : '',
+    stick: dr ? '  float e[4] = {1, now_[0] - 1, now_[1], now_[2] * (1 - 0.6f * fabs(now_[0]))};   // turns less sharply while it also walks\n' : '  float e[1] = {1};\n',
+    imu_const: imu ? IMU_CODE({gain: fb.map(b => '{' + whole(b.map(v => clip(v, -32, 32)), 1e-3) + '}').join(', '), c: Math.cos(r.yaw0), s: Math.sin(r.yaw0)}) : '',
+    imu_use: imu ? '    for (int k = 0; k < 6; k++) u[i] += table(&GAIN[i][k]) * 0.001 * sig[k];\n' : '',
+    imu_start: imu ? '  if (!startImu()) { letGo(); say("No motion sensor. Check its wires."); return; }\n' : '',
+    imu_loop: !imu ? '' : `  float sig[6] = {0, 0, 0, 0, 0, 0};
+  if (posture(sig, 0.02)) lost = 0;
+  else if (++lost > 10) { letGo(); say("Motion sensor lost: servos off."); return; }
+  down = fabs(roll_) > FALLEN || fabs(pitch_) > FALLEN ? down + 1 : 0;
+  if (down > 10) { letGo(); say("Fell: servos off. Put it on its feet and send g."); return; }
+` + (dr ? '  if (!walked || fabs(e[3]) > 0.02) yaw_ = sig[2] = 0;     // while it turns, any heading is the right one\n' : '  if (!walked) yaw_ = sig[2] = 0;\n')})
 }
 
 // ------------------------------------------------------------------ a robot to look at, on the page's own thread
@@ -2096,7 +2481,7 @@ export class Walker {
   get qvel() { return this.data.qvel }
   get xpos() { return this.data.xpos }
   get xquat() { return this.data.xquat }
-  get down() { this.feel(); return Math.cos(this.sig[0]) * Math.cos(this.sig[1]) < .5 || this.data.qpos[2] < .45 * this.live.height }      // has it fallen?
+  get down() { this.feel(); const up = Math.cos(this.sig[0]) * Math.cos(this.sig[1]); return up < .5 || this.data.qpos[2] + (this.live.lift || 0) * up < .45 * this.live.height }      // has it fallen?
   push(vx, vy) { this.data.qvel[0] += vx; this.data.qvel[1] += vy }
   feel() {
     const q = this.data.qpos, v = this.data.qvel, h = -this.live.yaw0 / 2, h0 = Math.cos(h), h3 = Math.sin(h), cy = Math.cos(2 * h), sy = -Math.sin(2 * h), s = this.sig
