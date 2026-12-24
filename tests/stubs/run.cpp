@@ -1,15 +1,29 @@
-// Usage: run STEPS [STEP:LETTERS ...]   prints the pulse of every servo, one line per control step
+// Usage: run STEPS [STEP:LETTERS ...] [STEP!tilt=DEG | STEP!deaf=1 | STEP!volts=V ...]
+// Prints one line per control step: how many ms the step kept the board waiting, and the pulse of every servo, 0 = none. "# start SERVO MS" when one is switched on.
+// What the sketch says goes to stderr. The file named in $EEPROM is its memory; $CLOCK is the true clock of the servo board.
 #include "Arduino.h"
 #include "Wire.h"
-#include <cstdlib>
-unsigned long now_ms = 0; float pulse[64]; TwoWire Wire; HardwareSerial Serial, Serial1;
+unsigned long now_ms = 0; float pulse[64], pin_volts = 0; double real_clock = 25e6, tilt = 0; bool deaf = false;
+TwoWire Wire; HardwareSerial Serial, Serial1;
 #include SKETCH
 int main(int argc, char **argv) {
+  if (getenv("CLOCK")) real_clock = atof(getenv("CLOCK"));
+  auto events = [&](int k) {
+    for (int i = 2; i < argc; i++) {
+      char *p; if (strtol(argv[i], &p, 10) != k) continue;
+      if (*p == ':') { Serial.in += p + 1; continue; }
+      double v = atof(strchr(p, '=') + 1);
+      if (!strncmp(p, "!tilt", 5)) tilt = v; else if (!strncmp(p, "!deaf", 5)) deaf = v; else pin_volts = v / DIVIDER;
+    }
+  };
+  events(-1);                         // before it gets power
   setup();
   for (int k = 0; k < atoi(argv[1]); k++) {
-    for (int i = 2; i < argc; i++) if (atoi(argv[i]) == k) Serial.in += strchr(argv[i], ':') + 1;
+    events(k);
+    unsigned long before = now_ms;
     loop();
+    printf("%lu ", now_ms - before);
     for (int i = 0; i < N; i++) printf("%.3f ", pulse[i]);
-    printf("\n"); now_ms += 20;
+    printf("\n"); now_ms = now_ms == before ? now_ms + 20 : std::max(now_ms, before + 20);
   }
 }
