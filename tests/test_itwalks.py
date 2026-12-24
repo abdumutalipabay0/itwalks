@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import mujoco
@@ -127,6 +128,21 @@ class Bodies(unittest.TestCase):
         self.assertTrue(w.load_robot("biped").bent)
         self.assertFalse(w.load_robot("dog").bent)
 
+    def test_legs_that_stand_too_wide_are_pulled_in(self):
+        r = w.load_robot("spider")
+        self.assertGreater(r.eased, 0)
+        load = lambda r: max(standing(r)["load"].values())
+        with unittest.mock.patch.object(w.Robot, "_ease", lambda *a: None):
+            drawn = w.load_robot("spider")
+        self.assertGreater(load(drawn), w.EXAM["warm"])
+        self.assertLess(load(r), .3)
+        self.assertAlmostEqual(r.height, drawn.height, delta=.004)
+        q = r.home[r.qadr]
+        np.testing.assert_allclose(q[r.twin] * r.twin_sign, q, atol=2e-3)                                # still the same in the mirror
+        self.assertGreater(min((q - r.range[:, 0]).min(), (r.range[:, 1] - q).min()), .1)
+        for name in ("dog", "crab", "hexapod", "lizard", "biped"):                                       # nobody else is touched
+            self.assertEqual(w.load_robot(name).eased, 0, name)
+
     def test_mistakes_get_a_plain_message(self):
         good = json.loads((ROOT / "skills/itwalks/robots/dog.json").read_text())
         for change, word in (({"servo": "SG9000"}, "unknown servo"), ({"wheels": 4}, "unknown key"),
@@ -167,7 +183,7 @@ class Bodies(unittest.TestCase):
                 r = w.Robot(changed(lambda d: [a.setdefault("at", [0, 0, 0]).__setitem__(2, a["at"][2] + up) for a in d["body"] + d["limbs"]]))
                 self.assertTrue(stays_up(r))
                 self.assertGreater(r.height, .1)
-                self.assertGreater(w.train(r, 600, False, 0, 3, log=QUIET)["score"], .3)
+                self.assertGreater(w.train(r, 1500, False, 0, 3, log=QUIET)["chosen"]["flat"], .8)       # share of new worlds with every fault
                 self.assertEqual(standing(r)["held_grip"], 1)
 
     def test_unknown_file_and_bad_json(self):
@@ -265,7 +281,8 @@ class Files(unittest.TestCase):
             report = Path(t, "o/report.md").read_text(encoding="utf-8")
             self.assertFalse(Path(t, "o/arduino").exists())
             self.assertNotIn(".ino", report)
-            self.assertIn("## About your file", report)
+            self.assertIn("## Good to know", report)
+            self.assertIn("no shopping list", report)
 
 
 class Ground(unittest.TestCase):
@@ -318,6 +335,70 @@ class Walking(unittest.TestCase):
         r = w.load_robot("spider")
         a, b = (w.train(r, 600, False, 3, k, log=QUIET) for k in (1, 4))
         np.testing.assert_allclose(a["sin"], b["sin"])
+
+    def test_practice_worlds_have_every_fault_and_count_only_the_time_it_should_walk(self):
+        r, g = dog()
+        t = w.Trial(r, 4)
+        seen, run = [], w.Sim.run
+        def spy(sim, G_, seconds, models=None, **kw):
+            out = run(sim, G_, seconds, models, **kw)
+            seen.append(dict(kw, models=models, went=out["distance"].copy()))
+            return out
+        with unittest.mock.patch.object(w.Sim, "run", spy):
+            M = t.rough(w.as_batch(g, 3), 4.0, 4, 2, np.random.default_rng(0), 1.2, tight=1)
+        t.close()
+        self.assertEqual(M["fell"].shape, (3, 7))
+        maps = [w.Robot(r.source, f"{k}bumps:.006").model.hfield_data for k in ("", "practice-")]                  # the exam's bumps are new to it
+        self.assertLess(abs(np.corrcoef(*maps)[0, 1]), .05)
+        drawn, flat, bumpy = seen
+        self.assertFalse(drawn["push"])
+        self.assertTrue((drawn["drive"][..., 3] == 1).all())
+        for kw, m in ((flat, 4), (bumpy, 2)):
+            total = sum(kw["push"].values())
+            np.testing.assert_allclose(np.linalg.norm(total, axis=1), 1.2 * w.EXAM["nudge"])               # everyone gets the whole nudge
+            still = (kw["drive"][:, :, 3] == 0).sum(0) > 0
+            np.testing.assert_array_equal(still, np.tile(np.arange(m) % 2 == 0, 3))                      # every other world has a stop
+            self.assertEqual({x.opt.cone for x in kw["models"]}, {w.mujoco.mjtCone.mjCONE_ELLIPTIC})
+            self.assertGreater(np.ptp(kw["stiff"]), 0)
+            self.assertIs(kw["models"][0], kw["models"][m])                                              # all gaits get the same worlds
+            # the way is counted per second of walking: 0.8 to 1.6 s of the 4 s are a stop
+            more = M["distance"][:, 1:5 if m == 4 else None][:, -m:].ravel() / kw["went"]
+            np.testing.assert_allclose(more[~still], 1)
+            self.assertTrue(((more[still] >= 200 / 160) & (more[still] <= 200 / 120)).all())
+
+    def test_the_gait_is_chosen_before_the_exam_and_the_exam_is_taken_once(self):
+        made, sat = [], []
+        def train(r, n, fb, seed, *a, **kw):
+            made.append(n)
+            return dict(seed=seed, seconds=1, evals=n, chosen=dict(rank=[5, 9, 7][len(made) - 1], sturdy=False))
+        def exam(r, g, *a, **kw):
+            sat.append(g["seed"])
+            return dict(verdict="DOES NOT WALK"), None
+        r = w.load_robot("dog")
+        with unittest.mock.patch.object(w, "train", train), unittest.mock.patch.object(w, "evaluate", exam):
+            g, _, _ = w.practise(r, 100, False, log=QUIET)
+            self.assertEqual((made, sat, g["seed"]), ([100, 100, 200], [1000], 1000))
+            self.assertEqual((g["seconds"], g["evals"]), (3, 400))                                           # every try counts, not only the one it kept
+            made.clear(), sat.clear()
+            w.practise(r, 100, False, once=True, log=QUIET)
+            self.assertEqual((made, sat), ([100], [0]))
+
+    def test_a_body_without_feet_can_still_learn(self):
+        joint = lambda i: dict(axis="pitch" if i % 2 else "yaw", to=[-.06, 0, 0], shape="box", size=[.05, .05, .04], range=[-60, 60])
+        r = w.Robot(dict(name="snake", body=[dict(shape="box", size=[.06, .05, .04], mass=.1)], limbs=[dict(name="s", at=[-.03, 0, 0], links=[joint(i) for i in range(6)])]))
+        self.assertLess(len(r.feet), 2)
+        g = w.train(r, 300, False, 0, 4, log=QUIET)
+        self.assertEqual(np.shape(g["sin"]), (6,))
+
+    def test_two_legs_can_march_before_they_learn_anything(self):
+        r = w.load_robot("biped")
+        march = [(lay, x) for name, lay, x in w.seeds(r, True, 3.0) if name.startswith("march")]
+        self.assertEqual(len(march), 2)
+        sim = w.Sim(r, 4)
+        for lay, x in march:
+            self.assertFalse(sim.run(lay.expand(x, 3.0), 5.0)["fell"][0])
+        sim.close()
+        self.assertFalse([1 for name, *_ in w.seeds(w.load_robot("dog"), False, 3.0) if name.startswith("march")])
 
     def test_layout_round_trip_keeps_the_gait(self):
         r = w.load_robot("biped")
@@ -519,7 +600,7 @@ class Steering(unittest.TestCase):
         self.assertLess(math.degrees(M["yaw"][2]) / 5, -.5 * d["turn_rate"])
         self.assertGreater(M["dy"][3] / 5, .4 * d["side_speed"])
         self.assertLess(M["dy"][4] / 5, -.4 * d["side_speed"])
-        self.assertGreater(M["dx"][0], .4)
+        self.assertGreater(M["dx"][0], .3)
         self.assertLess(M["dx"][5] / 5, -.4 * d["back_speed"])
         self.assertLess(np.hypot(M["dx"][6], M["dy"][6]), .1)
 

@@ -25,7 +25,7 @@ walks, so the headline must be DOES NOT WALK. 90% means nine builders of ten suc
 | mass of every part | x 0.8 to 1.2 | infill, screws, glue and cables that nobody weighed |
 | strength of every servo | x 0.7 to 1.0 | copper at 100 C has 29% more resistance (0.39% per K), so 23% less stall torque; a battery and leads that sag 10% take another 10%: 0.77 x 0.9 = 0.69 |
 | servo stiffness | full torque at 5 to 10 degrees of error, one value per world | no data sheet states it; the search assumes 8. The dead band alone is 0.5 to 0.9 degrees, and a loop that saturated below about 5 would hunt with 2 degrees of play. An assumption, not a measurement |
-| floor | contact time constant 10 ms (`solref` 0.01 1), round (elliptic) friction cone, `impratio` 5 | MuJoCo's default floor gives way over 20 ms, as long as a control step; rubber on wood is much stiffer, and 10 ms is the stiffest that 5 ms steps can carry. The search uses MuJoCo's pyramid, which grips up to 41% better or worse depending on the direction; real friction does not know directions |
+| floor | contact time constant 10 ms (`solref` 0.01 1), round (elliptic) friction cone, `impratio` 5 | MuJoCo's default floor gives way over 20 ms, as long as a control step; rubber on wood is much stiffer, and 10 ms is the stiffest that 5 ms steps can carry. MuJoCo's default is a pyramid, which grips up to 41% better or worse depending on the direction; real friction does not know directions |
 | delay | 0, 20 or 40 ms | a 50 Hz pulse waits up to 20 ms, and the servo's own loop and rotor need 10 to 20 ms more |
 | gear play | 2 degrees in every joint | one course text gives 2 to 4 degrees for SG90/MG90S (no method stated); the electric dead band alone, 5 to 10 us in the sheets, is 0.5 to 0.9 degrees. A robot that brings its own motors (no servo stated): 0.5 |
 | nudge | 0.2 m/s, from any side, over 0.1 s, at a random moment from 4 to 7 s | a push with a fifth of its own weight for a tenth of a second (0.2 m/s / 0.1 s = 2 m/s2 = 0.2 g): a finger, a tugging cable, a toe that catches an edge. For scale, the capture-point limit of a small biped, half sole width x sqrt(g / height of the mass) = 0.035 x sqrt(9.81 / 0.2) = 0.25 m/s, so a sound biped just survives it standing |
@@ -175,6 +175,7 @@ Exit code of `itwalks exam`: 0 WALKS, 1 the other two, 2 bad input. `walk` keeps
 
 ## 12. First results
 
+These are the gaits that the tool found before the search practised with the exam's faults (change 12), and three robots with controllers that another model wrote.
 "judge" is a second script with the same faults, written apart from this exam and not in the repository. "Before" is the verdict of the exam in version 1 on the same gait.
 
 | robot | before | now | all faults | judge | stop and go | bumps | load walking | standing | cheap copies | can carry, kg |
@@ -197,7 +198,20 @@ Exit code of `itwalks exam`: 0 WALKS, 1 the other two, 2 bad input. `walk` keeps
 | older biped-s1 | WALKS | WALKS, WITH PROBLEMS | 53/100 | 36/60 | 3/40 | 0/40 | 27% | 8% | 34/40 | 0.00 |
 | older biped-mg | WALKS | WALKS, WITH PROBLEMS | 90/100 | 54/60 | 38/40 | 29/40 | 29% | 16% | 25/40 | 0.00 |
 
-All seven "can carry" figures above zero that were tried in that script held there: 30 of 30 worlds each.
+The built-in robots after change 12, seed 0, on the first try. They are sturdier, and slower:
+
+| robot | now | speed, before | all faults | judge | stop and go | bumps | load walking | standing | cheap copies | can carry, kg |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dog | WALKS | 0.22 m/s, 0.25 | 100/100 | 60/60 | 40/40 | 40/40 | 28% | 21% | 40/40 | 0.55 |
+| crab | WALKS | 0.23 m/s, 0.23 | 100/100 | 60/60 | 40/40 | 40/40 | 33% | 28% | 25/40 | 0.32 |
+| hexapod | WALKS | 0.43 m/s, 0.52 | 100/100 | 60/60 | 38/40 | 40/40 | 26% | 13% | 40/40 | 0.73 |
+| spider | WALKS | 0.21 m/s, 0.22 | 100/100 | 60/60 | 40/40 | 40/40 | 31% | 25% | 40/40 | 0.36 |
+| lizard | WALKS | 0.51 m/s, 0.62 | 100/100 | 60/60 | 40/40 | 40/40 | 32% | 11% | 40/40 | 0.00 |
+| biped | WALKS | 0.13 m/s, 0.24 | 100/100 | 58/60 | 40/40 | 40/40 | 27% | 14% | 39/40 | 0.11 |
+
+Because seeds 0 to 2 were seen while the search was changed, two fresh seeds per robot were run once with the finished search: 12 of 12 WALKS.
+
+All seven "can carry" figures above zero in the first table that were tried in that script held there: 30 of 30 worlds each.
 A dog drawn for MG996R but built with MG90S, same gait: DOES NOT WALK (6 of 100, servos at 92%, standing at 89%). A made-up frame on four legs splayed at 45 degrees, MG996R:
 
 | weight | holds with grip | holds without grip | standing load |
@@ -238,5 +252,8 @@ NeveRest report am-2964a (AndyMark). All but the Pololu and XL330 pages were rea
 9. *Same time.* The shove comes from eight fixed sides at four moments of the step instead of 32 random sides at one moment. The crab's figure fell from 0.8 to 0.4 m/s, so the old test flattered it.
    Nothing is judged by it.
 10. *Same time.* The height of the trunk is measured at the trunk, not at the origin of the drawing. A dog whose origin lay on the floor used to count as fallen in the first moment.
-
-Known weakness: `walk` may examine up to three gaits and then report the exam that chose the best one, which flatters it a little. It should take a new exam at the end.
+11. *Seen: the six built-in robots, seeds 0 to 2.* `walk` takes the exam once, at the end. Before, it examined up to three gaits and reported the exam that had chosen the best one, which flattered it.
+   Now gaits are compared in worlds of their own (40 flat and 24 bumpy ones with the same kinds of faults, drawn from another random stream), and those also decide whether to try again. No limit changed.
+12. *Same time.* The search now practises with the faults of section 1: the stiff floor with round friction, soft and stiff servos, stops, a nudge, bumps. So the exam tests new draws of faults that the gait
+   has practised with, not new kinds of faults. Still never practised: standing without grip, getting up, weak copies, extra weight, finer physics.
+   The bumpy floor of the exam is another one than the floor it practises on. (For a few hours both were the same. 30 gaits learned then, tried on both: 2387 of 2400 walks held on the shared floor, 2391 on the new one.)

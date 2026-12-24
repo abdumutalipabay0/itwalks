@@ -1,6 +1,6 @@
 ---
 name: itwalks
-description: Design a legged robot from a description and find out whether it can walk before anyone builds it. Use when someone wants a walking robot, creature or legged mechanism (dog, spider, crab, hexapod, biped, lizard), wants to know which servos a legged robot needs or whether they will overheat, wants a gait for an existing MJCF or URDF robot, asks how much current, battery or payload such a robot needs, wants a walking controller tested by an exam its author did not write, or wants an Arduino walking sketch with remote control. Learns the gait and the steering in about a minute on a laptop CPU with MuJoCo, tests them, and writes a 3D page, video, report, parts list and Arduino sketch. Not for wheels, drones, arms or full-size humanoids.
+description: Design a legged robot from a description and find out whether it can walk before anyone builds it. Use when someone wants a walking robot, creature or legged mechanism (dog, spider, crab, hexapod, biped, lizard), wants to know which servos a legged robot needs or whether they will overheat, wants a gait for an existing MJCF or URDF robot, asks how much current, battery or payload such a robot needs, wants a walking controller tested by an exam its author did not write, or wants an Arduino walking sketch with remote control. Learns the gait and the steering in one to three minutes on a laptop CPU with MuJoCo, tests them, and writes a 3D page, video, report, parts list and Arduino sketch. Not for wheels, drones, arms or full-size humanoids.
 license: MIT
 ---
 
@@ -26,12 +26,13 @@ Easiest: `uv run scripts/itwalks.py ...`, which fetches Python and the packages 
 2. **`check robot.json`**, then open the PNG it writes and look. Is it the animal that was asked for? Do the feet reach the
    floor, do left and right match? Fix the drawing now: no search can repair a wrong body. It also prints where the weight is: servos, legs,
    trunk. The trunk's figure has to cover frame, battery and electronics; ask yourself whether it can.
-3. **`walk robot.json`** (20 s for four legs, one to five minutes for two). It prints a verdict and writes a folder.
+3. **`walk robot.json`** (on four cores about a minute for four legs, two to three for two or eight; more cores are faster). It prints a verdict and writes a folder.
    A gait that walks is then taught to go back, turn and step sideways, and tested with random commands.
 4. **If there are problems, change the body, not the numbers in the report.** Each problem says what to change. Go back to 2.
    Two or three rounds are normal.
-5. **`motors robot.json`** (several minutes) when the person will build it or asks what to buy: it tries 13 common servos
-   and names the one with the least torque that WALKS in two exams. That is not always the lightest or smallest: it prints weight and size.
+5. **`motors robot.json`** (about ten minutes on four cores for a dog, longer for two or eight legs) when the person will build it or asks what to buy: it tries 13 common servos
+   and names the one with the least torque that WALKS in two exams. That is not always the lightest or smallest: it prints weight and size,
+   and what is wrong with the servos that almost pass.
    STS and XL servos sit on a serial bus and need an adapter board; the Arduino sketch is written for the servo in `robot.json`, so set the chosen one there and `walk` again before handing over the sketch.
 6. Show the person `robot.html` (3D, opens in a browser) and the video, and tell them the verdict with its problems, what it can steer,
    and what it needs for power. Give them `parts.md` if they want to build it.
@@ -141,9 +142,11 @@ and `motors` do not change the weight of an imported robot, so the person has to
 
 - `--terrain slope:10`, `stairs:0.02`, `rough:0.015` (degrees or meters)
 - `--walks 40000`: longer search, worth it when the verdict says fragile. `--seed 1`: another try. The same seed gives the same gait.
-  A robot that does not walk gets two longer tries by itself, so a failure can take a few minutes: let it finish. Do not lower `--threads`.
-- `--max-load 1`: speed above all. The default 0.33 keeps servos cool and costs about half the speed. Use it only when the person wants
-  the fastest walk in simulation or a short sprint; the report will then say that the servos overheat, and so should you.
+  A gait that is not sturdy gets up to two more tries by itself, the last one twice as long, so a bad body takes about four times as long as a good one: let it finish.
+  Do not lower `--threads`.
+- `--max-load 1`: speed above all. The default 0.33 keeps servos cool and costs more than half the speed (dog: 0.22 m/s, not 0.55). Use it only when the person wants
+  the fastest walk in simulation or a short sprint: expect DOES NOT WALK as the verdict, because the servos cook, and a robot with that verdict learns no steering.
+  With 0.45 the dog got WALKS, WITH PROBLEMS at 0.29 m/s.
 - `--servo-test "300 g at 4 cm"`: the person tested one servo with a weight on an arm (`parts.md` says how): compute with that instead of the listing. Ask for this
   before they buy the full set; cheap copies can have half the listed torque.
 - `--imu` / `--no-imu`: whether the gait may use a motion sensor. Default: only robots with fewer than four feet.
@@ -155,8 +158,8 @@ and `motors` do not change the weight of an imported robot, so the person has to
 - Say **WALKS**, **WALKS, WITH PROBLEMS** or **DOES NOT WALK** as the tool did, and pass every problem on. Do not turn a problem into a footnote.
 - It is a simulation: loose gears, delay, weak motors and weak copies are tested, but flexing parts and dragging cables are not. "It earned a prototype",
   never "it will work". No robot has been built from it yet.
-- Steering: say what the `Steers` line says, also what the robot did not learn. Two-legged robots often steer badly and may fall when a
-  command changes; robots with four or more feet mostly get every direction.
+- Steering: say what the `Steers` line says, also what the robot did not learn. Two-legged robots turn slowly, above all
+  while they walk; robots with four or more feet mostly get every direction.
 - Power: currents, minutes and battery weights are estimates from data-sheet stall currents. Pass on the whole range, and tell them to test one servo first.
   If the report says the battery does not fit into the trunk's weight, that is a real problem: put the true mass into `body` and `walk` again.
 - Motors are modelled with their torque falling to zero at the no-load speed: in `robot.xml` that is the joint `damping`.
