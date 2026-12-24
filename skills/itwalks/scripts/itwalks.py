@@ -12,6 +12,7 @@ import copy
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,22 +44,27 @@ ODD = np.array([-1, 1, -1, -1, 1, -1.0])     # sign of each signal seen in a lef
 SIG_SCALE = np.array([1, 1, 1, .1, .1, .1])
 WAVES = ("off", "sin", "cos", "sin2", "cos2")
 
-# stall torque N*m, no-load speed rad/s, mass kg, body size m, stall current A. Datasheet values at the stated voltage.
-# Currents: SG90 is the "max" of a shop's sheet, MG90S and MG996R (measured at 6 V) come from resellers' sheets, the bus servos from
-# their makers or Waveshare. No sheet for the DS3218 gives one, so it has none here and gets an estimate.
+# stall torque N*m, no-load speed rad/s, mass kg, body size m, all at `volts`. amps: stall current. idle: least and most amps while it
+# turns without load. rated: the maker's own limit for lasting load, as a share of stall torque. What is missing nobody lists: it gets an
+# estimate. Every number with its source, and what is known about copies: references/servos.md
 SERVOS = {
-    "SG90":        dict(torque=0.176, speed=10.5, mass=0.009, size=(.023, .012, .027), volts=4.8, amps=.6),
-    "MG90S":       dict(torque=0.176, speed=10.5, mass=0.0134, size=(.023, .012, .029), volts=4.8, amps=.7),
-    "MG996R":      dict(torque=0.92, speed=6.2, mass=0.055, size=(.041, .020, .043), volts=4.8, amps=2.5),
-    "DS3218":      dict(torque=1.96, speed=7.5, mass=0.060, size=(.040, .020, .040), volts=6.8),
-    "STS3215":     dict(bus="feetech", torque=1.91, speed=5.5, mass=0.055, size=(.045, .025, .035), volts=7.4, amps=2.5),
-    "STS3215-12V": dict(bus="feetech", torque=2.94, speed=4.7, mass=0.055, size=(.045, .025, .035), volts=12, amps=2.7),
+    "SG90":        dict(torque=0.176, speed=10.5, mass=0.009, size=(.023, .012, .027), volts=4.8, amps=.6, idle=(.09, .25)),
+    "ES08MA-II":   dict(torque=0.148, speed=8.7, mass=0.012, size=(.023, .0115, .024), volts=4.8),
+    "MG90S":       dict(torque=0.176, speed=10.5, mass=0.0134, size=(.023, .012, .029), volts=4.8, amps=.7, idle=(.10, .25)),
+    "MG92B":       dict(torque=0.304, speed=8.1, mass=0.0138, size=(.023, .012, .031), volts=4.8),
+    "S3003":       dict(torque=0.311, speed=4.55, mass=0.037, size=(.040, .020, .036), volts=4.8, amps=.43, idle=(.105, .105)),
+    "MG996R":      dict(torque=0.92, speed=6.2, mass=0.055, size=(.041, .020, .043), volts=4.8, amps=2.0, idle=(.17, .72)),
+    "DS3218":      dict(torque=1.96, speed=7.5, mass=0.060, size=(.040, .020, .040), volts=6.8, amps=2.6),
+    "DS3225":      dict(torque=2.40, speed=7.5, mass=0.060, size=(.040, .020, .0405), volts=6.8, amps=2.9),
+    "DS3235":      dict(torque=3.43, speed=9.5, mass=0.060, size=(.040, .020, .0385), volts=7.4, amps=2.3),
+    "STS3215":     dict(bus="feetech", torque=1.91, speed=5.5, mass=0.055, size=(.045, .025, .035), volts=7.4, amps=2.5, idle=(.15, .15), rated=.26),
+    "STS3215-12V": dict(bus="feetech", torque=2.94, speed=4.7, mass=0.055, size=(.045, .025, .035), volts=12, amps=2.7, idle=(.2, .2), rated=.33),
     "XL330-M288":  dict(bus="dynamixel", torque=0.52, speed=10.8, mass=0.018, size=(.020, .034, .026), volts=5, amps=1.47),
     "XL430-W250":  dict(bus="dynamixel", torque=1.50, speed=6.4, mass=0.0572, size=(.0285, .0465, .034), volts=12, amps=1.4),
 }
 PACE, HEAT = 8.0, 14.0      # how much the search values speed, and cool motors
 HOT = 0.33                  # a servo that averages more than about a third of its stall torque overheats
-IDLE = 0.06                 # a servo that turns without load draws about this share of its stall current
+IDLE = dict(pwm=(.14, .36), bus=(.06, .14))     # share of its stall current that a servo draws without load, where nobody lists it
 PRINTED = 600.0             # kg/m3: a 3D-printed part, walls and infill, not solid plastic
 
 
@@ -69,6 +75,10 @@ class Problem(Exception):
 # ------------------------------------------------------------------ robot.json -> MuJoCo model
 
 def servo(ref):
+    if isinstance(ref, dict) and "test" in ref:
+        s = servo(ref["name"])
+        torque, says = servo_test(ref["test"], s)
+        return {**s, "torque": torque, "listed": s["torque"], "tested": says}
     if isinstance(ref, dict):
         missing = {"torque", "speed", "mass"} - set(ref)
         if missing:
@@ -82,13 +92,39 @@ def servo(ref):
 
 
 def stall_amps(s):
-    """Stall current, and whether it is only an estimate: known servos turn 43-76% of volts x stall amps into
-    (stall torque x no-load speed); take 55%."""
-    if s.get("amps"):
-        return float(s["amps"]), False
+    """Stall current, and whether it is only an estimate. Known servos turn 41-76% of volts x stall amps into (stall torque x no-load
+    speed). Without a figure take 55%. A listing that promises more than 85% cannot be right: then the current is raised to that."""
     if not s.get("volts"):
-        return None, True
-    return s["torque"] * s["speed"] / .55 / s["volts"], True
+        return s.get("amps"), not s.get("amps")
+    work = s.get("listed", s["torque"]) * s["speed"] / s["volts"]          # a weak copy does not draw less
+    if not s.get("amps"):
+        return work / .55, True
+    return max(float(s["amps"]), work / .85), work / .85 > s["amps"]
+
+
+def idle_share(s):
+    """Least and most current without load, as shares of the stall current."""
+    if s.get("idle"):
+        return tuple(i / stall_amps(s)[0] for i in s["idle"])
+    return IDLE["bus" if s.get("bus") else "pwm"]
+
+
+def servo_test(text, listed):
+    """'300 g at 4 cm' -> torque in N*m, and what it means next to the listing."""
+    m = re.fullmatch(r"\s*([\d.]+)\s*(g|kg|oz|lb)\s*(?:at|@|x)\s*([\d.]+)\s*(mm|cm|m|in)\s*", str(text).lower().replace(",", "."))
+    try:
+        got = 9.81 * float(m[1]) * dict(g=.001, kg=1, oz=.02835, lb=.4536)[m[2]] * float(m[3]) * dict(mm=.001, cm=.01, m=1, **{"in": .0254})[m[4]]
+    except (TypeError, ValueError):
+        raise Problem(f'servo test {text!r}: write what it lifted and how far from the shaft, like "300 g at 4 cm"')
+    share = got / listed["torque"]
+    facts = f"{text} is {got:.2f} N*m, {share:.0%} of the {listed['torque']:.2f} N*m listed for the {listed['name']}"
+    if not .1 <= share <= 1.6:
+        raise Problem(f"servo test: {facts}. That is hard to believe. Check grams against kilograms, the distance (from the middle of the shaft), and the name of the servo")
+    return got, "Servo test: " + facts + (
+        ". As good as listed." if share >= .9 else
+        ". Weaker than listed, as many copies are; everything here is computed with what you measured." if share >= .6 else
+        ". Far below the listing: a bad copy, a supply that sags, or a different servo. Test a second one before you build with them.") + (
+        " More than listed is normal at a higher voltage than the listing's " + f"{listed['volts']:g} V." if share > 1.1 and listed.get("volts") else "")
 
 
 def rgba(c, default=(.85, .85, .87)):
@@ -302,12 +338,17 @@ class Robot:
         home = {}
         if isinstance(source, dict):
             r = json.loads(json.dumps(source))
+            test = r.pop("servo_test", None)
             if servo_name:
+                if str(servo_name).lower() != str(r.get("servo", "MG996R")).lower():
+                    test = None                    # the test was made with the other servo
                 r["servo"] = servo_name
                 for l in r["limbs"]:
                     l.pop("servo", None)
                     for k in l.get("links", []):
                         k.pop("servo", None)
+            if test:
+                r["servo"] = {"name": r.get("servo", "MG996R"), "test": test}
             self.name = r.get("name", "robot")
             self.spec, self.servos, _ = build_spec(r)
         else:
@@ -364,6 +405,8 @@ class Robot:
         self.speed = np.array([self.servos[n]["speed"] for n in self.names])
         amps = [stall_amps(self.servos[n])[0] for n in self.names]
         self.amps = None if None in amps else np.array(amps)
+        self.idle = None if None in amps else np.array([sum(idle_share(self.servos[n])) / 2 for n in self.names])
+        self.tested = next((s["tested"] for s in self.servos.values() if s.get("tested")), "")
         free = [j for j in range(m.njnt) if m.jnt_type[j] == 0][0]
         self.fq, self.fv = m.jnt_qposadr[free], m.jnt_dofadr[free]
         self.root = m.jnt_bodyid[free]
@@ -956,7 +999,7 @@ class Sim:
             tq_max = np.where(alive[:, None], np.maximum(tq_max, np.abs(tq).max(1)), tq_max)
             tq_sq += (tq ** 2).mean(1) * alive[:, None]
             if r.amps is not None:          # a DC motor's current follows its torque
-                amp = ((IDLE + (1 - IDLE) * np.abs(tq) / r.stall) * r.amps).sum(2).mean(1) * alive
+                amp = ((r.idle + (1 - r.idle) * np.abs(tq) / r.stall) * r.amps).sum(2).mean(1) * alive
                 amps_sum += amp
                 amps_max = np.maximum(amps_max, amp)
             on = sen[:, :, 3 * nf:4 * nf] > 0
@@ -1558,8 +1601,19 @@ PACKS = (.5, 1.0, 1.5, 2.2, 3.3, 5.0, 8.0)      # Ah, common sizes
 C_RATE = 15.0               # a small lithium pack gives this many times its capacity in amps for a moment, whatever the label promises
 
 
+def cells_for(volts):
+    """Lithium cells in series: even an empty pack must be above what the regulator needs."""
+    return next(c for c in range(2, 20) if 3.3 * c > volts + .7)
+
+
+def divider(cells):
+    """Battery volts for each volt at the Arduino's pin, so that a full battery gives less than 3.3 V: safe for every board."""
+    return next(k for k in range(2, 30) if 4.2 * cells / k < 3.2)
+
+
 def power_plan(robot, amps, amps_max):
     """What the servos draw while they walk, and what has to feed them. None for a robot with its own motors.
+    Nobody agrees what a cheap servo draws just to turn, so currents come as a range; regulator and battery are chosen for its upper end.
     `amps` is motor current. A servo that pushes slowly takes less than that from its supply, so this errs on the safe side."""
     if robot.amps is None:
         return None
@@ -1568,16 +1622,21 @@ def power_plan(robot, amps, amps_max):
         return None
     v = volts.pop()
     stalled = float(robot.amps.sum())
-    need = min(1.5 * amps_max, stalled)
+    idle = np.array([idle_share(robot.servos[n]) for n in robot.names]).T @ robot.amps / stalled        # least, most
+    mid = idle.mean()
+    span = lambda a: [round(float(stalled * (i + (1 - i) * max(0, a / stalled - mid) / (1 - mid))), 2) for i in idle]
+    walking, peak = span(amps), span(amps_max)
+    top = max(amps_max, peak[1])
+    need = min(1.5 * top, stalled)
     need = math.ceil(need) if need > 2 else math.ceil(need * 2) / 2
-    cells = next(c for c in range(2, 20) if 3.3 * c > v + .7)       # an empty pack must still be above what the regulator needs
+    cells = cells_for(v)
     from_pack = lambda a: v * a / .85 + 1.5                         # regulator losses, and a small computer
-    watts, hardest = from_pack(amps), from_pack(amps_max) / (3.3 * cells)        # the pack gives most amps when nearly empty
+    watts, hardest = from_pack(amps), from_pack(top) / (3.3 * cells)        # the pack gives most amps when nearly empty
     grams = lambda ah: 3.7 * cells * ah / 130 * 1000 + 10           # 130 Wh per kg, and the leads
     packs = [dict(mah=int(round(ah * 1000)), grams=int(round(grams(ah), -1)), minutes=int(round(.8 * 3.7 * cells * ah / watts * 60)),
                   c=round(hardest / ah, 1)) for ah in PACKS if hardest / ah <= C_RATE]
     ten = max(watts / 6 / .8 / (3.7 * cells), hardest / C_RATE)     # Ah for ten minutes that can also give the peak
-    return dict(volts=v, walking=round(float(amps), 2), peak=round(float(amps_max), 2), all_stalled=round(stalled, 1), regulator=need, cells=cells,
+    return dict(volts=v, walking=round(float(amps), 2), peak=round(float(amps_max), 2), walking_range=walking, peak_range=peak, all_stalled=round(stalled, 1), regulator=need, cells=cells,
                 watts=round(watts, 1), battery_peak=round(hardest, 1), packs=packs, ten_minutes=dict(mah=int(round(ten * 1000, -1)), grams=int(round(grams(ten), -1))),
                 estimated=any(stall_amps(robot.servos[n])[1] for n in robot.names))
 
@@ -1691,7 +1750,8 @@ def live(robot, gait, balls=3):
     volts = {v.get("volts") for v in robot.servos.values()}
     return dict(mjs=MUJOCO_JS, xml=xml, root=int(robot.root), fq=int(robot.fq), fv=int(robot.fv), yaw0=round(math.atan2(robot.R0[1, 0], robot.R0[0, 0]), 6),
                 height=robot.height, mass=robot.mass, qpos=n(robot.home, 6), lo=n(robot.range[:, 0]), hi=n(robot.range[:, 1]), stall=n(robot.stall), speed=n(robot.speed),
-                qadr=[int(i) for i in robot.qadr], dadr=[int(i) for i in robot.dadr], amps=None if robot.amps is None else n(robot.amps), idle=IDLE,
+                qadr=[int(i) for i in robot.qadr], dadr=[int(i) for i in robot.dadr], amps=None if robot.amps is None else n(robot.amps),
+                idle=.1 if robot.amps is None else round(float(robot.idle @ robot.amps / robot.amps.sum()), 4),
                 volts=volts.pop() if len(volts) == 1 else None, names=robot.names, balls=[int(mm.body(f"ball{k}").id) for k in range(balls)], ball=size,
                 gait=dict({k: n(gait[k]) for k in ("off", "sin", "cos", "sin2", "cos2", "fb")}, freq=gait["freq"], drive=gait.get("drive")))
 
@@ -1950,80 +2010,251 @@ class Controller:
 SKETCH = '''// {name}: walking gait found by itwalks. {n} servos, {freq:.2f} steps per second.
 {note}
 //
-// REMOTE CONTROL: type into the Serial Monitor (9600 baud), or use a Bluetooth serial module such as an HC-05 on the
-// same serial port (unplug it while you upload). One letter is one command, and it goes on until the next one:
-{keys}//
-// BEFORE THE FIRST RUN: hold the robot in the air. With all joints at 0 it must stand as in the drawing.
-// If a joint is off, change TRIM (degrees). If it turns the wrong way, change its DIR to -1.
+// FIRST RUN: hold the robot up, feet in the air, and open the Serial Monitor (9600 baud). Nothing moves until you ask. Send
+//   c  setup: every joint goes to its middle, one leg after another: the pose of the drawing. Screw the horns on so that it matches.
+//      Then, always for the chosen servo:
+//      5 (and Enter)  choose servo 5      n  the next one      + -  turn it by half a degree      f  reverse it
+//      t  test: it moves, and the monitor says which way it should go      p  list all{clock_help}
+//      S  save for good      R  forget all trims and directions      x  leave setup
+//   g  get up: stand and wait for a command. Once a setup is saved, the robot does this by itself when it gets power.
+//   o  all servos off
+//
+// REMOTE CONTROL: the same Serial Monitor, or a Bluetooth serial module such as an HC-05 on the same serial port (unplug it
+// while you upload). One letter is one command:
+{keys}// It stops by itself: when no command came for a while (STOP_AFTER){fall_help}, and on a low battery (BATTERY_PIN).
 #include <Wire.h>
 #include <{header}>
+#if defined(ARDUINO_ARCH_SAMD) || defined(ARDUINO_ARCH_SAM) || defined(ARDUINO_ARCH_MBED)
+#define NO_EEPROM                  // these boards cannot remember the setup: S prints a line to paste below instead
+#else
+#include <EEPROM.h>
+#endif
 #ifndef PROGMEM                    // the tables live in flash: an Uno has only 2 KB of RAM
 #define PROGMEM
 #endif
-#ifndef pgm_read_float
-#define pgm_read_float(p) (*(const float *)(p))
+#ifndef pgm_read_word
+#define pgm_read_word(p) (*(const uint16_t *)(p))
+#endif
+#ifndef pgm_read_byte
+#define pgm_read_byte(p) (*(const uint8_t *)(p))
 #endif
 #define REMOTE Serial              // where the commands come from; Serial2, say, if a Bluetooth module sits there
 
+const unsigned long STOP_AFTER = 5000;    // ms without a command until it stops; 0 = walk until x
+const int LEG_PAUSE = 250;                // ms between two legs when the servos start: all at once would pull the supply down
+// Low battery: battery plus - {r1}k resistor - this pin - 10k resistor - ground. Example: BATTERY_PIN = A0. -1 = not connected
+const int BATTERY_PIN = -1;
+const float LOW_BATTERY = {low:.1f};           // volts; {cells} lithium cells at 3.3 V each
+const float DIVIDER = {ratio};                  // battery volts for each volt at the pin
+#if defined(ESP32)
+const float ADC_STEP = 3.3 / 4095;
+#elif defined(__AVR__)
+const float ADC_STEP = 5.0 / 1023;
+#else
+const float ADC_STEP = 3.3 / 1023;
+#endif
+
 const int N = {n};
-// joint:                    {names}
-const float HOME_[N] PROGMEM = {{{home}}};
-const float LOW_[N] PROGMEM  = {{{lo}}};
-const float HIGH_[N] PROGMEM = {{{hi}}};
-const float GAIT[5][N] PROGMEM = {{   // offset, sin, cos, sin of the double angle, cos of the double angle
+const char NAMES[] PROGMEM = "{names} ";
+const byte LEG_END[] = {{{legs}}};       // the servos start in these groups
+// Tables in units of {unit:g} rad. One column per joint, in the order of NAMES.
+const int16_t HOME_[N] PROGMEM = {{{home}}};      // standing
+const int16_t LOW_[N] PROGMEM  = {{{lo}}};
+const int16_t HIGH_[N] PROGMEM = {{{hi}}};
+const int8_t TEST[N] PROGMEM = {{{tests}}};      // degrees that t moves a joint
+const int BLOCKS = {blocks};
+// Rows: offset, sin, cos, sin of the double angle, cos of the double angle.
+// First block: walking forward.{blocks_note}
+const int16_t GAIT[BLOCKS][5][N] PROGMEM = {{
 {gait}}};
-{steer}int8_t DIR[N] = {{{dirs}}};
-float TRIM[N] = {{{trims}}};
-const float FREQ = {freq:.4f};
+const float UNIT = {unit:g}, FREQ = {freq:.4f};
+
+const bool SET_UP = false;         // true: the numbers below are already right for your robot
+struct Setup {{ uint16_t id; int8_t dir[N], trim[N]; }};     // trim in half degrees
+Setup cal = {{{id}u, {{{dirs}}},
+                 {{{trims}}}}};
 {imu_const}
-float angle(int i, float rad) {{ return DIR[i] * (rad + TRIM[i] * 0.0174533); }}
+#define say(text) REMOTE.println(F(text))
+int16_t table(const int16_t *p) {{ return (int16_t)pgm_read_word(p); }}
+float angle(int i, float rad) {{ return cal.dir[i] * rad + cal.trim[i] * 0.00872665; }}     // of the servo, from its middle
 {driver}
 
-float want[4] = {{1, 0, 0, 1}};      // the stick: forward, side, turn, go. It starts by walking forward
-float now_[4] = {{1, 0, 0, 1}};      // the stick as the legs feel it: a command takes effect over 0.4 s
-unsigned long heard = 0;
+enum {{ LIMP, STANDING, SETTING }};
+byte mode = LIMP;
+bool walked = false, low = false;
+float want[4] = {{0, 0, 0, 0}};      // the stick: forward, side, turn, go
+float now_[4] = {{1, 0, 0, 0}};      // the stick as the legs feel it: a command takes effect over 0.4 s
+unsigned long heard = 0, next_ = 0, tick = 0;
 
-void listen() {{
-  while (REMOTE.available()) {{
-    char c = REMOTE.read();
-    if (!strchr("{letters}", c) || !c) continue;
-    if (millis() - heard > 100) {{ want[0] = want[1] = want[2] = 0; want[3] = 1; }}   // after a pause: a new command
-    heard = millis();
-{cases}    if (c == 'x') {{ want[0] = want[1] = want[2] = want[3] = 0; }}
+void sayName(int i) {{
+  char c;
+  for (const char *p = NAMES; (c = pgm_read_byte(p)); p++) {{
+    if (c == ' ') i--;
+    else if (i == 0) REMOTE.write(c);
   }}
 }}
 
-unsigned long next_, tick = 0;
+void way(int i) {{                  // where the test move should go, seen from the robot
+  switch (i) {{
+{ways}  }}
+}}
+
+void halt() {{ want[0] = want[1] = want[2] = want[3] = 0; }}
+
+void letGo() {{ servosOff(); halt(); mode = LIMP; }}
+
+void switchOn(const float *u) {{       // one leg after another
+  for (byte k = 0; k < sizeof(LEG_END); k++) {{ sendAll(u, LEG_END[k]); delay(LEG_PAUSE); }}
+}}
+
+void standUp() {{
+{imu_start}  float u[N];
+  for (int i = 0; i < N; i++) u[i] = table(&HOME_[i]) * UNIT;
+  halt();
+  walked = low = false;
+  now_[0] = 1; now_[1] = now_[2] = now_[3] = 0;
+  switchOn(u);
+  mode = STANDING;
+  next_ = millis();
+  say("Standing. Waiting for a command.");
+}}
+
+void middle(int i, float rad) {{    // all joints in the middle, joint i turned by rad
+  float u[N];
+  for (int k = 0; k < N; k++) u[k] = k == i ? rad : 0;
+  if (mode == SETTING) sendAll(u, N); else switchOn(u);
+}}
+
+int pick = 0, number = -1;
+void show(int i) {{
+  REMOTE.print(i); REMOTE.print(' '); sayName(i);
+  REMOTE.print(F("  trim ")); REMOTE.print(cal.trim[i]); REMOTE.println(cal.dir[i] < 0 ? F(" reversed") : F(""));
+}}
+
+void save() {{
+#ifdef NO_EEPROM
+  say("This board cannot save. Paste this over the old line, and set SET_UP to true:");
+  REMOTE.print(F("Setup cal = {{{id}u, {{"));
+  for (int i = 0; i < N; i++) {{ REMOTE.print(cal.dir[i]); REMOTE.print(i < N - 1 ? F(", ") : F("}}, {{")); }}
+  for (int i = 0; i < N; i++) {{ REMOTE.print(cal.trim[i]); REMOTE.print(i < N - 1 ? F(", ") : F("}}}};\\n")); }}
+#else
+  EEPROM.put(0, cal);
+#if defined(ESP32) || defined(ESP8266) || defined(ARDUINO_ARCH_RP2040)
+  EEPROM.commit();
+#endif
+  say("Saved.");
+#endif
+}}
+
+bool load() {{                      // false: never saved, or saved by a robot with other joints
+#ifdef NO_EEPROM
+  return SET_UP;
+#else
+#if defined(ESP32) || defined(ESP8266) || defined(ARDUINO_ARCH_RP2040)
+  EEPROM.begin(sizeof(Setup));
+#endif
+  Setup s;
+  EEPROM.get(0, s);
+  if (s.id != cal.id) return SET_UP;
+  cal = s;
+  return true;
+#endif
+}}
+
+void choose() {{
+  if (number < 0) return;
+  if (number < N) {{ pick = number; show(pick); }} else say("There is no such servo.");
+  number = -1;
+}}
+
+void setupKey(char c) {{
+  if (c >= '0' && c <= '9') {{ number = min((number < 0 ? 0 : number) * 10 + c - '0', 999); return; }}
+  choose();
+  int8_t &trim = cal.trim[pick], &dir = cal.dir[pick];
+  switch (c) {{
+    case 'n': pick = (pick + 1) % N; break;
+    case '+': if (trim < 60) trim++; break;      // more than 30 degrees: rather move the horn by a tooth
+    case '-': if (trim > -60) trim--; break;
+    case 'f': dir = -dir; break;
+    case 'R': for (int i = 0; i < N; i++) {{ cal.dir[i] = 1; cal.trim[i] = 0; }} say("All forgotten. S makes it last."); break;
+    case 't':
+      sayName(pick); REMOTE.print(F(" moves ")); REMOTE.print(abs((int8_t)pgm_read_byte(&TEST[pick]))); REMOTE.print(F(" degrees: "));
+      way(pick); say(". Other way? Send f.");
+      middle(pick, (int8_t)pgm_read_byte(&TEST[pick]) * 0.0174533); delay(1200); middle(pick, 0);
+      return;
+    case 'p': for (int i = 0; i < N; i++) show(i); return;
+{clock_key}    case 'S': save(); return;
+    case 'o': letGo(); say("Servos off."); return;
+    case 'x': standUp(); return;
+    default: return;
+  }}
+  middle(pick, 0);
+  show(pick);
+}}
+
+void driveKey(char c) {{
+  if (c == 'g') {{ if (mode == STANDING) halt(); else standUp(); return; }}
+  if (c == 'o') {{ letGo(); say("Servos off."); return; }}
+  if (c == 'c') {{ halt(); middle(0, 0); mode = SETTING; say("Setup. All joints in the middle."); show(pick); return; }}
+  if (!strchr("{letters}", c) || !c) return;
+  if (mode == LIMP) {{ say("Servos are off. g: get up, c: setup"); return; }}
+  if (low) {{ say("Battery low."); return; }}
+  if (millis() - heard > 100) {{ want[0] = want[1] = want[2] = 0; want[3] = 1; }}   // after a pause: a new command
+  heard = millis();
+{cases}  if (c == 'x') halt();
+  if (want[3] && !walked) {{ walked = true; tick = 0; now_[3] = 1; }}     // the first step since it stood up: begin as in the simulation
+}}
+
+void checkBattery() {{
+  static float volts = 0;
+  if (BATTERY_PIN < 0) return;
+  float v = analogRead(BATTERY_PIN) * ADC_STEP * DIVIDER;
+  volts = volts ? volts + 0.02 * (v - volts) : v;           // a jerk of a servo is no empty battery
+  if (volts < LOW_BATTERY && !low) {{ low = true; halt(); say("Battery low: stopped. Charge it."); }}
+}}
+
 void setup() {{
   REMOTE.begin(9600);
   Wire.begin();
+#ifdef WIRE_HAS_TIMEOUT
+  Wire.setWireTimeout(3000, true);     // a loose wire must not freeze the legs
+#endif
+  bool ready = load();
   startServos();
-  float u[N];
-  for (int i = 0; i < N; i++) u[i] = pgm_read_float(&HOME_[i]);
-  sendAll(u);
-{imu_setup}  delay(3000);                      // stand still, then walk
+  for (int i = 0, bad = 0; i < N; i++) if (!answers(i)) {{ if (!bad++) REMOTE.print(F("No answer from: ")); sayName(i); REMOTE.print(i < N - 1 ? F(" ") : F("\\n")); }}
+  if (ready) standUp();
+  else say("New robot: servos off. Hold it in the air and send c for setup, or g to get up.");
   next_ = millis();
 }}
 
 void loop() {{
   if ((long)(millis() - next_) < 0) return;
   next_ += 20;                      // 50 times a second
-  listen();
-  for (int k = 0; k < 4; k++) now_[k] += constrain(want[k] - now_[k], -0.05, 0.05);
-  float t = tick++ * 0.02, a = 6.2831853 * fmod(FREQ * t, 1.0);
+  if ((long)(millis() - next_) > 100) next_ = millis();     // it was busy with something else: do not hurry after it
+  while (REMOTE.available()) if (mode == SETTING) setupKey(REMOTE.read()); else driveKey(REMOTE.read());
+  if (mode == SETTING) {{               // a number needs no Enter: a short pause will do
+    static byte quiet = 0;
+    quiet = number < 0 ? 0 : quiet + 1;
+    if (quiet > 25) choose();
+  }}
+  if (mode != STANDING) return;
+  checkBattery();
+  if (STOP_AFTER && want[3] && millis() - heard > STOP_AFTER) {{ halt(); say("No command: stopped."); }}
+  if (walked) for (int k = 0; k < 4; k++) now_[k] += constrain(want[k] - now_[k], -0.05, 0.05);
+  float t = tick * 0.02, a = 6.2831853 * fmod(FREQ * t, 1.0);
+  if (walked) tick++;
   float ramp = (t < 0.4 ? t / 0.4 : 1) * now_[3];
   float wave[5] = {{1, sin(a), cos(a), sin(2 * a), cos(2 * a)}};
-{steer_use}{imu_loop}  float u[N];
+{stick}  int16_t mix[BLOCKS][5];           // whole numbers: float sums over all tables would take an Uno most of its 20 ms
+  for (int c = 0; c < BLOCKS; c++) for (int h = 0; h < 5; h++) mix[c][h] = lround(8192 * ramp * e[c] * wave[h]);
+{imu_loop}  float u[N];
   for (int i = 0; i < N; i++) {{
-    float s = 0;
-    for (int h = 0; h < 5; h++) {{
-      float w = pgm_read_float(&GAIT[h][i]);
-{steer_add}      s += w * wave[h];
-    }}
-    u[i] = pgm_read_float(&HOME_[i]) + ramp * s;
-{imu_use}    u[i] = constrain(u[i], pgm_read_float(&LOW_[i]), pgm_read_float(&HIGH_[i]));
+    int32_t s = 0;
+    for (int c = 0; c < BLOCKS; c++) for (int h = 0; h < 5; h++) if (mix[c][h]) s += (int32_t)mix[c][h] * table(&GAIT[c][h][i]);
+    u[i] = (table(&HOME_[i]) + s / 8192.0) * UNIT;
+{imu_use}    u[i] = constrain(u[i], table(&LOW_[i]) * UNIT, table(&HIGH_[i]) * UNIT);
   }}
-  sendAll(u);
+  sendAll(u, N);
 }}
 '''
 
@@ -2031,12 +2262,35 @@ DRIVERS = {
     "pwm": ("Adafruit_PWMServoDriver.h", '''// Boards: any Arduino or ESP32, plus {boards} PCA9685 servo driver{s}{imu}.
 // Library: "Adafruit PWM Servo Driver Library". Servos need their own supply, not the Arduino's pin.
 // Joint number i goes to channel i.''', '''
-const float US_PER_RAD = 636.6;   // 500-2500 us over 180 degrees: check your servo
+const float US_PER_RAD = 636.6;   // 500-2500 us over 180 degrees. A 270 degree servo: 424.4. Test (t) and measure the angle
+const int PULSE_MIN = {us_min}, PULSE_MAX = {us_max};   // us. If a servo hums at the end of its way, bring these closer to 1500
+// The clock of each PCA9685 should be 25 MHz, but real ones run at 23 to 27, and all pulses are wrong by as much. To measure it: setup,
+// choose a servo of that board, wire from its signal pin to CLOCK_PIN, send k. Write the number it prints here and upload again.
+const float PWM_CLOCK[] = {{{clocks}}};
+const int CLOCK_PIN = 2;
 Adafruit_PWMServoDriver board[] = {{{init}}};
-void startServos() {{ for (int b = 0; b < {boards}; b++) {{ board[b].begin(); board[b].setPWMFreq(50); }}
-  Wire.setClock(400000); }}         // the usual 100 kHz is too slow for many servos
-void sendAll(const float *rad) {{
-  for (int i = 0; i < N; i++) board[i / 16].writeMicroseconds(i % 16, constrain(1500 + angle(i, rad[i]) * US_PER_RAD, 500, 2500));
+float tickUs(int b) {{ return floor(PWM_CLOCK[b] / 204800 + 0.5) * 1e6 / PWM_CLOCK[b]; }}      // length of one of 4096 ticks at 50 Hz
+void servosOff() {{ for (int i = 0; i < N; i++) board[i / 16].setPWM(i % 16, 0, 4096); }}      // no pulse: the servo lets go
+void startServos() {{
+  for (int b = 0; b < {boards}; b++) {{ board[b].begin(); board[b].setOscillatorFrequency(PWM_CLOCK[b]); board[b].setPWMFreq(50); }}
+  Wire.setClock(400000);          // the usual 100 kHz is too slow for many servos
+  servosOff();
+}}
+bool answers(int i) {{ Wire.beginTransmission(0x40 + i / 16); return Wire.endTransmission() == 0; }}
+void sendAll(const float *rad, int count) {{       // the first `count` servos; the others stay as they are
+  float us[{boards}];
+  for (int b = 0; b < {boards}; b++) us[b] = tickUs(b);
+  for (int i = 0; i < count; i++)
+    board[i / 16].setPWM(i % 16, 0, lround(constrain(1500 + angle(i, rad[i]) * US_PER_RAD, PULSE_MIN, PULSE_MAX) / us[i / 16]));
+}}
+void measureClock(int i) {{
+  int b = i / 16;
+  float sum = 0, sent = lround(1500 / tickUs(b)) * tickUs(b);
+  board[b].setPWM(i % 16, 0, lround(1500 / tickUs(b)));
+  pinMode(CLOCK_PIN, INPUT);
+  for (int k = 0; k < 20; k++) sum += pulseIn(CLOCK_PIN, HIGH, 50000) / 20.0;
+  if (sum < 1200 || sum > 1800) {{ REMOTE.println(F("No servo pulse on CLOCK_PIN.")); return; }}
+  REMOTE.print(F("PWM_CLOCK of board ")); REMOTE.print(b); REMOTE.print(F(": ")); REMOTE.println((long)(PWM_CLOCK[b] * sent / sum));
 }}'''),
     "feetech": ("SCServo.h", '''// These are serial-bus servos: a PCA9685 cannot drive them.
 // Boards: a board with a free Serial1 (ESP32, Mega, Teensy), plus a Feetech bus servo adapter{imu}.
@@ -2045,46 +2299,83 @@ SMS_STS bus;
 uint8_t ids[N], acc[N];
 int16_t pos[N];
 uint16_t vel[N];
+int holding = 0;                  // so many servos are switched on
+void servosOff() {{ for (int i = 0; i < N; i++) bus.EnableTorque(i + 1, 0); holding = 0; }}
 void startServos() {{
   Serial1.begin(1000000);         // on an ESP32: Serial1.begin(1000000, SERIAL_8N1, RX_PIN, TX_PIN)
   bus.pSerial = &Serial1;
   for (int i = 0; i < N; i++) {{ ids[i] = i + 1; acc[i] = 0; vel[i] = 0; }}   // 0: as fast as it can
+  servosOff();
 }}
-void sendAll(const float *rad) {{
-  for (int i = 0; i < N; i++) pos[i] = constrain(2048 + angle(i, rad[i]) * 651.9, 0, 4095);   // 4096 steps a turn
-  bus.SyncWritePosEx(ids, N, pos, vel, acc);
+bool answers(int i) {{ return bus.Ping(i + 1) == i + 1; }}
+void sendAll(const float *rad, int count) {{       // the first `count` servos; the others stay as they are
+  for (int i = 0; i < count; i++) pos[i] = constrain(2048 + angle(i, rad[i]) * 651.9, 0, 4095);   // 4096 steps a turn
+  for (; holding < count; holding++) bus.EnableTorque(holding + 1, 1);
+  bus.SyncWritePosEx(ids, count, pos, vel, acc);
 }}'''),
     "dynamixel": ("Dynamixel2Arduino.h", '''// These are serial-bus servos: a PCA9685 cannot drive them.
 // Board: OpenRB-150 (or an Arduino with a DYNAMIXEL Shield: set DIR_PIN to 2){imu}. Library: "Dynamixel2Arduino".
 // First use DYNAMIXEL Wizard to give the servos the ids 1, 2, 3... in the order of the joints below, and 1000000 baud.''', '''
 const int DIR_PIN = -1;
 Dynamixel2Arduino bus(Serial1, DIR_PIN);
+int holding = 0;                  // so many servos are switched on
+void servosOff() {{ for (int i = 1; i <= N; i++) bus.torqueOff(i); holding = 0; }}
 void startServos() {{
   bus.begin(1000000);
   bus.setPortProtocolVersion(2.0);
-  for (int i = 1; i <= N; i++) {{ bus.torqueOff(i); bus.setOperatingMode(i, OP_POSITION); bus.torqueOn(i); }}
+  servosOff();                    // the mode can only be changed while the servo is off
+  for (int i = 1; i <= N; i++) bus.setOperatingMode(i, OP_POSITION);
 }}
-void sendAll(const float *rad) {{
-  for (int i = 0; i < N; i++) bus.setGoalPosition(i + 1, 180 + angle(i, rad[i]) * 57.2958, UNIT_DEGREE);
+bool answers(int i) {{ return bus.ping(i + 1); }}
+void sendAll(const float *rad, int count) {{       // the first `count` servos; the others stay as they are
+  for (; holding < count; holding++) bus.torqueOn(holding + 1);
+  for (int i = 0; i < count; i++) bus.setGoalPosition(i + 1, 180 + angle(i, rad[i]) * 57.2958, UNIT_DEGREE);
 }}'''),
 }
 
 IMU_CODE = '''
 // Posture feedback from an MPU6050, mounted flat: its x axis forward, y left, z up.
-const float GAIN[N][6] PROGMEM = {{{gain}}};
+const float FALLEN = 0.8;                 // rad: leaning further than this for 0.2 s is a fall, and the servos let go
+const int16_t GAIN[N][6] PROGMEM = {{{gain}}};    // in 1/1000
 const float TC = {c:.4f}, TS = {s:.4f};   // travel direction against the body's x axis
 float roll_ = 0, pitch_ = 0, yaw_ = 0, bias[3] = {{0, 0, 0}};
+byte down = 0, lost = 0;                  // steps in a row on its side, and without an answer from the sensor
 
-void readImu(float *a, float *g) {{
+bool readImu(float *a, float *g) {{
   int16_t v[7];
   Wire.beginTransmission(0x68); Wire.write(0x3B); Wire.endTransmission(false);
-  Wire.requestFrom(0x68, 14);
+  if (Wire.requestFrom(0x68, 14) != 14) return false;
   for (int i = 0; i < 7; i++) {{ int hi = Wire.read(); int lo = Wire.read(); v[i] = (int16_t)((hi << 8) | lo); }}
   for (int i = 0; i < 3; i++) {{ a[i] = v[i] / 16384.0; g[i] = v[i + 4] / 131.0 * 0.0174533 - bias[i]; }}
+  return true;
 }}
 
-void posture(float *sig, float dt) {{
-  float a[3], g[3]; readImu(a, g);
+bool startImu() {{                         // the robot is still: what the gyro shows now is its error, and gravity says how it leans
+  Wire.beginTransmission(0x68); Wire.write(0x6B); Wire.write(0);
+  if (Wire.endTransmission()) return false;
+  delay(100);
+  float a[3], g[3], sum[3], least, most;
+  for (byte turn = 0; turn < 5; turn++) {{
+    for (int i = 0; i < 3; i++) bias[i] = sum[i] = 0;
+    least = 99; most = -99;
+    for (int k = 0; k < 100; k++) {{
+      if (!readImu(a, g)) return false;
+      for (int i = 0; i < 3; i++) {{ sum[i] += g[i] / 100; least = min(least, g[i]); most = max(most, g[i]); }}
+      delay(3);
+    }}
+    if (most - least < 0.3) break;
+    REMOTE.println(F("Hold it still..."));
+  }}
+  for (int i = 0; i < 3; i++) bias[i] = sum[i];
+  float ax = TC * a[0] - TS * a[1], ay = TS * a[0] + TC * a[1];
+  roll_ = atan2(ay, a[2]); pitch_ = atan2(-ax, sqrt(ay * ay + a[2] * a[2])); yaw_ = 0;
+  down = lost = 0;
+  return true;
+}}
+
+bool posture(float *sig, float dt) {{
+  float a[3], g[3];
+  if (!readImu(a, g)) return false;
   float ax = TC * a[0] - TS * a[1], ay = TS * a[0] + TC * a[1];
   float gx = TC * g[0] - TS * g[1], gy = TS * g[0] + TC * g[1];
   roll_  = 0.98 * (roll_  + gx * dt) + 0.02 * atan2(ay, a[2]);
@@ -2092,6 +2383,7 @@ void posture(float *sig, float dt) {{
   yaw_ += g[2] * dt;
   float s[6] = {{roll_, pitch_, yaw_, gx / 10, gy / 10, g[2] / 10}};
   for (int i = 0; i < 6; i++) sig[i] = constrain(s[i], -1, 1);
+  return true;
 }}
 '''
 
@@ -2106,17 +2398,57 @@ def steers(gait):
     return d if d and (d["back"] or d["side"] or d["turn"]) else None
 
 
+def joint_ways(robot):
+    """For the setup of the real robot: how far to move each joint out of the middle, and in words where that takes the leg."""
+    m, d = robot.model, mujoco.MjData(robot.model)
+    d.qpos[:] = robot.home
+    d.qpos[robot.qadr] = 0
+    mujoco.mj_kinematics(m, d)
+    R = d.xmat[robot.root].reshape(3, 3)                    # words are the robot's own: its front, its left
+    out = []
+    for i, j in enumerate(robot.joint):
+        lo, hi = np.degrees(robot.range[i])
+        deg = 30 if hi > 29.9 else -30 if lo < -29.9 else int(round(hi if hi >= -lo else lo))
+        own = m.jnt_bodyid[j]
+        moves = [g for g in range(m.ngeom) if m.geom_bodyid[g] == own or robot._under(m, m.geom_bodyid[g], own)]
+        solid = [g for g in moves if g in robot.solid] or moves
+        feet = [f for f in robot.feet if f[0] == own or robot._under(m, f[0], own)]
+        foot = min(feet[0][2], key=lambda g: lowest(m, d, g)) if len(feet) == 1 else None
+        axis, at = R.T @ d.xaxis[j], d.xanchor[j]
+        place = lambda g, k: R.T @ (d.geom_xpos[g] + d.geom_xmat[g].reshape(3, 3) @ (m.geom_aabb[g][:3] + m.geom_aabb[g][3:] * k) - at)
+        flat = lambda p: p - axis * (axis @ p)              # what counts is the distance from the axis
+        far = max((place(g, np.array(k) - 1) for g in ([foot] if len(feet) == 1 else solid) for k in np.ndindex(3, 3, 3)), key=lambda p: np.linalg.norm(flat(p)))
+        what, p = "the foot" if len(feet) == 1 else "the far end", far
+        if len(feet) == 1 and m.geom_type[foot] == G.mjGEOM_BOX:
+            p = place(foot, np.zeros(3))
+            if np.linalg.norm(flat(p)) < .6 * np.linalg.norm(flat(far)):         # an ankle: a flat foot tilts more than it travels
+                o = flat(far - p)
+                k = int(np.argmax(np.abs(o[:2])))
+                what, p = f"the {('front', 'left')[k] if o[k] > 0 else ('back', 'right')[k]} edge of the foot", far
+        q = np.zeros(4)
+        mujoco.mju_axisAngle2Quat(q, axis, math.radians(deg))
+        v = np.zeros(3)
+        mujoco.mju_rotVecQuat(v, p, q)
+        v = v - p
+        order = np.argsort(-np.abs(v))
+        words = [(("back", "forward"), ("right", "left"), ("down", "up"))[k][int(v[k] > 0)] for k in order if abs(v[k]) > .4 * abs(v[order[0]])]
+        out.append((deg, f"{what} goes {' and '.join(words[:2])}"))
+    return out
+
+
 def sketch(robot, gait):
     n, fb, dr = robot.nu, np.array(gait["fb"]), steers(gait)
     imu = bool(fb.any())
     boards = (n + 15) // 16
     yaw = math.atan2(robot.R0[1, 0], robot.R0[0, 0])
     kinds = {s.get("bus", "pwm") for s in robot.servos.values()}
-    header, note, driver = DRIVERS[kinds.pop() if len(kinds) == 1 else "pwm"]
-    fill = dict(boards=boards, s="s" * (boards > 1), imu=", and an MPU6050 motion sensor" if imu else "",
-                init=", ".join(f"Adafruit_PWMServoDriver(0x{0x40 + b:02x})" for b in range(boards)))
+    kind = kinds.pop() if len(kinds) == 1 else "pwm"
+    header, note, driver = DRIVERS[kind]
+    widest = max(np.abs(robot.range).max(), .1)
+    us = 600 if widest < 1.41 else 500                      # 81 degrees each way, or all that a servo has
+    fill = dict(boards=boards, s="s" * (boards > 1), imu=", and an MPU6050 motion sensor" if imu else "", us_min=us, us_max=3000 - us,
+                clocks=", ".join(["25.0e6"] * boards), init=", ".join(f"Adafruit_PWMServoDriver(0x{0x40 + b:02x})" for b in range(boards)))
     note = note.format(**fill) + ("\n// WARNING: this robot mixes PWM and serial-bus servos. Only the PWM ones can work with this sketch." if kinds else "")
-    table = lambda W: "".join("  {" + nums(r) + "},\n" for r in W)
     can = dict(back=0, side=0, turn=0) if not dr else dr
     keys, case = [("w", "forward")], [("w", "want[0] = 1; want[1] = 0;")]
     if can["back"]:
@@ -2134,23 +2466,44 @@ def sketch(robot, gait):
     missing = [v for k, v in (("back", "go backwards"), ("turn", "turn"), ("side", "step sideways")) if not can[k]]
     if missing:
         text += f"// This robot did not learn to {' or '.join(missing)}.\n" if "drive" in gait else "// This gait was made without steering.\n"
+    # the tables become whole numbers of two bytes: half the flash, and an Uno adds them up many times faster than floats
+    waves = [[gait[k] for k in WAVES]] + (dr["waves"] if dr else [])
+    home, lo, hi = robot.home[robot.qadr], *np.clip(robot.range, -math.pi, math.pi).T
+    top = max(np.abs(np.array(waves)).max(), np.abs(home).max(), np.abs([lo, hi]).max())
+    unit = next(u for u in (1e-4, 2e-4, 5e-4, 1e-3, 1e-2) if top / u < 32767)
+    whole = lambda a, u=unit: ", ".join(str(int(round(float(v) / u))) for v in a)
+    names = [re.sub(r"[^\w.-]", "_", x) for x in robot.names]
+    limb = [re.sub(r"\d+(?=(_[LR])?$)", "", x) for x in names]                 # fore2_L -> fore_L
+    legs = [i for i in range(1, n + 1) if i == n or limb[i] != limb[i - 1]]
+    ways, said = joint_ways(robot), {}
+    for i, (_, words) in enumerate(ways):
+        said.setdefault(words, []).append(i)
+    volts = {s.get("volts") for s in robot.servos.values()} - {None}
+    cells = cells_for(max(volts)) if volts else 2
+    ratio = divider(cells)
+    ident = sum((k + 1) * ord(c) for k, c in enumerate(" ".join(names))) % 65521 + 1
     return SKETCH.format(
-        name=robot.name, n=n, freq=gait["freq"], header=header, note=note, driver=driver.format(**fill), names=", ".join(robot.names),
-        keys=text, letters="".join(k for k, _ in keys), cases="".join(f"    if (c == '{k}') {{ {v} }}\n" for k, v in case),
-        home=nums(robot.home[robot.qadr]), lo=nums(robot.range[:, 0]), hi=nums(robot.range[:, 1]),
-        gait=table([gait[k] for k in WAVES]), dirs=", ".join(["1"] * n), trims=", ".join(["0"] * n),
-        steer="" if not dr else "// what the stick adds to the gait: forward (counted from full speed), side, turn; same five rows each\n"
-              "const float STEER[3][5][N] PROGMEM = {\n" + "".join(" {\n" + table(W) + " },\n" for W in dr["waves"]) + "};\n",
-        steer_use="" if not dr else "  float e[3] = {now_[0] - 1, now_[1], now_[2] * (1 - 0.6f * fabs(now_[0]))};   // turns less sharply while it also walks\n",
-        steer_add="" if not dr else "      for (int c = 0; c < 3; c++) if (e[c] != 0) w += e[c] * pgm_read_float(&STEER[c][h][i]);\n",
-        imu_const=IMU_CODE.format(gain=", ".join("{" + nums(r) + "}" for r in fb), c=math.cos(yaw), s=math.sin(yaw)) if imu else "",
-        imu_use="    for (int k = 0; k < 6; k++) u[i] += pgm_read_float(&GAIN[i][k]) * sig[k];\n" if imu else "",
-        imu_setup=("  Wire.beginTransmission(0x68); Wire.write(0x6B); Wire.write(0); Wire.endTransmission();\n"
-                   "  delay(500);\n  { float a[3], g[3], s[3] = {0, 0, 0};\n"
-                   "    for (int k = 0; k < 200; k++) { readImu(a, g); for (int i = 0; i < 3; i++) s[i] += g[i] / 200; delay(3); }\n"
-                   "    for (int i = 0; i < 3; i++) bias[i] = s[i]; }\n") if imu else "",
-        imu_loop="" if not imu else "  float sig[6];\n  posture(sig, 0.02);\n" + (
-            "  if (fabs(e[2]) > 0.02) yaw_ = sig[2] = 0;     // while it turns, any heading is the right one\n" if dr else ""))
+        name=robot.name, n=n, freq=gait["freq"], header=header, note=note, driver=driver.format(**fill), names=" ".join(names),
+        keys=text, letters="".join(k for k, _ in keys), cases="".join(f"  if (c == '{k}') {{ {v} }}\n" for k, v in case),
+        home=whole(home), lo=whole(lo), hi=whole(hi), unit=unit, tests=", ".join(str(a) for a, _ in ways), legs=", ".join(map(str, legs)),
+        ways="".join("".join(f"    case {i}:" for i in who) + f' REMOTE.print(F("{words}")); break;\n' for words, who in said.items()),
+        blocks=len(waves), blocks_note=" Then what the stick adds to it: forward (counted from full speed), side, turn." if dr else "",
+        gait="".join(" {\n" + "".join("  {" + whole(r) + "},\n" for r in W) + " },\n" for W in waves),
+        id=ident, dirs=", ".join(["1"] * n), trims=", ".join(["0"] * n), cells=cells, low=3.3 * cells, ratio=ratio, r1=10 * (ratio - 1),
+        fall_help=", after a fall (FALLEN: the servos let go)" if imu else "",
+        clock_help="      k  measure the clock (see PWM_CLOCK)" if kind == "pwm" else "",
+        clock_key="    case 'k': measureClock(pick); return;\n" if kind == "pwm" else "",
+        stick="  float e[1] = {1};\n" if not dr else
+              "  float e[4] = {1, now_[0] - 1, now_[1], now_[2] * (1 - 0.6f * fabs(now_[0]))};   // turns less sharply while it also walks\n",
+        imu_const=IMU_CODE.format(gain=", ".join("{" + whole(np.clip(r, -32, 32), 1e-3) + "}" for r in fb), c=math.cos(yaw), s=math.sin(yaw)) if imu else "",
+        imu_use="    for (int k = 0; k < 6; k++) u[i] += table(&GAIN[i][k]) * 0.001 * sig[k];\n" if imu else "",
+        imu_start="  if (!startImu()) { letGo(); say(\"No motion sensor. Check its wires.\"); return; }\n" if imu else "",
+        imu_loop="" if not imu else """  float sig[6] = {0, 0, 0, 0, 0, 0};
+  if (posture(sig, 0.02)) lost = 0;
+  else if (++lost > 10) { letGo(); say("Motion sensor lost: servos off."); return; }
+  down = fabs(roll_) > FALLEN || fabs(pitch_) > FALLEN ? down + 1 : 0;
+  if (down > 10) { letGo(); say("Fell: servos off. Put it on its feet and send g."); return; }
+""" + ("  if (!walked || fabs(e[3]) > 0.02) yaw_ = sig[2] = 0;     // while it turns, any heading is the right one\n" if dr else "  if (!walked) yaw_ = sig[2] = 0;\n"))
 
 
 def controller(robot, gait):
@@ -2216,6 +2569,34 @@ and servo clones are often weaker than the range tried here. A robot that fails 
 '''
 
 
+def servo_test_steps(robot, res):
+    """The ten-minute test of one servo, with the weights for this robot, for parts.md."""
+    kinds = {}
+    for n in robot.names:
+        kinds.setdefault(robot.servos[n]["name"], []).append(n)
+    rows, example = [], ""
+    for name, joints in kinds.items():
+        s = robot.servos[joints[0]]
+        listed = s.get("listed", s["torque"])
+        arm = next((c for c in (4, 5, 6, 8, 10, 12, 15, 20, 25) if listed / 9.81 / c * 1e5 <= 1600), 25)      # a weight that a kitchen scale and a string can take
+        grams = lambda torque: f"{int(float(f'{torque / 9.81 / arm * 1e5:.2g}'))} g"
+        load = max((res.get("load", {}).get(j, 0) * s["torque"] for j in joints), default=0)
+        rows.append(f"| {name} | {arm} cm | {grams(listed)} | {grams(.7 * listed)} | {grams(load) if load else 'see `report.md`'} |")
+        example = example or f"{grams(.7 * listed)} at {arm} cm"
+    deg = abs(joint_ways(robot)[0][0])
+    return ["## Test one servo first (ten minutes)", "",
+            "Listings are often kinder than the servo, and copies can have half the torque. A stick, a clamp, a bottle of water and a kitchen scale tell you.", "",
+            "| Servo | Arm | As listed it lifts | Weakest that was tested in simulation | Must hold it for ten minutes |", "|---|---|---|---|---|", *rows, "",
+            "1. Screw a light, stiff stick to the horn and mark the arm length on it, measured from the middle of the shaft.",
+            "2. Clamp the servo to the edge of a table, shaft level. Use the supply and the voltage that the robot will get, plug only this servo into place 0 of the wiring table (the first joint) and send `c`. "
+            "Now put the horn on so that the stick points away from the table, a little below level.",
+            f"3. Hang the bottle at the mark and send `t`: the servo moves {deg} degrees up and comes back. If it goes down, send `f`. Begin with half the listed weight and add water until it no longer comes up past level. "
+            "Do not let it push against a weight it cannot lift for more than a second or two, and let it cool in between.",
+            "4. Weigh the bottle: the heaviest that it still lifted counts.",
+            f"5. Give the result to itwalks, for example `walk robot.json --servo-test \"{example}\"`, or `\"servo_test\": \"{example}\"` in `robot.json`. It then computes with your servo instead of the listing.",
+            "6. Hang on the weight of the last column, stick level, for ten minutes. Warm is fine; too hot to touch means that this servo will not last in this robot.", ""]
+
+
 def parts(robot, gait, res):
     """parts.md: what to buy, which servo goes where, how it is wired."""
     sv = {n: robot.servos[n] for n in robot.names}
@@ -2251,7 +2632,8 @@ def parts(robot, gait, res):
                 (f"{p['cells']}S lithium battery ({3.7 * p['cells']:.1f} V)", 1, f"{size}. An estimate"),
                 ("Fuse and switch", "1 each", f"about {fuse:g} A, in the battery's plus wire, close to the battery"),
                 ("Capacitor", boards if kind == "pwm" else 1, f"1000 uF, {16 if p['volts'] <= 8 else 25} V or more, across the servo supply" + (" at each servo board" if boards > 1 and kind == "pwm" else "")),
-                ("Low-voltage alarm and a lithium charger", "1 each", "an empty pack is a ruined pack")]
+                ("Low-voltage alarm and a lithium charger", "1 each", "an empty pack is a ruined pack"),
+                (f"Resistors {10 * divider(p['cells']) - 10} kOhm and 10 kOhm", "optional", "so that the sketch notices a low battery, see Wiring")]
     else:
         buy += [("Supply for the servos", len(volts) or 1, f"{v}; no current estimate for this mix of servos: add up the stall currents on their data sheets")]
     buy += [("5 V supply for the controller", 1, "a small regulator of its own (1 A), so that a servo jerk cannot reset it"),
@@ -2274,7 +2656,9 @@ def parts(robot, gait, res):
                  + (" This is too much current for the thin copper of a servo board: take plus and minus to the servos from a rail of thick wire, and only the signal from the board."
                     if p and p["regulator"] / boards > 10 else ""))
     lines = [f"# Parts for {robot.name}", "", f"From the simulation: {n} servos, {robot.mass:.2f} kg. Everything about current, minutes and battery weight is an estimate, and no robot has been built from",
-             "this list yet. Buy one servo first, load it with a lever and a weight, and compare it with its data sheet.", ""]
+             "this list yet. Buy one servo first and test it as described below, before you buy the others.", ""]
+    if robot.tested:
+        lines += [robot.tested, ""]
     verdict = res.get("verdict", "WALKS")
     if verdict != "WALKS":
         lines += ["**This robot does not walk yet, not even in simulation. Do not buy anything for it.**" if verdict == "DOES NOT WALK" else
@@ -2287,24 +2671,31 @@ def parts(robot, gait, res):
     if kg and p:
         lines += [f"The simulation counted {kg['trunk'] * 1000:.0f} g for the trunk without servos. Frame, battery, boards and wires must fit into that; "
                   "if they weigh more, put the real figure into `mass` and run `walk` again.", ""]
+    lines += servo_test_steps(robot, res)
     lines += ["## Which servo goes where", "", "The end of the name: L is left, R is right. The number counts the joints of a limb from the trunk outwards.", "",
               "| Joint | Servo | " + ("Bus |" if kind in ("feetech", "dynamixel") else "Board |") + " Place |", "|---|---|---|---|",
               *(f"| {j} | {sv[j]['name']} | {b} | {c} |" for j, b, c in where), "", "## Wiring", ""]
     steps = ["Battery plus to the fuse, then the switch, then the regulator input. Battery minus straight to the regulator.", *order]
     if imu:
         steps.append("Motion sensor: SDA and SCL next to the others, 3.3 V or 5 V as printed on the module, ground to ground.")
+    if p:
+        steps.append(f"If you want the low-battery stop: battery plus (after the switch) to the {10 * divider(p['cells']) - 10} kOhm resistor, its other end to pin A0 and to the 10 kOhm resistor, "
+                     "that one to ground. Then set `BATTERY_PIN = A0` in the sketch. Never connect the battery to a pin without them.")
     steps += ["Capacitor across the servo supply, stripe to minus.", "All grounds together: battery, regulator, servo board, controller, sensor.",
               "Bluetooth module, if used: its TX to the controller's RX, its RX through a divider to TX. Unplug it while you upload."]
     lines += [f"{i + 1}. {t}" for i, t in enumerate(steps)]
     lines += ["", "## Check before the first step", "", f"- Set the regulator to {v} with a meter before any servo is connected.",
               "- Move every joint by hand through its whole range: nothing may rub, no cable may pull tight.",
-              "- One servo at a time: does it go to the pose of the drawing, and the right way? If not, `TRIM` and `DIR` in the sketch.",
-              "- First run in the air, one hand on the switch. Then on the floor, on something that is not slippery.",
+              "- Robot in the air, Serial Monitor at 9600 baud. The new sketch moves nothing by itself. Send `c`: all joints go to their middle, one leg after another.",
+              "- Screw the horns on so that the robot looks like the drawing. Then go through the servos with `n`: `+` and `-` put each one straight, `t` moves it and says which way it should go, `f` reverses it.",
+              "- `S` saves this for good, also when you upload a new gait for the same robot. `x` leaves the setup, and the robot stands.",
+              "- First walk in the air, one hand on the switch: send `w`. It stops by itself 5 s after the last letter. Then on the floor, on something that is not slippery.",
+              *(["- Tip it over by hand while it stands in the air: the servos must let go. If they do not, the motion sensor is mounted the wrong way round."] if imu else []),
               "- After a minute feel the servos. Too hot to touch means stop."]
     return "\n".join(lines) + "\n"
 
 
-def load_robot(ref, terrain="flat", servo_name=None):
+def load_robot(ref, terrain="flat", servo_name=None, test=None):
     p = Path(ref)
     if not p.is_file():                 # a folder called `dog` must not hide the built-in dog
         built = HERE.parent / "robots" / f"{ref}.json"
@@ -2317,13 +2708,17 @@ def load_robot(ref, terrain="flat", servo_name=None):
             src = json.loads(p.read_text(encoding="utf-8-sig"))
         except json.JSONDecodeError as e:
             raise Problem(f"{p}: not valid JSON: {e}")
+        if test:
+            src.update({"servo_test": test}, **({"servo": servo_name} if servo_name else {}))
         try:
             return Robot(src, terrain, servo_name)
         except (ValueError, KeyError, TypeError) as e:
             raise Problem(f"{p}: {e}")
     if p.suffix in (".xml", ".urdf", ".mjcf"):
         try:
-            return Robot(str(p), terrain, servo_name)
+            if test and not servo_name:
+                raise Problem("--servo-test also needs --servo: which servo did you test?")
+            return Robot(str(p), terrain, {"name": servo_name, "test": test} if test else servo_name)
         except ValueError as e:
             raise Problem(f"{p}: MuJoCo cannot read it: {e}")
     raise Problem(f"{p}: need a robot .json, a MuJoCo .xml or a .urdf")
@@ -2336,17 +2731,22 @@ def servo_list(robot):
     return ", ".join(f"{v}x {k}" for k, v in c.items())
 
 
+def amps_text(r):
+    a, b = (f"{x:.1f}" for x in r)
+    return f"about {a} A" if a == b else f"{a} to {b} A"
+
+
 def power_table(res):
     """The feeding and the weight of the robot, for report.md."""
     p, kg, out = res.get("power"), res.get("weights"), ""
     if p:
-        est = " (estimate: no data sheet gives this servo's stall current)" if p["estimated"] else ""
+        est = " (estimate: no believable stall current is listed for this servo)" if p["estimated"] else ""
         out += f"""## Power
 
 | | |
 |---|---|
 | Servo voltage | {p['volts']:g} V |
-| Current while walking | about {p['walking']:.1f} A on average, {p['peak']:.1f} A at the hardest moment{est} |
+| Current while walking | {amps_text(p['walking_range'])} on average, {amps_text(p['peak_range'])} at the hardest moment{est} |
 | All servos blocked at once | {p['all_stalled']:g} A |
 | Regulator | {p['volts']:g} V, at least {p['regulator']:g} A continuous |
 | Battery | {p['cells']} lithium cells in series ({p['cells']}S), {p['watts']:.0f} W on average, up to {p['battery_peak']:.0f} A |
@@ -2354,8 +2754,8 @@ def power_table(res):
 | Pack | Weight | Walks for | Must deliver |
 |---|---|---|---|
 """ + "".join(f"| {p['cells']}S {x['mah']} mAh | about {x['grams']} g | about {x['minutes']} min | {x['c']:g}C |\n" for x in p["packs"]) + f"""
-{'' if p['packs'] else 'No common pack up to 8000 mAh can give that peak. '}These are estimates. Current is taken as proportional to torque, with stall current from the data sheet; 85% regulator
-efficiency, 1.5 W for the controller, 130 Wh per kg of battery and 80% of its charge used. Packs that would have to give more than {C_RATE:g}C are left out.
+{'' if p['packs'] else 'No common pack up to 8000 mAh can give that peak. '}These are estimates. Current is taken as proportional to torque, with stall current from the data sheet; the range comes from what
+servos of this type draw just to turn, and the regulator is sized for its upper end; 85% regulator efficiency, 1.5 W for the controller, 130 Wh per kg of battery and 80% of its charge used. Packs that would have to give more than {C_RATE:g}C are left out.
 Standing up, a blocked leg or a fall draw more than walking: measure before you trust it.
 
 """
@@ -2377,7 +2777,9 @@ Standing up, a blocked leg or a fall draw more than walking: measure before you 
 
 
 def cmd_walk(a):
-    r = load_robot(a.robot, a.terrain, a.servo)
+    r = load_robot(a.robot, a.terrain, a.servo, a.servo_test)
+    if r.tested:
+        print(r.tested)
     out = Path(a.out or f"{r.name}-walk")
     out.mkdir(parents=True, exist_ok=True)
     imu = a.imu or (len(r.feet) < 4 and not a.no_imu)
@@ -2432,7 +2834,7 @@ def cmd_walk(a):
             print("Steers: " + steer_text(res))
         p = res["power"]
         if p:
-            print(f"Power: about {p['walking']:.1f} A walking, {p['peak']:.1f} A at most, at {p['volts']:g} V{' (estimate)' if p['estimated'] else ''}; "
+            print(f"Power: {amps_text(p['walking_range'])} walking, {amps_text(p['peak_range'])} at most, at {p['volts']:g} V{' (estimate)' if p['estimated'] else ''}; "
                   f"a battery for ten minutes weighs about {p['ten_minutes']['grams']} g")
     for p in res["problems"]:
         print(" -", p)
@@ -2441,7 +2843,9 @@ def cmd_walk(a):
 
 
 def cmd_check(a):
-    r = load_robot(a.robot, a.terrain, a.servo)
+    r = load_robot(a.robot, a.terrain, a.servo, a.servo_test)
+    if r.tested:
+        print(r.tested)
     png = Path(a.out or f"{r.name}-check.png")
     snapshot(r, png)
     sim = Sim(r, a.threads)
@@ -2559,6 +2963,7 @@ def main(argv=None):
         q.add_argument("--threads", type=int)
         if name != "motors":
             q.add_argument("--servo", help="use this servo in every joint: " + ", ".join(SERVOS))
+            q.add_argument("--servo-test", metavar="WHAT", help='what your own servo lifted, like "300 g at 4 cm": replaces its listed torque')
         if name != "check":
             q.add_argument("--walks", type=int, help="how many walks to try (default 10000, or 24000 for fewer than four feet)")
             q.add_argument("--seed", type=int, default=0)
