@@ -37,6 +37,22 @@ def gait_for(r, **k):
     return dict(g, fb=rng.uniform(-.3, .3, (r.nu, 6)).tolist(), freq=1.3, **k)
 
 
+def drive_for(r, **k):
+    """A made-up steering table: right numbers do not matter here, only that everybody computes the same with them."""
+    D = np.random.default_rng(2).uniform(-.15, .15, (3, 5, r.nu)).tolist()
+    return {**dict(back=.7, side=1, turn=1, back_speed=.1, side_speed=.1, turn_rate=30., curve_rate=15., waves=D), **k}
+
+
+def law(r, g, i, e=(0, 0, 0, 1)):
+    """The control law, written once more: joint targets at step i, without feedback."""
+    W = np.array([g[h] for h in w.WAVES])
+    if "drive" in g:
+        W = W + np.tensordot(np.array(e[:3]), np.array(g["drive"]["waves"]), 1)
+    a = 2 * math.pi * g["freq"] * i * .02
+    u = r.home[r.qadr] + min(1, i * .02 / .4) * e[3] * (np.array([1, math.sin(a), math.cos(a), math.sin(2 * a), math.cos(2 * a)]) @ W)
+    return np.clip(u, *r.range.T)
+
+
 def run(*args):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -200,61 +216,242 @@ class Walking(unittest.TestCase):
             np.testing.assert_allclose(a[k], b[k], atol=1e-6, err_msg=k)
 
 
+class Steering(unittest.TestCase):
+    def test_a_dog_learns_to_steer(self):
+        r, g = dog()
+        d = w.learn_steering(r, g, threads=4)
+        self.assertGreater(min(d["back"], d["side"], d["turn"]), 0)
+        g = dict(g, drive=d)
+        self.assertGreaterEqual(w.test_ride(r, g, threads=4, n=32, seconds=10.0)["upright"], 29)
+        # + is left for both turning and side steps, and the mirror image works too
+        sticks = np.array([(1, 0, 0, 1), (0, 0, 1, 1), (0, 0, -1, 1), (0, 1, 0, 1), (0, -1, 0, 1), (-d["back"], 0, 0, 1), (0, 0, 0, 0)], float)
+        sim = w.Sim(r, 4)
+        M = sim.run(w.as_batch(dict(g, D=d["waves"]), 7), 5.0, drive=w.commands(np.tile(sticks, (250, 1, 1)), 250))
+        sim.close()
+        self.assertFalse(M["fell"].any())
+        self.assertGreater(math.degrees(M["yaw"][1]) / 5, .5 * d["turn_rate"])
+        self.assertLess(math.degrees(M["yaw"][2]) / 5, -.5 * d["turn_rate"])
+        self.assertGreater(M["dy"][3] / 5, .4 * d["side_speed"])
+        self.assertLess(M["dy"][4] / 5, -.4 * d["side_speed"])
+        self.assertGreater(M["dx"][0], .4)
+        self.assertLess(M["dx"][5] / 5, -.4 * d["back_speed"])
+        self.assertLess(np.hypot(M["dx"][6], M["dy"][6]), .1)
+
+    def test_a_direction_that_is_not_allowed_adds_nothing(self):
+        r = w.load_robot("dog")
+        z = np.zeros(r.nu).tolist()
+        still = dict(off=z, sin=z, cos=z, sin2=z, cos2=z, fb=np.zeros((r.nu, 6)).tolist(), freq=1., mode="alternate")
+        search = dict(w.STEER)
+        try:
+            w.STEER.update(back=1, turn=1, pop=4)
+            d = w.learn_steering(r, still, threads=4)               # it stands: there is no stride to point elsewhere
+        finally:
+            w.STEER.update(search)
+        for k, name in enumerate(("side", "turn"), 1):
+            if not d[name]:
+                self.assertEqual(np.abs(np.array(d["waves"])[k]).max(), 0)
+        if not w.steers(dict(drive=d)):
+            self.assertEqual(np.abs(np.array(d["waves"])).max(), 0)
+
+    def test_steering_left_mirrors_steering_right(self):
+        for name in ("dog", "spider", "crab", "lizard", "biped"):
+            with self.subTest(name):
+                r = w.load_robot(name)
+                lay = w.Layout(r, "together" if name == "crab" else "alternate", False)
+                x = lay.expand(np.random.default_rng(3).normal(size=lay.dim) * .3, 2.0)
+                g = dict({k: x[k][0] for k in w.WAVES}, mode=lay.mode)
+                even, odd = w.steer_basis(r, g)
+                half = np.array([1, -1, -1, 1, 1]) if lay.mode == "alternate" else np.ones(5)      # half a step later
+                mirror = lambda D: (D[:, r.twin] * r.twin_sign * half[:, None])
+                for sign, B in ((1, even), (-1, odd), (1, w.joint_basis(r, lay.mode, False)), (-1, w.joint_basis(r, lay.mode, True))):
+                    for k, D in enumerate(B):
+                        np.testing.assert_allclose(mirror(D), sign * D, atol=1e-3, err_msg=f"{sign} {k}")
+
+    def test_a_command_takes_effect_over_time(self):
+        e = w.commands(np.tile(np.array([-1, 0, 1, 1.]), (60, 1, 1)), 60)[:, 0]
+        self.assertAlmostEqual(e[0, 0], -.05)                      # forward - 1
+        self.assertAlmostEqual(e[-1, 0], -2)
+        self.assertAlmostEqual(e[-1, 2], .4)                       # turns less sharply at speed
+        self.assertAlmostEqual(e[19, 2], 1.0)                      # after 0.4 s: full turn, and no speed yet
+
+
+class Power(unittest.TestCase):
+    def test_plan_is_plausible_and_leaves_out_weak_packs(self):
+        r = w.load_robot("dog")
+        p = w.power_plan(r, 6.0, 12.0)
+        self.assertEqual((p["volts"], p["cells"]), (4.8, 2))
+        self.assertAlmostEqual(p["all_stalled"], 12 * 2.5)
+        self.assertEqual(p["regulator"], 18)
+        self.assertGreater(p["watts"], 6.0 * 4.8)
+        self.assertNotIn(500, [x["mah"] for x in p["packs"]])      # it would have to give more than 15C
+        self.assertTrue(all(x["c"] <= w.C_RATE for x in p["packs"]))
+        self.assertFalse(p["estimated"])
+        self.assertTrue(w.power_plan(w.load_robot("dog", servo_name="DS3218"), 6.0, 12.0)["estimated"])
+
+    def test_weights_add_up(self):
+        for n in BUILT_IN:
+            r = w.load_robot(n)
+            kg = w.weights(r)
+            self.assertAlmostEqual(sum(kg.values()), r.mass, places=6)
+            self.assertAlmostEqual(kg["servos"], sum(s["mass"] for s in r.servos.values()), places=6)
+
+    def test_a_dog_can_carry_something_but_not_everything(self):
+        r, g = dog()
+        sim = w.Sim(r, 4)
+        kg, more = w.spare_weight(r, g, sim)
+        self.assertGreater(kg, 0)
+        weak = w.load_robot("dog", servo_name="SG90")              # a fifth of the torque
+        weak_sim = w.Sim(weak, 4)
+        self.assertLess(w.spare_weight(weak, g, weak_sim)[0], kg)
+        sim.close()
+        weak_sim.close()
+
+    def test_a_trunk_lighter_than_its_battery_is_reported(self):
+        r, g = dog()
+        res, _ = w.evaluate(r, g, threads=4, worlds_n=8, payload=False)
+        self.assertNotIn("spare_kg", res)
+        res.update(spare_kg=0.0, spare_kg_more=False)
+        self.assertNotIn("No weight left", " ".join(w.judge(r, res)["problems"]))
+        res["weights"]["trunk"] = .01
+        self.assertIn("No weight left", " ".join(w.judge(r, res)["problems"]))
+
+    def test_parts_list_has_every_servo_once(self):
+        for name, servo, words in (("spider", None, ("0x41", "PCA9685", "24 + 2 spare")), ("dog", "STS3215", ("id 12", "bus servo adapter")),
+                                   ("biped", "XL430-W250", ("id 10", "OpenRB", "MPU6050"))):
+            with self.subTest(name):
+                r = w.load_robot(name, servo_name=servo)
+                res = dict(power=w.power_plan(r, 3.0, 5.0), weights=w.weights(r))
+                g = gait_for(r) if name == "biped" else dict(gait_for(r), fb=np.zeros((r.nu, 6)).tolist())
+                text = w.parts(r, g, res)
+                for word in words:
+                    self.assertIn(word, text)
+                rows = [l for l in text.splitlines() if l.startswith("| ") and l.split("|")[1].strip() in r.names]
+                self.assertEqual(len(rows), r.nu)
+                self.assertEqual(len({tuple(l.split("|")[3:]) for l in rows}), r.nu)        # no channel twice
+                self.assertNotRegex(text, r"[$€]|http")
+                self.assertNotIn("Do not buy", text)
+                self.assertIn("Do not buy", w.parts(r, g, dict(res, verdict="DOES NOT WALK")))
+
+
 class Exports(unittest.TestCase):
     def test_exported_controller_walks_the_same_in_plain_mujoco(self):
         for name in ("biped", "crab"):               # crab: travels along its side, so the sensor axes are turned
-            with self.subTest(name), tempfile.TemporaryDirectory() as t:
-                r = w.load_robot(name)
-                g = gait_for(r)
+            for steer in (False, True):
+                with self.subTest(name, steer=steer), tempfile.TemporaryDirectory() as t:
+                    r = w.load_robot(name)
+                    g = gait_for(r, **({"drive": drive_for(r)} if steer else {}))
+                    stick = np.array([(1, 0, 0, 1)] * 15 + [(-.7, 0, 1, 1)] * 20 + [(0, -1, 0, 1)] * 20 + [(0, 0, 0, 0)] * 15, float)
+                    sim = w.Sim(r, 2)
+                    G = w.as_batch(dict(g, D=g["drive"]["waves"]) if steer else g)
+                    want = sim.run(G, 1.4, record=True, drive=w.commands(stick[:, None], 70) if steer else None)
+                    sim.close()
+                    w.export_xml(r, Path(t, "robot.xml"))
+                    Path(t, "controller.py").write_text(w.controller(r, g), encoding="utf-8")
+                    spec = importlib.util.spec_from_file_location("c", Path(t, "controller.py"))
+                    c = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(c)
+                    m = mujoco.MjModel.from_xml_path(str(Path(t, "robot.xml")))
+                    d = mujoco.MjData(m)
+                    mujoco.mj_resetDataKeyframe(m, d, 0)
+                    k, ctrl = c.Controller(m), []
+                    for i in range(70):
+                        mujoco.mj_forward(m, d)
+                        # forward -1 is more than this robot may do: the controller holds it at -0.7
+                        d.ctrl[:] = k.act(m, d, max(-1, stick[i, 0] * 2), *stick[i, 1:]) if steer else k.act(m, d)
+                        ctrl.append(d.ctrl.copy())
+                        for _ in range(4):
+                            mujoco.mj_step(m, d)
+                    # the first half second: later on, rounding grows in a robot that flails
+                    np.testing.assert_allclose(np.array(ctrl)[:25], want["ctrl"][0][:25], atol=.02)
+                    np.testing.assert_allclose(d.qpos[:3], want["states"][0][-1, 1:4], atol=.02)
+
+    def test_live_model_weighs_and_walks_the_same(self):
+        """What the 3D page simulates by itself must be the robot that was tested."""
+        for name, (r, g) in (("dog", dog()), ("crab", (w.load_robot("crab"), None))):
+            with self.subTest(name):
+                g = g or dict(gait_for(r), fb=np.zeros((r.nu, 6)).tolist())
+                L = json.loads(json.dumps(w.live(r, g)))
+                m = mujoco.MjModel.from_xml_string(L["xml"])
+                self.assertEqual(m.nbody, r.model.nbody + 3)
+                self.assertEqual([m.body(f"ball{k}").id for k in range(3)], L["balls"])
+                self.assertAlmostEqual(float(m.body_subtreemass[L["root"]]), r.mass, places=4)
                 sim = w.Sim(r, 2)
-                want = sim.run(w.as_batch(g), 1.0, record=True)["states"][0]
+                want = sim.run(w.as_batch(g), 3.0, record=True)["states"][0]
                 sim.close()
-                w.export_xml(r, Path(t, "robot.xml"))
-                Path(t, "controller.py").write_text(w.controller(r, g))
-                spec = importlib.util.spec_from_file_location("c", Path(t, "controller.py"))
-                c = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(c)
-                m = mujoco.MjModel.from_xml_path(str(Path(t, "robot.xml")))
                 d = mujoco.MjData(m)
-                mujoco.mj_resetDataKeyframe(m, d, 0)
-                k = c.Controller(m)
-                for i in range(50):
-                    mujoco.mj_forward(m, d)
-                    d.ctrl[:] = k.act(m, d)
+                d.qpos[:len(L["qpos"])] = L["qpos"]
+                for i in range(150):
+                    d.ctrl[:] = law(r, g, i)
                     for _ in range(4):
                         mujoco.mj_step(m, d)
-                np.testing.assert_allclose(d.qpos[:3], want[-1, 1:4], atol=.01)
+                np.testing.assert_allclose(d.qpos[:2], want[-1, 1:3], atol=.03)
 
     @unittest.skipUnless(shutil.which("c++"), "no C++ compiler")
     def test_arduino_sketch_compiles_and_sends_the_same_angles(self):
-        for name, feedback, servo, header in (("dog", False, "MG996R", "Adafruit"), ("biped", True, "DS3218", "Adafruit"),
-                                              ("dog", False, "STS3215", "SCServo"), ("biped", True, "XL430-W250", "Dynamixel2Arduino")):
+        for name, feedback, servo, header, steer in (
+                ("dog", False, "MG996R", "Adafruit", True), ("biped", True, "DS3218", "Adafruit", True), ("spider", False, "MG90S", "Adafruit", True),
+                ("dog", False, "STS3215", "SCServo", False), ("biped", True, "XL430-W250", "Dynamixel2Arduino", True)):
             with self.subTest(name, servo=servo), tempfile.TemporaryDirectory() as t:
                 r = w.load_robot(name, servo_name=servo)
-                g = gait_for(r)
-                self.assertIn(f"#include <{header}", w.sketch(r, g))
+                g = gait_for(r, **({"drive": drive_for(r)} if steer else {}))
                 if not feedback:
                     g["fb"] = np.zeros((r.nu, 6)).tolist()
-                ino = Path(t, "s.ino")
-                ino.write_text(w.sketch(r, g))
+                text = w.sketch(r, g)
+                self.assertIn(f"#include <{header}", text)
+                self.assertEqual("STEER" in text, steer)
+                self.assertEqual("curve" in text, steer)
+                for line in text.splitlines():             # an Uno has 2 KB of RAM: every table must be in flash
+                    self.assertFalse("const float" in line and "[N]" in line and "PROGMEM" not in line, line)
+                Path(t, "s.ino").write_text(text, encoding="utf-8")
                 stubs = Path(__file__).parent / "stubs"
-                subprocess.run(["c++", "-std=c++17", "-I", str(stubs), f'-DSKETCH="{ino}"', str(stubs / "run.cpp"), "-o", str(Path(t, "s"))], check=True)
-                got = np.array([[float(v) for v in l.split()] for l in subprocess.run([str(Path(t, "s"))], capture_output=True, text=True).stdout.splitlines()])
-                got = (got - 1500) / 636.6
-                for i in (10, 60, 150):             # the stub sensor lies flat and still, so feedback adds nothing
-                    a, T = 2 * math.pi * g["freq"] * i * .02, min(1, i * .02 / .4)
-                    u = r.home[r.qadr] + T * (np.array(g["off"]) + np.array(g["sin"]) * math.sin(a) + np.array(g["cos"]) * math.cos(a)
-                                              + np.array(g["sin2"]) * math.sin(2 * a) + np.array(g["cos2"]) * math.cos(2 * a))
-                    np.testing.assert_allclose(got[i], np.clip(u, *r.range.T), atol=.004)
+                subprocess.run(["c++", "-std=c++17", "-I", str(stubs), f'-DSKETCH="{Path(t, "s.ino").as_posix()}"', str(stubs / "run.cpp"), "-o", str(Path(t, "s"))], check=True)
+
+                def pulses(*commands):
+                    out = subprocess.run([str(Path(t, "s")), "260", *commands], capture_output=True, text=True, check=True).stdout
+                    return (np.array([[float(v) for v in l.split()] for l in out.splitlines()]) - 1500) / 636.6
+
+                def check(got, sticks):          # the stub sensor lies flat and still, so feedback adds nothing
+                    stick = np.concatenate([np.tile(np.array(s, float), (n, 1)) for n, s in sticks])
+                    e = w.commands(stick[:, None], 260)[:, 0]
+                    for i in range(260):
+                        np.testing.assert_allclose(got[i], law(r, g, i, e[i] if steer else [0, 0, 0, e[i, 3]]), atol=.005, err_msg=f"step {i}")
+
+                on, stop = (1, 0, 0, 1), (0, 0, 0, 0)
+                check(pulses(), [(260, on)])                                                # no commands: walks as it always did
+                check(pulses("100:x\n", "200:w\n"), [(100, on), (100, stop), (60, on)])
+                if steer:                       # curve, step right, back and right at once, then letters it does not know
+                    check(pulses("50:wa\n", "100:e", "150:sd", "200:?!\n"), [(50, on), (50, (1, 0, 1, 1)), (50, (0, -1, 0, 1)), (110, (-.7, 0, -1, 1))])
+
+    def test_sketch_leaves_out_what_the_robot_cannot_do(self):
+        r = w.load_robot("dog")
+        text = w.sketch(r, gait_for(r, drive=drive_for(r, side=0.0, back=0.0)))
+        self.assertIn("did not learn to go backwards or step sideways", text)
+        self.assertNotIn("c == 'q'", text)
+        self.assertIn("c == 'a'", text)
+        text = w.sketch(r, gait_for(r, drive=drive_for(r, side=0.0, back=0.0, turn=0.0)))
+        self.assertNotIn("STEER", text)
 
     def test_walk_and_race_write_everything(self):
         with tempfile.TemporaryDirectory() as t:
             code, out, _ = run("walk", "dog", "--walks", "800", "--once", "--threads", "4", "--no-video", "-o", f"{t}/a")
             self.assertIn(code, (0, 1))
             self.assertIn("See", out)
-            for f in ("robot.html", "report.md", "result.json", "gait.json", "robot.xml", "controller.py", "arduino/dog/dog.ino"):
+            for f in ("robot.html", "parts.md", "report.md", "result.json", "gait.json", "robot.xml", "controller.py", "arduino/dog/dog.ino"):
                 self.assertTrue(Path(t, "a", f).exists(), f)
-            page = Path(t, "a", "robot.html").read_text()
+            res = json.loads(Path(t, "a", "result.json").read_text(encoding="utf-8"))
+            if res["verdict"] != "DOES NOT WALK":
+                self.assertIn("Steers: ", out)
+                self.assertIn("rides", res["steering"])
+                self.assertNotIn("waves", res["steering"])
+                self.assertIn("waves", json.loads(Path(t, "a", "gait.json").read_text(encoding="utf-8"))["drive"])
+                self.assertIn("## Power", Path(t, "a", "report.md").read_text(encoding="utf-8"))
+            old = {k: v for k, v in json.loads(Path(t, "a", "gait.json").read_text(encoding="utf-8")).items() if k != "drive"}
+            Path(t, "old.json").write_text(json.dumps(old), encoding="utf-8")          # a gait from version 0.1
+            code, out, _ = run("walk", "dog", "--walks", "300", "--once", "--threads", "4", "--no-video", "--no-steer", "--start", f"{t}/old.json", "-o", f"{t}/b")
+            self.assertIn(code, (0, 1))
+            self.assertNotIn("Steers", out)
+            self.assertNotIn("drive", json.loads(Path(t, "b", "gait.json").read_text(encoding="utf-8")))
+            page = Path(t, "a", "robot.html").read_text(encoding="utf-8")
             self.assertNotIn("/*DATA*/null", page)
             self.assertNotIn("src=\"http", page)     # one file, works offline
             code, _, _ = run("race", f"{t}/a", f"{t}/a", "-o", f"{t}/race.html")
