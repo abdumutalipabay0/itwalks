@@ -1,0 +1,185 @@
+/* Does the browser engine agree with the Python tool?
+
+     npm pack @mujoco/mujoco@4.2.0 && tar xzf mujoco-mujoco-4.2.0.tgz          (anywhere outside this folder)
+     ITWALKS_MUJOCO=path/to/package node --test web/test/
+
+   Without ITWALKS_MUJOCO everything is skipped. reference.json comes from make_reference.py. */
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import {fileURLToPath, pathToFileURL} from 'node:url'
+import {CMA, Rng, Walker, createEngine, eigh, judge, powerPlan, score, seeds, steerBasis, steerText} from '../engine.js'
+
+const here = path.dirname(fileURLToPath(import.meta.url)), ref = JSON.parse(fs.readFileSync(path.join(here, 'reference.json'), 'utf8'))
+const robot = n => JSON.parse(fs.readFileSync(path.join(here, '../../skills/itwalks/robots', n + '.json'), 'utf8'))
+const at = process.env.ITWALKS_MUJOCO, skip = at ? false : 'set ITWALKS_MUJOCO to the unpacked @mujoco/mujoco package to run this'
+const url = at && pathToFileURL(path.resolve(at.endsWith('.js') ? at : path.join(at, 'mujoco.js'))).href, NAMES = Object.keys(ref.robots)
+let shared
+const engine = () => shared ||= createEngine({mujocoUrl: url, workers: 2})
+test.after(() => shared?.close())
+
+/** Every number in `want` within rel (of the largest number next to it) or abs. */
+function close(got, want, rel, abs, where = '') {
+  if (typeof want === 'number') return assert.ok(Math.abs(got - want) <= Math.max(abs, rel * Math.abs(want)), `${where}: ${got}, Python says ${want}`)
+  if (want === null || typeof want !== 'object') return assert.equal(got, want, where)
+  const keys = Object.keys(want), big = Math.max(0, ...keys.map(k => typeof want[k] === 'number' ? Math.abs(want[k]) : 0))
+  if (Array.isArray(want)) assert.equal(got.length, want.length, `${where}: length`)
+  for (const k of keys) close(got[k], want[k], rel, Array.isArray(want) ? Math.max(abs, rel * big) : abs, `${where}.${k}`)
+}
+const rows = (a, n) => Array.from({length: a.length / n}, (_, i) => Array.from(a.slice(i * n, i * n + n)))
+
+function sameBody(r, want, what) {
+  const m = r.model, dof = a => r.dadr.map(i => a[i])
+  assert.deepEqual([r.names, r.bodies, r.bent, r.symmetric, r.twin, r.twinSign, r.excludes], [want.names, want.bodies, want.bent, want.symmetric, want.twin, want.twin_sign, want.overlaps], what)
+  close({mass: r.mass, height: r.height, size: r.size, yaw0: r.yaw0}, {mass: want.mass, height: want.height, size: want.size, yaw0: want.yaw0}, 1e-7, 1e-8, what)
+  close({body_mass: m.body_mass, body_inertia: rows(m.body_inertia, 3), body_ipos: rows(m.body_ipos, 3), armature: dof(m.dof_armature), damping: dof(m.dof_damping), friction: dof(m.dof_frictionloss)},
+    {body_mass: want.body_mass, body_inertia: want.body_inertia, body_ipos: want.body_ipos, armature: want.armature, damping: want.damping, friction: want.friction}, 1e-6, 1e-9, what)
+  close({home: r.home, range: r.lo.map((v, j) => [v, r.hi[j]]), stall: r.stall, speed: r.speed, amps: r.amps, feet: r.feet.map(({b, p}) => [b, ...p]), jac: r.jac},
+    {home: want.home, range: want.range, stall: want.stall, speed: want.speed, amps: want.amps, feet: want.feet, jac: want.jac}, 1e-6, 2e-7, what)
+}
+
+test('small math: eigenvectors, random numbers, CMA on a bent valley', () => {
+  const rng = new Rng(3), n = 40, A = Array.from({length: n}, () => Array.from({length: n}, () => rng.normal())), S = A.map((r, i) => r.map((_, k) => A[i][k] + A[k][i])), {w, V} = eigh(S)
+  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
+    let s = 0, o = 0
+    for (let q = 0; q < n; q++) { s += V[i][q] * w[q] * V[k][q]; o += V[q][i] * V[q][k] }
+    assert.ok(Math.abs(s - S[i][k]) < 1e-10 && Math.abs(o - (i === k)) < 1e-12)
+  }
+  const x = Array.from({length: 200000}, () => rng.normal()), mean = x.reduce((a, b) => a + b) / x.length, sd = Math.sqrt(x.reduce((a, b) => a + (b - mean) ** 2, 0) / x.length)
+  assert.ok(Math.abs(mean) < .01 && Math.abs(sd - 1) < .01)
+  const es = new CMA([-1, 1, -1, 1, -1, 1], .3, 16, rng), f = x => { let s = 0; for (let i = 0; i < 5; i++) s -= 100 * (x[i + 1] - x[i] ** 2) ** 2 + (1 - x[i]) ** 2; return s }
+  for (let i = 0; i < 600; i++) { const X = es.ask(); es.tell(X, X.map(f)) }
+  assert.ok(es.best[0] > -1e-8, `Rosenbrock reached ${es.best[0]}`)
+})
+
+test('the same bodies as Python: weights, ranges, home pose, feet, twins, Jacobians', {skip}, async t => {
+  for (const n of NAMES) await t.test(n, async () => sameBody(await engine().robot(robot(n)), ref.robots[n], n))
+  await t.test('every shape, straight legs, limbs on limbs', async () => {
+    const r = await engine().robot(ref.odd.robot)
+    assert.ok(r.bent)
+    sameBody(r, ref.odd.body, 'odd')
+  })
+})
+
+test('the same words about a wrong drawing', {skip}, async () => {
+  for (const [bad, says] of ref.bad) await assert.rejects(engine().build(bad), e => {
+    assert.equal(e.name, 'Problem', `${JSON.stringify(bad)} gives ${e.stack}`)
+    if (says) assert.equal(e.message, says)
+    return true
+  })
+})
+
+test('the same starting ideas', {skip}, async () => {
+  for (const n of NAMES) {
+    const r = await engine().robot(robot(n)), S = seeds(r, r.feet.length < 4, 3)
+    ref.robots[n].seeds.forEach((want, i) => {
+      const {label, lay, x} = S[i], g = lay.expand(x.map(v => v + .1), 3), pick = c => Array.from({length: r.nu}, (_, j) => g[1 + 11 * j + c])
+      assert.deepEqual([label, lay.mode, lay.dim], [want.label, want.mode, want.dim], n)
+      close({x, off: pick(0), sin: pick(1), cos: pick(2), freq: g[0]}, {x: want.x, ...want.gait}, 1e-5, 1e-7, `${n} ${label}`)
+    })
+  }
+})
+
+const flat = g => Float64Array.from([g.freq, ...g.off.flatMap((_, j) => [g.off[j], g.sin[j], g.cos[j], g.sin2[j], g.cos2[j], ...g.fb[j]])])
+
+test('the same walk: distance, torque, current, score', {skip}, async t => {
+  // a walk is a chain of thousands of contacts, so on another processor the last digits may drift apart; here they agree to 6
+  for (const n of NAMES) await t.test(n, async t => {
+    const want = ref.robots[n], r = await engine().robot(robot(n)), w = want.world, g = flat(want.gait), kinds = {
+      ideal: {seconds: 10}, world: {seconds: 5, lat: 2, world: {friction: w.friction, mass: Float64Array.from(w.mass), motor: Float64Array.from(w.motor)}},
+      loose: {seconds: 5, lat: 1, model: 'loose'}, fine_loose: {seconds: 2, model: 'play1'}, push: {seconds: 4, push: [125, .1, -.05]}}
+    const M = await engine().sim(r, Object.values(kinds).map(k => ({gait: g, ...k})))
+    Object.entries(kinds).forEach(([k, {seconds}], i) => {
+      const a = M[i], b = want.runs[k], what = `${n} ${k}`
+      t.diagnostic(`${k}: ${a.distance.toFixed(4)} m, Python ${b.distance.toFixed(4)}; score ${score(r, a, seconds).toFixed(3)}, Python ${b.score.toFixed(3)}`)
+      assert.equal(a.fell, b.fell, what)
+      close({distance: a.distance}, {distance: b.distance}, .002, .001, what)
+      close({rms: a.torque_rms, power: a.power, amps: a.amps, down: a.down}, {rms: b.torque_rms, power: b.power, amps: b.amps, down: b.down}, .002, .001, what)
+      close({score: score(r, a, seconds)}, {score: b.score}, .002, .002, what)
+    })
+  })
+})
+
+test('the same search: given the same random numbers, the whole training comes out the same', {skip, timeout: 120000}, async () => {
+  const {robot: n, budget, seed, ...want} = ref.search, g = await engine().train(robot(n), {budget, seed})
+  assert.deepEqual([g.idea, g.evals], [want.idea, want.evals])
+  close({best: g.history.map(h => h[1]), score: g.score, freq: g.freq, sin: g.sin, off: g.off}, {best: want.best, score: want.score, freq: want.freq, sin: want.sin, off: want.off}, 1e-3, 1e-3, 'search')
+})
+
+test('the same steering: what it is made of, a scripted ride, and the whole search', {skip, timeout: 120000}, async () => {
+  for (const n of NAMES) {
+    const want = ref.robots[n], r = await engine().robot(robot(n)), B = steerBasis(r, want.gait), all = [B.even, B.odd]
+    close(all.map(b => b.map(v => [Math.hypot(...v), v.reduce((s, q, i) => s + q * (2 * i / (v.length - 1) - 1), 0)])), want.basis, 1e-5, 1e-6, `${n} basis`)
+    const D = Float64Array.from([...B.even[0], ...B.odd[0], ...B.odd[1]]), [M] = await engine().sim(r, [{gait: flat(want.gait), seconds: 5, D, stick: want.ride.stick.flat(), hold: 50}])
+    assert.equal(M.fell, want.ride.fell, n)
+    close({seconds: M.seconds, rms: M.torque_rms}, {seconds: want.ride.seconds, rms: want.ride.torque_rms}, .002, .002, `${n} ride`)
+    if (!M.fell) close({dx: M.dx, dy: M.dy, yaw: M.yaw}, {dx: want.ride.dx, dy: want.ride.dy, yaw: want.ride.yaw}, .002, .002, `${n} ride`)
+  }
+  const {robot: n, drive: want} = ref.steer, d = await engine().steer(robot(n), ref.robots[n].gait)
+  close(d, want, 1e-3, 1e-3, 'steer')
+  const ride = await engine().ride(robot(n), {...ref.robots[n].gait, drive: d})
+  assert.ok(ride.rides === 64 && ride.upright > 50, JSON.stringify(ride))
+  assert.match(steerText({steering: {...d, ...ride}}), /^back .* deg\/s; \d+ of 64 rides/)
+})
+
+test('the same sketch, scene, live data, power plan and verdicts', {skip}, async () => {
+  for (const n of NAMES) {
+    const want = ref.robots[n], r = await engine().robot(robot(n)), {xml, gait, names, stall, speed, ...L} = await engine().live(robot(n), want.gait), s = await engine().scene(robot(n), want.gait)
+    assert.equal(await engine().sketch(robot(n), want.gait), want.sketch, n)
+    if (want.steered) assert.equal(await engine().sketch(robot(n), {...want.gait, drive: want.steered.drive}), want.steered.sketch, n)
+    close(L, want.live, 1e-6, 2e-6, n)
+    assert.deepEqual([names, gait.freq, gait.drive], [want.names, want.gait.freq, null])
+    close(powerPlan(r, want.runs.ideal.amps, want.runs.ideal.amps_max), want.power, 1e-6, 1e-6, n)
+    assert.equal(s.color, want.scene.color)
+    assert.deepEqual(s.feet.map(f => f.name), want.scene.feet)
+    close(s.geoms, want.scene.geoms, 0, 2e-5, n)
+    assert.equal(atob(s.frames).length, 300 * r.nbody * 7 * 2)
+  }
+  const dog = await engine().robot(robot('dog'))
+  for (const [res, want] of ref.judge) assert.deepEqual(judge(dog, res), want)
+})
+
+test('Walker walks as far as the exam says, stops on command and gets up again', {skip}, async () => {
+  for (const n of ['dog', 'crab', 'biped']) {
+    const want = ref.robots[n], w = new Walker(engine().mj, await engine().live(robot(n), want.gait))
+    for (let i = 0; i < 500; i++) w.step()
+    assert.ok(Math.abs(w.qpos[0] - want.runs.ideal.distance) < .15 * want.runs.ideal.distance, `${n} ${w.qpos[0]}`)
+    assert.ok(!w.down && w.amps > .3 * want.runs.ideal.amps && w.amps < 2.5 * want.runs.ideal.amps_max)
+    if (n === 'dog') {                        // and does what the stick says
+      const v = new Walker(engine().mj, await engine().live(robot(n), {...want.gait, drive: ref.steer.drive})), turned = s => { v.reset(); for (let i = 0; i < 60; i++) v.step(s); return v.feel()[2] }
+      assert.ok(turned([0, 0, 1, 1]) > .5 && turned([0, 0, -1, 1]) < -.5)
+      turned([0, 1, 0, 1]); for (let i = 0; i < 90; i++) v.step([0, 1, 0, 1])
+      assert.ok(v.qpos[1] > .1, `went ${v.qpos[1]} m to the left`)
+      turned([-1, 0, 0, 1]); for (let i = 0; i < 90; i++) v.step([-1, 0, 0, 1])
+      assert.ok(v.qpos[0] < -.1, `went ${v.qpos[0]} m`)
+      v.delete()
+    }
+    for (let i = 0; i < 50; i++) w.step([1, 0, 0, 0])
+    const x = w.qpos[0]
+    for (let i = 0; i < 50; i++) w.step([1, 0, 0, 0])
+    assert.ok(Math.abs(w.qpos[0] - x) < .02, `${n} moved ${w.qpos[0] - x} while told to stand`)
+    w.push(4, 4)
+    for (let i = 0; i < 100; i++) w.step()
+    w.reset(1, 2)
+    assert.ok(!w.down && w.t === 0 && w.qpos[0] === 1 && w.qpos[1] === 2)
+    w.delete()
+  }
+})
+
+test('the same seed gives the same gait on any number of workers, and training can be stopped', {skip, timeout: 120000}, async () => {
+  const o = {budget: 700, seed: 4}, seen = [], a = await engine().train(robot('dog'), {...o, onProgress: p => seen.push(p)}), all = [a]
+  for (const workers of [0, 3]) {
+    const e = createEngine({mujocoUrl: url, workers})
+    all.push(await e.train(robot('dog'), o))
+    assert.equal(e.workers, workers)
+    e.close()
+  }
+  for (const g of all) assert.deepEqual([g.off, g.sin, g.fb, g.freq, g.score, g.evals], [a.off, a.sin, a.fb, a.freq, a.score, a.evals])
+  assert.deepEqual([...new Set(seen.map(p => p.round))], [1, 2, 3])
+  assert.ok(seen.every(p => p.sample.length > 5 && p.sample[0].gait.off.length === 12 && p.bestGait.freq > 0))
+  const stop = new AbortController(), t = performance.now()
+  setTimeout(() => stop.abort(), 200)
+  await assert.rejects(engine().train(robot('dog'), {signal: stop.signal}), {name: 'AbortError'})
+  assert.ok(performance.now() - t < 2000)
+})

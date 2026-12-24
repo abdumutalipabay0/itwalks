@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+"""Writes reference.json: what the Python tool says about the six built-in robots, so that engine.test.mjs can compare.
+
+    python web/test/make_reference.py [--threads 3] [--walks 3000]
+
+Run it again whenever itwalks.py changes something that web/engine.js copies.
+"""
+import argparse
+import contextlib
+import inspect
+import json
+import sys
+import textwrap
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent.parent / "skills/itwalks/scripts"))
+import itwalks as w  # noqa: E402
+
+w.mujoco.set_mju_user_warning(lambda message: None)
+ROBOTS = ["biped", "crab", "dog", "hexapod", "lizard", "spider"]
+KEYS = ("distance", "side", "seconds", "turn", "tilt", "power", "slip", "drag", "yaw", "dx", "dy", "amps", "amps_max", "down", "torque_max", "torque_rms")
+
+
+def short(v, digits=9):
+    """Fewer digits, smaller file. Nine are plenty: the test looks at six."""
+    if isinstance(v, dict):
+        return {k: short(x, digits) for k, x in v.items()}
+    if isinstance(v, (list, tuple, np.ndarray)):
+        return [short(x, digits) for x in v]
+    if isinstance(v, (bool, np.bool_)):
+        return bool(v)
+    if isinstance(v, (float, np.floating)):
+        return float(f"{v:.{digits}g}")
+    return int(v) if isinstance(v, np.integer) else v
+
+
+def metrics(M, seconds, r, i=0):
+    row = {k: M[k][i] for k in KEYS}
+    return dict(row, fell=bool(M["fell"][i]), score=float(w.score(r, {k: v[i:i + 1] for k, v in M.items() if isinstance(v, np.ndarray)}, seconds)[0]))
+
+
+def body(r):
+    m, d = r.model, w.mujoco.MjData(r.model)
+    d.qpos[:] = r.home
+    w.mujoco.mj_forward(m, d)
+    return dict(mass=r.mass, height=r.height, size=r.size, names=r.names, bodies=[m.body(b).name for b in range(m.nbody)], home=r.home, bent=r.bent, symmetric=r.symmetric,
+                body_mass=m.body_mass, body_inertia=m.body_inertia, body_ipos=m.body_ipos, armature=m.dof_armature[r.dadr], damping=m.dof_damping[r.dadr],
+                friction=m.dof_frictionloss[r.dadr], range=r.range, stall=r.stall, speed=r.speed, amps=r.amps, twin=r.twin, twin_sign=r.twin_sign, overlaps=r.overlaps,
+                feet=[[b, *p] for b, p, _ in r.feet], jac=r.jac, com=d.subtree_com[r.root], yaw0=float(np.arctan2(r.R0[1, 0], r.R0[0, 0])))
+
+
+BAD = [                          # drawings with a mistake: both tools must say the same
+    {"body": []}, {"name": "x", "wheels": 4, "body": [{}], "limbs": [{}]},
+    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"name": "leg"}]},
+    {"body": [{"shape": "blob"}], "limbs": [{"links": [{"to": [0, 0, -.1]}]}]},
+    {"body": [{"size": [.1, .1]}], "limbs": [{"links": [{"to": [0, 0, -.1]}]}]},
+    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"to": [0, 0, 0]}]}]},
+    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"to": [0, 0, -.1], "range": [10, 40]}]}]},
+    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"to": [0, 0, -.1], "servo": "MG90"}]}]},
+    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"to": [0, 0, -.1], "servo": {"torque": 1}}]}]},
+    {"body": [{"size": [.1, .1, .1], "color": "red"}], "limbs": [{"links": [{"to": [0, 0, -.1]}]}]},
+    {"body": [{"size": [.1, .1, .1]}], "travel": "up", "limbs": [{"links": [{"to": [0, 0, -.1]}]}]},
+    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"name": "tail", "on": "spine0", "links": [{"to": [0, 0, -.1]}]}]},
+    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"name": "a", "links": [{"to": [0, 0, -.1]}]}, {"name": "a", "links": [{"to": [0, 0, -.1]}]}]},
+    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"axis": "sideways", "to": [0, 0, -.1]}]}]},
+    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"to": "down"}]}]},
+]
+
+# every shape, `rotate`, `from`/`to`, `extra`, an explicit axis, a custom servo, straight legs to bend, and a limb on a limb
+ODD = {"name": "odd", "travel": "backward", "servo": {"torque": 1.2, "speed": 7, "mass": .04},
+       "body": [{"shape": "box", "size": [.12, .2, .05], "rotate": [10, 20, 30], "mass": .3}, {"shape": "cylinder", "from": [0, 0, 0], "to": [.05, .02, .06], "radius": .02},
+                {"shape": "ellipsoid", "size": [.05, .06, .07], "at": [0, 0, .05], "density": 300}, {"shape": "capsule", "radius": .01, "length": .06, "at": [.02, .01, .1], "rotate": [0, 90, 0]},
+                {"shape": "box", "from": [0, .1, 0], "to": [0, .14, .03], "radius": .004, "width": .03}],
+       "limbs": [{"name": f"l{i}", "mirror": True, "at": [x, .09, 0], "links": [
+           {"axis": [.2, 0, 1]}, {"axis": "pitch", "to": [0, 0, -.08], "range": [-60, 20], "servo": "STS3215"},
+           {"axis": "pitch", "to": [0, 0, -.08], "range": [-10, 80], "extra": [{"shape": "box", "size": [.02, .02, .02], "rotate": [0, 0, 45], "at": [0, .01, -.04]}]},
+           {"axis": "pitch", "range": [-50, 30], "foot": {"shape": "cylinder", "radius": .012, "length": .01}}]} for i, x in enumerate((-.05, .05))]
+       + [{"name": "horn", "on": "l00", "mirror": True, "at": [0, .02, .01], "links": [{"axis": "yaw", "to": [.02, 0, .03], "range": [0, 30], "mass": .004}]}]}
+
+
+class SameNumbers:
+    """The random numbers of web/engine.js. Give both tools the same ones and the whole search must come out the same."""
+
+    def __init__(self, seed):
+        h = seed
+
+        def mix():
+            nonlocal h
+            h = h + 0x9e3779b9 & ALL
+            t = h ^ h >> 16
+            t = t * 0x21f0aaad & ALL
+            t = (t ^ t >> 15) * 0x735a2d97 & ALL
+            return t ^ t >> 15
+        self.a, self.b, self.c, self.k, self.spare = mix(), mix(), mix(), 1, None
+        for _ in range(12):
+            self.int()
+
+    def int(self):
+        t = self.a + self.b + self.k & ALL
+        self.k = self.k + 1 & ALL
+        self.a = self.b ^ self.b >> 9
+        self.b = self.c + (self.c << 3) & ALL
+        self.c = ((self.c << 21 | self.c >> 11) & ALL) + t & ALL
+        return t
+
+    def one(self, a=0, b=1):
+        return a + (b - a) * ((self.int() >> 5) * 67108864 + (self.int() >> 6)) / 9007199254740992
+
+    def uniform(self, a=0, b=1, size=None):
+        return self.one(a, b) if size is None else np.array([self.one(a, b) for _ in range(size)])
+
+    def integers(self, n):
+        return int(self.one() * n)
+
+    def gauss(self):
+        if self.spare is not None:
+            v, self.spare = self.spare, None
+            return v
+        while True:
+            u, v = self.one(-1, 1), self.one(-1, 1)
+            s = u * u + v * v
+            if 0 < s < 1:
+                break
+        s = np.sqrt(-2 * np.log(s) / s)
+        self.spare = v * s
+        return u * s
+
+    def normal(self, mean=0, sd=1, size=None):
+        if (mean, sd) != (0, 1):         # sensor noise: the browser draws it elsewhere, and a robot without feedback does not feel it
+            return np.zeros(size)
+        return np.array([self.gauss() for _ in range(int(np.prod(size)))]).reshape(size)
+
+
+ALL = 0xffffffff
+
+
+@contextlib.contextmanager
+def same_numbers():
+    """itwalks.py with the browser's random numbers, drawn in the browser's order."""
+    keep = np.random.default_rng, w.CMA.ask, w.Trial.run
+
+    def ask(es):
+        es.Y = es.rng.normal(size=(es.pop, es.n)) @ es.B * es.D @ es.B.T
+        return es.x + es.sigma * es.Y
+
+    def run(trial, G_, seconds, n, rng, *a, **k):
+        M = keep[2](trial, G_, seconds, n, rng, *a, **k)
+        for _ in range(len(G_["freq"]) * n):      # the browser gives every walk a seed of its own
+            rng.int()
+        return M
+    # the browser stops a walk when the robot has fallen; here it slides on until all others are done. Stop counting there too
+    text, after = textwrap.dedent(inspect.getsource(w.Sim.run)), "x, y, z = cur[:, 1 + r.fq], cur[:, 2 + r.fq], cur[:, 3 + r.fq]\n"
+    assert text.count(after) == 1 and text.count("dx=x - x0, dy=y - y0") == 1, "Sim.run has changed: look at this again"
+    space = dict(vars(w))
+    exec(text.replace(after, after + "        hx, hy = (np.where(alive, x, hx), np.where(alive, y, hy)) if k else (x, y)\n").replace("dx=x - x0, dy=y - y0", "dx=hx - x0, dy=hy - y0"), space)
+    old, w.Sim.run = w.Sim.run, space["run"]
+    np.random.default_rng, w.CMA.ask, w.Trial.run = SameNumbers, ask, run
+    try:
+        yield
+    finally:
+        np.random.default_rng, w.CMA.ask, w.Trial.run = keep
+        w.Sim.run = old
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("--threads", type=int, default=3)
+    a.add_argument("--walks", type=int, default=3000)
+    a = a.parse_args()
+    out = dict(version=w.__version__, robots={})
+    for name in ROBOTS:
+        r = w.load_robot(name)
+        rng = np.random.default_rng(5)
+        o = body(r)
+        S = w.seeds(r, len(r.feet) < 4, 3.0)
+        o["seeds"] = [dict(label=lab, mode=lay.mode, dim=lay.dim, x=x, gait={k: lay.expand(x + .1, 3.0)[k][0] for k in ("off", "sin", "cos", "freq")}) for lab, lay, x in S[:3]]
+        gait = w.train(r, a.walks, len(r.feet) < 4, 0, a.threads, log=lambda s: None)
+        gait.pop("history")
+        o["gait"] = gait
+        # the same walk in four settings
+        world = dict(friction=.7, mass=rng.uniform(.85, 1.15, r.model.nbody).round(4), motor=rng.uniform(.8, 1, r.nu).round(4))
+
+        def changed(m):
+            m = m.__copy__()
+            m.geom_friction[:, 0] = world["friction"]
+            m.body_mass[:] *= world["mass"]
+            m.body_inertia[:] *= world["mass"][:, None]
+            m.actuator_forcerange[:] *= world["motor"][:, None]
+            m.actuator_gainprm[:, 0] *= world["motor"]
+            m.actuator_biasprm[:, 1] *= world["motor"]
+            return m
+        o["world"], o["runs"] = world, {}
+        g = w.as_batch(gait)
+        for key, rob, sec, k in (("ideal", r, 10.0, {}), ("world", r, 5.0, dict(models=[changed(r.model)], latency=np.array([2]))),
+                                 ("loose", w.with_play(r, 2.0, fine=False), 5.0, dict(latency=np.array([1]))), ("fine_loose", w.with_play(r, 2.0), 2.0, {}),
+                                 ("push", r, 4.0, dict(push={125: np.array([[.1, -.05]])}))):
+            sim = w.Sim(rob, a.threads)
+            o["runs"][key] = metrics(sim.run(g, sec, **k), sec, r)
+            sim.close()
+        o["power"] = w.power_plan(r, o["runs"]["ideal"]["amps"], o["runs"]["ideal"]["amps_max"])
+        o["weights"] = w.weights(r)
+        o["sketch"] = w.sketch(r, gait)
+        if name in ("dog", "biped"):          # and one that can be steered
+            steer = dict(back=.7, side=0.0 if name == "dog" else .35, turn=1.0, waves=rng.uniform(-.3, .3, (3, 5, r.nu)).round(4))
+            o["steered"] = dict(drive=steer, sketch=w.sketch(r, dict(gait, drive=steer)))
+        # steering: the basis (each change as its size and its product with a ramp), and a ride with a new command every second
+        even, odd = w.steer_basis(r, gait)
+        ramp = np.linspace(-1, 1, 5 * r.nu)
+        o["basis"] = [[[np.linalg.norm(b), b.ravel() @ ramp] for b in B] for B in (even, odd)]
+        ride = [[1, 0, 1, 1], [0, 1, 0, 1], [-.7, 0, 0, 1], [0, 0, 0, 0], [1, 0, -.5, 1]]
+        sim = w.Sim(r, a.threads)
+        g["D"] = np.stack([even[0], odd[0], odd[1]])[None]
+        o["ride"] = dict(stick=ride, **metrics(sim.run(g, 5.0, drive=w.commands(np.repeat(np.array(ride, float), 50, 0)[:, None], 250)), 5.0, r))
+        sim.close()
+        L = w.live(r, gait)
+        o["live"] = {k: L[k] for k in ("root", "fq", "fv", "yaw0", "height", "mass", "qpos", "lo", "hi", "qadr", "dadr", "amps", "idle", "volts", "balls", "ball")}
+        meshes, st = [], np.tile(r.start_state(), (30, 1))
+        sc = w.scene_robot(r, st, [], meshes)
+        o["scene"] = {k: sc[k] for k in ("nb", "root", "geoms", "color")} | dict(feet=[f["name"] for f in sc["feet"]])
+        out["robots"][name] = o
+        print(name, f"{o['runs']['ideal']['distance'] / 10:.2f} m/s", flush=True)
+    dog = w.load_robot("dog")
+    with same_numbers():
+        g = w.train(dog, 800, False, 3, a.threads, log=lambda s: None)
+        drive = w.learn_steering(dog, short(out["robots"]["dog"]["gait"]), a.threads)
+        drive.pop("seconds")
+    out["steer"] = dict(robot="dog", drive=drive)
+    out["search"] = dict(robot="dog", budget=800, seed=3, idea=g["idea"], evals=g["evals"], score=g["score"], best=[h[1] for h in g["history"]], freq=g["freq"], sin=g["sin"], off=g["off"])
+    out["odd"] = dict(robot=ODD, body=body(w.Robot(ODD)))
+    out["bad"] = []
+    for b in BAD:
+        try:
+            w.Robot(b)
+            raise SystemExit(f"this robot should not work: {b}")
+        except (w.Problem, ValueError, KeyError, TypeError) as e:
+            out["bad"].append([b, str(e) if isinstance(e, w.Problem) else None])      # None: Python has no message of its own
+    base = dict(distance_10s=2.0, speed=.2, load=dict(a=.2, b=.3), fell=False, disturbed=dict(walked=95, worlds=100), fine_physics=dict(distance=1.9, fell=False),
+                play={"2": .18, "4": .1}, trunk_drags=0, slip=.01)
+    out["judge"] = []
+    for change in ({}, dict(fell=True), dict(distance_10s=.05, speed=.005), dict(disturbed=dict(walked=40, worlds=100)), dict(fine_physics=dict(distance=.4, fell=False)),
+                   dict(play={"2": 0.0, "4": 0.0}, load=dict(a=.4, b=.555)), dict(play={"2": .05, "4": 0.0}, trunk_drags=.2, slip=.3),
+                   dict(power=dict(ten_minutes=dict(grams=420)), weights=dict(trunk=.2), spare_kg=.15)):
+        res = {**base, **change}
+        out["judge"].append([res, w.judge(dog, res)])
+    text = json.dumps(short(out), separators=(",", ":"))
+    (HERE / "reference.json").write_text(text + "\n")
+    print(f"reference.json: {len(text) / 1000:.0f} KB")
+
+
+if __name__ == "__main__":
+    main()

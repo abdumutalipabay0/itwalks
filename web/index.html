@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>itwalks: teach a robot to walk, in your browser</title>
+<meta name="description" content="Pick an animal, change its legs, its weight and its servos, and press the button. It learns to walk in a physics simulation in your browser. Then drive it, and take the Arduino sketch with you. Free and open source.">
+<meta name="theme-color" content="#e9edf1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<link rel="modulepreload" href="lab.js"><link rel="modulepreload" href="start.js"><link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="scene.js">
+</head><body data-mode="design">
+<main id="stage">
+ <div id="view"><canvas id="gl" aria-label="3D view of the robot; drag to look around, scroll to zoom"></canvas>
+  <div id="tags" aria-hidden="true"></div>
+  <svg id="band" aria-hidden="true"><g hidden><line stroke-linecap="round" stroke="#e4572e"/><circle r="5" fill="#e4572e"/><circle r="11" fill="none" stroke="#e4572e" stroke-width="2.5"/><text font-size="13" font-weight="600" fill="#1b1f27"></text></g></svg>
+  <dl id="meters" class="card on-drive"><div><dt>Speed</dt><dd id="mSpeed">0.00 m/s</dd></div><div><dt>Walked</dt><dd id="mWay">0.00 m</dd></div><div id="mAmpsBox"><dt>Current</dt><dd id="mAmps">0.0 A</dd></div><div id="mLoadBox" title="Share of its stall torque, averaged over 2 seconds. A hobby servo can hold about a third for long."><dt>Hottest servo</dt><dd id="mLoad">0%</dd></div></dl>
+  <div id="feet" class="card on-drive"><b>Feet on the ground</b><canvas width="400" height="100"></canvas></div>
+  <p id="caption"></p>
+  <p id="say" role="status"></p>
+ </div>
+ <div id="drive" class="card on-drive">
+  <div id="pad" role="group" aria-label="Steering">
+   <button data-go="sl" aria-label="Step left" title="Step left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><small>Q</small></button>
+   <button data-go="f" aria-label="Walk forward" title="Walk forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><small>W</small></button>
+   <button data-go="sr" aria-label="Step right" title="Step right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><small>E</small></button>
+   <button data-go="l" aria-label="Turn left" title="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 7.2A7.5 7.5 0 1 1 5 14.5M5.5 3v5h5"/></svg><small>A</small></button>
+   <button data-go="b" aria-label="Walk back" title="Walk back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><small>S</small></button>
+   <button data-go="r" aria-label="Turn right" title="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 7.2A7.5 7.5 0 1 1 5 14.5M5.5 3v5h5" transform="matrix(-1 0 0 1 24 0)"/></svg><small>D</small></button>
+  </div>
+  <div id="acts"><div><button id="ball" class="dark">Throw a ball</button><button id="go">Stop</button><button id="more" aria-expanded="false" aria-controls="tune">Tune</button></div><p id="hint"></p></div>
+  <div id="tune"><label>Weight on its back<output id="oWeight">none</output><input id="weight" type="range" min="0" max="100" step="5" value="0"></label><label>Grip<output id="oGrip">1.00</output><input id="grip" type="range" min="0.2" max="1.2" step="0.05" value="1"></label><label>Motor strength<output id="oMotor">100%</output><input id="motor" type="range" min="40" max="100" step="5" value="100"></label></div>
+ </div>
+</main>
+<aside id="side">
+ <header><a id="home" href="./"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4572e"/><path d="M7 25l4-8-2-6h14l-2 6 4 8" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>itwalks</a><a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a></header>
+
+ <section id="design" class="in-design">
+  <h1>Teach a robot to walk</h1>
+  <p class="lead">Pick an animal, change it, press the button. It learns right here in your browser, by trying thousands of walks.</p>
+  <div id="zoo" role="radiogroup" aria-label="Animal"></div>
+  <div id="knobs">
+   <div class="row" id="legsRow"><span id="legsLabel">Legs</span><div id="legs" class="seg" role="radiogroup" aria-labelledby="legsLabel"></div></div>
+   <label class="slide" id="legRow">Leg length<output id="oLeg"></output><input id="leg" type="range" min="0.6" max="1.6" step="0.05" value="1"></label>
+   <label class="slide">Body length<output id="oSize"></output><input id="size" type="range" min="0.6" max="1.8" step="0.05" value="1"></label>
+   <label class="slide">Body and battery weigh<output id="oLoad"></output><input id="load" type="range" min="0.4" max="3" step="0.05" value="1"></label>
+   <div class="row"><label for="servo">Servos</label><select id="servo"></select></div>
+   <div class="row"><label for="name">Name</label><span class="pair"><input id="name" type="text" maxlength="40" autocomplete="off" spellcheck="false"><input id="color" type="color" aria-label="Color"></span></div>
+  </div>
+ </section>
+
+ <section id="json" class="in-json">
+  <h1>The robot as JSON</h1>
+  <p class="lead">Drawn in its standing pose, in meters: x is forward, y is left, z is up. <a href="https://github.com/abdumutalipabay0/itwalks/blob/main/skills/itwalks/SKILL.md">The format</a></p>
+  <p id="codeSays" role="status"></p>
+  <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="robot.json" aria-describedby="codeSays"></textarea>
+ </section>
+
+ <section id="learn" class="in-learn" aria-live="off">
+  <h1 id="learnTitle">Learning to walk</h1>
+  <p class="lead" id="learnLead"></p>
+  <dl class="big"><div><dt>Walks tried</dt><dd id="lWalks">0</dd></div><div><dt>Seconds</dt><dd id="lSec">0</dd></div><div><dt>Speed now</dt><dd id="lSpeed">0.00<small> m/s</small></dd></div></dl>
+  <div id="track"><i></i></div>
+  <ol id="steps"></ol>
+  <figure><canvas id="chart" role="img" aria-label="Speed of the walks tried so far"></canvas><figcaption>Every dot is a walk it tried: the higher, the faster. The line follows the best of each round. It drops when the worlds get harder: a walk that lasts beats a fast one.</figcaption></figure>
+ </section>
+
+ <section id="result" class="in-result">
+  <p id="verdict"></p>
+  <h1 id="rTitle"></h1>
+  <p class="lead" id="rLead"></p>
+  <div id="problems"></div>
+  <div class="take"><button id="link" class="dark">Copy link</button><button id="sketch">Arduino sketch</button><button id="file">robot.json</button></div>
+  <p class="small" id="takeSays">The link opens this robot, already walking. There is no server: the robot is in the link itself.</p>
+  <dl id="facts"></dl>
+ </section>
+
+ <div id="stats" class="in-design in-json"><div><b id="sMass"></b><span>in all</span></div><div><b id="sServos"></b><span id="sKind">servos</span></div><div id="sLoadBox" title="The hardest working servo, standing still, against its stall torque. About a third is the most it can hold for long."><b id="sLoad"></b><span>load at rest</span></div></div>
+
+ <div id="act">
+  <div id="notes" class="in-design in-json" role="status"></div>
+  <div class="in-design in-json"><button id="teach" class="go">Teach it to walk</button><p class="small"><span id="teachSays"></span> <button id="edit" class="text">Edit the JSON</button></p></div>
+  <div class="in-learn"><button id="stop">Stop</button><button id="enough" hidden>Good enough, take the best</button></div>
+  <div class="in-result"><button id="change" class="go">Change it</button><button id="again">Teach it again</button></div>
+ </div>
+ <footer>This is a simulation. No real robot has been built from it yet, so treat a good result as a reason to build a prototype. <a href="https://github.com/abdumutalipabay0/itwalks">itwalks</a> is also a command line tool and a skill for coding agents: it finds the smallest servo that works, climbs stairs, reads URDF files and records video.</footer>
+</aside>
+<noscript>This page needs JavaScript: the robot learns in your browser.</noscript>
+<script type="module" src="lab.js"></script>
+</body></html>
