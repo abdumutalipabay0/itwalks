@@ -3,7 +3,7 @@
 
    entry: one racer, made by entry() from a row of engine.compare: {servo, mass, cooks, gait, result, distances: [meters in 10 s, one per changed world, 0 if it
    fell]}. Without a gait it was out before it could learn: too weak to stand. */
-import {Walker, SERVOS, EXAM} from './engine.js'
+import {Walker, SERVOS, EXAM, servo} from './engine.js'
 import {pose, poses, mul, clip, flatShape} from './scene.js'
 import {TICK} from './drive.js'
 
@@ -15,7 +15,8 @@ export const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255
 // ------------------------------------------------------------------ servos
 
 export const servoName = s => typeof s === 'string' ? Object.keys(SERVOS).find(k => k.toLowerCase() === s.toLowerCase()) || s : s?.name || 'custom'
-export const servoData = s => typeof s === 'string' ? SERVOS[servoName(s)] : s
+/** Its numbers, also for a known one that is given with a test of its own. */
+export const servoData = s => typeof s === 'string' ? SERVOS[servoName(s)] : s?.test ? servo(s) : s
 /** A weight on an arm: grams at centimeters from the shaft -> newton meters. */
 export const lifted = (g, cm) => g / 1000 * 9.80665 * cm / 100
 /** What a shop page says (kg cm, seconds per 60 degrees, grams) -> a servo for robot.json. */

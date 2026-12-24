@@ -15,7 +15,7 @@ export function limits(o) {
   const name = (v, what) => { if (v !== undefined && !(typeof v === 'string' && NAME.test(v))) throw new Problem(`${what} must be 1 to 40 letters, digits, spaces or . , ' ( ) + - _`) }
   name(o.name, 'the name')
   if (o.about !== undefined && !(typeof o.about === 'string' && o.about.length <= 200)) throw new Problem('`about` must be a text of at most 200 letters')
-  const servo = s => { if (isObject(s)) { name(s.name, 'a servo name'); if (s.bus !== undefined && !['feetech', 'dynamixel'].includes(s.bus)) throw new Problem('servo bus must be "feetech" or "dynamixel"'); if (s.size !== undefined && !(Array.isArray(s.size) && s.size.length === 3 && s.size.every(v => finite(v, 1) && v > 0))) throw new Problem('servo size must be 3 numbers in meters') } }
+  const servo = s => { if (isObject(s)) { name(s.name, 'a servo name'); name(s.test, 'a servo test'); if (s.basis !== undefined && !['measured', 'similar', 'listed', 'yours'].includes(s.basis)) throw new Problem('servo basis must be measured, similar, listed or yours'); if (s.bus !== undefined && !['feetech', 'dynamixel', 'hiwonder'].includes(s.bus)) throw new Problem('servo bus must be "feetech", "dynamixel" or "hiwonder"'); if (s.size !== undefined && !(Array.isArray(s.size) && s.size.length === 3 && s.size.every(v => finite(v, 1) && v > 0))) throw new Problem('servo size must be 3 numbers in meters') } }
   servo(o.servo)
   for (const l of Array.isArray(o.limbs) ? o.limbs : []) if (isObject(l)) {
     name(l.name, 'a limb name'); servo(l.servo); list(l.links, 12, 'links in one limb')
@@ -29,7 +29,7 @@ const SHAPE = {shape: 'text', size: 'vec', at: 'vec', to: 'vec', from: 'vec', ro
 const pick = {
   text: v => typeof v === 'string' && v.length <= 200 ? v : undefined, num: v => finite(v) ? v : undefined, flag: v => typeof v === 'boolean' ? v : undefined,
   vec: v => Array.isArray(v) && v.length <= 3 && v.every(x => finite(x)) ? [...v] : undefined, axis: v => pick.text(v) ?? pick.vec(v),
-  servo: v => isObject(v) ? copy(v, {torque: 'num', speed: 'num', mass: 'num', volts: 'num', amps: 'num', size: 'vec', bus: 'text', name: 'text'}) : pick.text(v),
+  servo: v => isObject(v) ? copy(v, {torque: 'num', speed: 'num', mass: 'num', volts: 'num', amps: 'num', size: 'vec', bus: 'text', name: 'text', lift: 'num', basis: 'text', test: 'text'}) : pick.text(v),
   shape: v => isObject(v) ? copy(v, SHAPE) : undefined, shapes: v => Array.isArray(v) ? v.slice(0, 61).map(pick.shape) : undefined,
   link: v => isObject(v) ? copy(v, {...SHAPE, axis: 'axis', range: 'vec', servo: 'servo', foot: 'shape', extra: 'shapes'}) : undefined, links: v => Array.isArray(v) ? v.slice(0, 13).map(pick.link) : undefined,
   limb: v => isObject(v) ? copy(v, {name: 'text', mirror: 'flag', at: 'vec', on: 'text', color: 'text', servo: 'servo', links: 'links'}) : undefined, limbs: v => Array.isArray(v) ? v.slice(0, 25).map(pick.limb) : undefined,

@@ -34,27 +34,48 @@ export function looping(parts, facts, L) {
   }}
 }
 
-/** The robot on its own servos in the physics engine, told to stand still. Weak servos let it sink, so you see it before you read it. */
-export function resting(mj, parts, facts, calm) {
-  const nb = facts.bodies.xpos.length / 3, w = new Walker(mj, {...facts.live, xml: still(facts.live.xml), balls: []}), k = w.model, F = k.geom_friction, was = F.slice(), mass = k.body_mass.slice(), high = facts.live.qpos[2], names = facts.live.names
-  let A = poses(w.xpos, w.xquat, nb), B = A, acc = 0, t = 0, asked = false, load = 1
-  const sunk = () => w.qpos[2] < EXAM.held * high, step = () => { w.step([0, 0, 0, 0]); t += TICK }
-  const begin = () => { k.body_mass.set(mass.map(v => load * v)); w.reset(); w.stick = [0, 0, 0, 0]; t = acc = 0; A = B = poses(w.xpos, w.xquat, nb) }
+/** The robot on its own servos in the physics engine, told to stand still. Weak servos let it sink, so you see it before you read it.
+    from: another one of these that stood here before; the new robot starts in its pose, so that a moving slider does not make it jump. */
+export function resting(mj, parts, facts, calm, from) {
+  const nb = facts.bodies.xpos.length / 3, w = new Walker(mj, {...facts.live, xml: still(facts.live.xml), balls: []}), k = w.model, {nu} = k, F = k.geom_friction, was = F.slice(), mass = k.body_mass.slice(), root = facts.live.root ?? 1, high = facts.live.qpos[2], names = facts.live.names
+  const inertia = k.body_inertia.slice(), motor = {force: k.actuator_forcerange.slice(), gain: k.actuator_gainprm.slice(), bias: k.actuator_biasprm.slice()}, ng = motor.gain.length / nu, nbias = motor.bias.length / nu
+  let A = poses(w.xpos, w.xquat, nb), B = A, acc = 0, t = 0, asked = false, load = 1, more = 0, strength = 1, low = 0, slick = false
+  const sunk = () => w.qpos[2] < EXAM.held * high, step = () => { w.step([0, 0, 0, 0]); t += TICK; low = sunk() ? low + TICK : 0 }
+  const weigh = () => {                       // more: kilograms in the trunk on top of the model; load: the exam's "heavier than drawn"
+    const now = Math.max(.02 * mass[root], mass[root] + more), q = now / mass[root]
+    k.body_mass.set(mass.map((v, b) => load * (b === root ? now : v))); k.body_inertia.set(inertia.map((v, i) => load * (Math.floor(i / 3) === root ? q * v : v)))
+  }
+  const weaken = () => { for (let j = 0; j < nu; j++) { k.actuator_gainprm[j * ng] = motor.gain[j * ng] * strength; k.actuator_biasprm[j * nbias + 1] = motor.bias[j * nbias + 1] * strength; for (const i of [2 * j, 2 * j + 1]) k.actuator_forcerange[i] = motor.force[i] * strength } }
+  const floor = () => { for (let i = 0; i < F.length; i += 3) F[i] = slick ? EXAM.no_grip : was[i] }
+  const begin = () => { weigh(); w.reset(); w.stick = [0, 0, 0, 0]; t = acc = low = 0; A = B = poses(w.xpos, w.xquat, nb) }
+  if (from?.pose.length === w.qpos.length) {  // the same joints: keep the pose, at the height that fits the new legs
+    const q = from.pose; w.qpos.set(q); w.qpos[2] = q[2] * high / from.high; w.data.ctrl.set(facts.live.qadr.map(a => facts.live.qpos[a])); mj.mj_forward(k, w.data); w.stick = [0, 0, 0, 0]; A = B = poses(w.xpos, w.xquat, nb)
+  }
   return {
-    get sunk() { return sunk() }, get heavy() { return load > 1 }, get age() { return t },
-    /** The exam says that it sinks, slips: only where the floor has no grip. Some hold it just as drawn, but not every copy: find out how much heavier it
-        has to be, within the exam's 20%, and show that one. */
+    get sunk() { return sunk() }, get age() { return t }, get low() { return low }, get pose() { return Array.from(w.qpos) }, high,
+    /** How much heavier than drawn it is shown: 0, .1 or .2. */
+    get extra() { return +(load - 1).toFixed(2) }, get slick() { return slick },
+    /** Change it while it stands there: kilograms more or less in the trunk, and what is left of the servos' strength. */
+    tune(o) { if (o.more !== undefined) more = o.more; if (o.strength !== undefined) strength = o.strength; load = 1; slick = false; floor(); weigh(); weaken(); asked = false; t = Math.min(t, 2) },
+    /** Put it back on its feet, as a hand would. */
+    lift() { asked = slick = false; load = 1; floor(); begin(); if (calm) { while (t < 4) step(); A = B = poses(w.xpos, w.xquat, nb) } },
+    /** The exam says that it sinks. Some hold it just as drawn, but not every copy of them on every floor: find the smallest change, within the exam's, that
+        brings this one down, and show that. slips: it sinks only where the floor has no grip. */
     fail(slips) {
       if (asked) return
       asked = true
-      if (slips) for (let i = 0; i < F.length; i += 3) F[i] = EXAM.no_grip
-      for (load of [1, 1 + EXAM.mass / 2, 1 + EXAM.mass]) { begin(); while (t < 4 && !sunk()) step(); if (sunk()) break }
-      if (!sunk()) load = 1
+      if (sunk()) return                      // it lies there already
+      search: for (slick of slips ? [true] : [false, true]) for (load of [1, 1 + EXAM.mass / 2, 1 + EXAM.mass]) { floor(); begin(); while (t < 4 && !sunk()) step(); if (sunk()) break search }
+      if (!sunk()) { load = 1; slick = false; floor() }
       begin()
       if (calm) { while (t < 4) step(); A = B = poses(w.xpos, w.xquat, nb) }
     },
     /** Where a joint is, for a label. */
     spot(name) { const j = k.actuator_trnid[2 * names.indexOf(name)], x = w.data.xanchor; return [x[3 * j], x[3 * j + 1], x[3 * j + 2]] },
+    /** Matrix of the trunk as it is drawn, for what lies on it. */
+    get trunk() { return pose(A, nb, B, clip(acc / TICK, 0, 1))[root] },
+    /** A nudge with a finger. */
+    push(x, y) { w.push(x, y); t = Math.min(t, 6) },
     frame(dt) {
       acc += Math.min(dt, .06)
       while (acc >= TICK) { acc -= TICK; A = B; if (t < 12) { step(); B = poses(w.xpos, w.xquat, nb) } }      // by then nothing moves any more

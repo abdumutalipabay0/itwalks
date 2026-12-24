@@ -1,0 +1,82 @@
+name: I tested a servo
+description: You hung a weight on a servo. Give the number to everybody who wants to build with it.
+title: "Servo test: "
+labels: [servo-test]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. A servo that lifts little is as useful to know as a strong one. How to test: [the sheet](https://abdumutalipabay0.github.io/itwalks/test-your-servo.html).
+        Nothing is refused here. If a number looks odd, we ask.
+  - type: input
+    id: servo
+    attributes:
+      label: Which servo?
+      description: The name on its label, also if you think it is a copy.
+      placeholder: MG996R
+    validations:
+      required: true
+  - type: input
+    id: lifts
+    attributes:
+      label: Heaviest weight it lifted, three tries, in grams
+      description: Bottle, water and string together, on a kitchen scale.
+      placeholder: 620, 600, 640
+    validations:
+      required: true
+  - type: input
+    id: arm
+    attributes:
+      label: Distance from the shaft to the string, in cm
+      placeholder: "10"
+    validations:
+      required: true
+  - type: input
+    id: volts
+    attributes:
+      label: Volts at the plug while it lifts
+      description: Without a meter, write what your supply says, like "5 V adapter, not measured".
+      placeholder: "5.0"
+    validations:
+      required: true
+  - type: input
+    id: copies
+    attributes:
+      label: How many copies did you test?
+      placeholder: "1"
+    validations:
+      required: true
+  - type: input
+    id: stick
+    attributes:
+      label: "The stick: weight in grams and length in cm"
+      placeholder: 8 g, 15 cm
+  - type: input
+    id: shop
+    attributes:
+      label: Shop and month
+      description: Copies differ from shop to shop. Leave out your order number and your name.
+      placeholder: AliExpress, November 2026
+  - type: input
+    id: amps
+    attributes:
+      label: Amps at the heaviest lift
+      description: Only if you have a meter in the line.
+  - type: input
+    id: speed
+    attributes:
+      label: Seconds for 60 degrees, without load and with half the heaviest load
+      description: Only if you filmed it.
+      placeholder: 0.19 and 0.30
+  - type: textarea
+    id: note
+    attributes:
+      label: Anything else?
+      description: A photo of the label and of the setup helps most.
+  - type: checkboxes
+    id: mine
+    attributes:
+      label: Before you send it
+      options:
+        - label: I measured this myself, and anybody may use these numbers.
+          required: true

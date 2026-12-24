@@ -22,6 +22,7 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
   const views = () => { q = d.qpos; v = d.qvel; c = d.ctrl; f = d.actuator_force; xp = d.xpos; xq = d.xquat; xi = d.xipos; xm = d.xmat; xf = d.xfrc_applied }, sure = () => { if (!q.length) views() }
   views()
   let P = [null, null], now = null, acc = 0, k = 0, all = 0, stick = [1, 0, 0, 1], ref = 0, yaw = 0, face = 0, bad = 0, down = 0, walked = 0, mark = null, trail = [], faces = [], ampSum = 0, ampN = 0, peak = 0, extra = 0, slab = null, pull = null, hover = null, calm = 0, thrown = 0, load = 0
+  const full = L.full || L.stall              // heat and current are counted against this
   const heat = new Float64Array(nu), held = new Map(), on = feet.map(() => new Uint8Array(80)), mBall = scene.vao(shape(2, [L.ball])), mBox = scene.vao(shape(6, [1, 1, 1]))
   const arrow = scene.vao(flatShape([[-.6, 1], [-.6, .45], [.6, 0], [.6, 0], [-.6, .45], [0, 0], [-.6, -1], [.6, 0], [-.6, -.45], [.6, 0], [0, 0], [-.6, -.45]]))
   const read = () => poses(xp, xq, nb)
@@ -73,7 +74,7 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
     for (let n = 0; n < nsub; n++) {
       if (pull) tug()
       mj.mj_step(m, d); sure()
-      for (let j = 0; j < nu; j++) { const T = clip(f[j] - L.stall[j] / L.speed[j] * v[L.dadr[j]], -L.stall[j], L.stall[j]); tq[j] += T * T / nsub; if (L.amps) A += L.amps[j] * (L.idle + (1 - L.idle) * Math.abs(T) / L.stall[j]) / nsub }
+      for (let j = 0; j < nu; j++) { const T = clip(f[j] - L.stall[j] / L.speed[j] * v[L.dadr[j]], -L.stall[j], L.stall[j]); tq[j] += T * T / nsub; if (L.amps) A += L.amps[j] * (L.idle + (1 - L.idle) * Math.abs(T) / full[j]) / nsub }
     }
     k++; all++; P = [P[1], read()]
     let sane = d.time > t0
@@ -108,7 +109,7 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
     const share = 1 - Math.exp(-k * TICK / 2), amps = ampN ? ampSum / ampN : 0
     let hot = 0
     load = 0; ampSum = ampN = 0
-    for (let j = 0; j < nu; j++) { const x = Math.sqrt(heat[j] / share) / L.stall[j]; if (x > load) { load = x; hot = j } }
+    for (let j = 0; j < nu; j++) { const x = Math.sqrt(heat[j] / share) / full[j]; if (x > load) { load = x; hot = j } }
     ui.meters({speed: Math.hypot(b[0] - a[0], b[1] - a[1]) / n / TICK, way: walked, amps: L.amps ? amps : null, peak, load, servo: L.names[hot]})
   }
   const face_ = () => { const h = new Set(held.values()); ui.pad({can, on: cruise ? new Set(['f']) : h, going: cruise || h.size > 0}) }

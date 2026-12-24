@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>itwalks: which servos does my walking robot need?</title>
-<meta name="description" content="Set the size and the weight of your robot. Copies of it on different hobby servos learn to walk in your browser, then race, and you see the lightest servo that does the job. Drive it, and take the Arduino sketch with you. Free and open source.">
+<title>itwalks: will these servos carry your walking robot?</title>
+<meta name="description" content="Say what you are building and which servo you have in mind. See how heavy a robot dog, spider or hexapod may be on those servos, what weak copies and a small battery change, and how many amps it needs. A simulation in your browser, free and open source.">
 <meta name="theme-color" content="#e9edf1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="lab.css"><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="modulepreload" href="lab.js"><link rel="modulepreload" href="start.js"><link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="race.js"><link rel="modulepreload" href="scene.js">
+<link rel="modulepreload" href="lab.js"><link rel="modulepreload" href="ask.js"><link rel="modulepreload" href="chart.js"><link rel="modulepreload" href="start.js"><link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="race.js"><link rel="modulepreload" href="scene.js">
 </head><body data-mode="design">
 <main id="stage">
  <div id="view"><canvas id="gl" aria-label="3D view of the robot; drag to look around, scroll to zoom"></canvas>
-  <div id="tags" aria-hidden="true"></div>
+  <svg id="lead" aria-hidden="true" hidden><path/><circle r="7"/></svg><div id="tags" aria-hidden="true"></div>
   <svg id="band" aria-hidden="true"><g hidden><line stroke-linecap="round" stroke="#e4572e"/><circle r="5" fill="#e4572e"/><circle r="11" fill="none" stroke="#e4572e" stroke-width="2.5"/><text font-size="13" font-weight="600" fill="#1b1f27"></text></g></svg>
   <dl id="meters" class="card on-drive"><div><dt>Speed</dt><dd id="mSpeed">0.00 m/s</dd></div><div><dt>Walked</dt><dd id="mWay">0.00 m</dd></div><div id="mAmpsBox"><dt>Current</dt><dd id="mAmps">0.0 A</dd></div><div id="mLoadBox" title="Share of its stall torque, averaged over 2 seconds. A hobby servo can hold about a third for long."><dt>Hottest servo</dt><dd id="mLoad">0%</dd></div></dl>
   <div id="feet" class="card on-drive"><b>Feet on the ground</b><canvas width="400" height="100"></canvas></div>
@@ -21,7 +21,7 @@
  <section id="sample" class="card" aria-labelledby="sampleHead" hidden>
   <p><b class="pill">Example</b> <span id="sampleAsk"></span></p>
   <h2 id="sampleHead"></h2><p id="sampleWhy"></p>
-  <div><button type="button" id="sampleAll">See all numbers</button><button type="button" id="samplePause" class="text" hidden>Pause</button></div>
+  <div><button type="button" id="sampleAll">See all numbers</button><button type="button" id="samplePause" class="text" hidden>Pause</button><button type="button" id="sampleEnd" class="text">Close</button></div>
  </section>
  <div id="drive" class="card on-drive">
   <div id="pad" role="group" aria-label="Steering">
@@ -40,17 +40,34 @@
  <header><a id="home" href="./"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4572e"/><path d="M7 25l4-8-2-6h14l-2 6 4 8" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>itwalks</a><a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a></header>
 
  <section id="design" class="in-design">
-  <h1>Find the servos for your walking robot</h1>
-  <p class="lead">Give it your size and weight. Copies on different servos learn to walk right here in your browser, then race.</p>
-  <div id="zoo" role="radiogroup" aria-label="Animal"></div>
-  <div id="knobs">
-   <div class="row" id="legsRow"><span id="legsLabel">Legs</span><div id="legs" class="seg" role="radiogroup" aria-labelledby="legsLabel"></div></div>
-   <label class="slide" id="legRow">Leg length<output id="oLeg"></output><input id="leg" type="range" min="0.6" max="1.6" step="0.05" value="1"></label>
-   <label class="slide">Body length<output id="oSize"></output><input id="size" type="range" min="0.6" max="1.8" step="0.05" value="1"></label>
-   <label class="slide">Body and battery weigh<output id="oLoad"></output><input id="load" type="range" min="0.4" max="3" step="0.05" value="1"></label>
-   <div class="row"><label for="servo">Servos</label><select id="servo"></select></div>
-   <div class="row"><label for="name">Name</label><span class="pair"><input id="name" type="text" maxlength="40" autocomplete="off" spellcheck="false"><input id="color" type="color" aria-label="Color"></span></div>
-  </div>
+  <h1>Will these servos carry your robot?</h1>
+  <div id="when" class="seg" role="radiogroup" aria-label="Where are you?"><button type="button" role="radio" aria-checked="true" data-built="">Planning it</button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-built="1">Built it, and it&nbsp;…</button></div>
+  <div id="symptoms" role="radiogroup" aria-label="Built it, and it" hidden></div>
+
+  <div class="q"><b id="q1">What is it?</b><div id="zoo" role="radiogroup" aria-labelledby="q1"></div></div>
+
+  <div class="q"><label for="servo"><b>Which servo?</b></label>
+   <div class="find"><input id="servo" type="text" role="combobox" aria-expanded="false" aria-controls="servoList" aria-autocomplete="list" aria-describedby="servoSays" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="MG996R, or 20kg"><div id="servoList" role="listbox" tabindex="-1" aria-label="Servos" hidden></div></div>
+   <p class="small" id="servoSays"></p>
+   <details id="lift"><summary>I tested mine</summary><p>It lifted <input id="liftG0" type="number" inputmode="decimal" min="1" max="100000" step="any" aria-label="grams"> g at <input id="liftCm0" type="number" inputmode="decimal" min="0.5" max="100" step="any" value="10" aria-label="centimeters from the shaft"> cm</p><p class="small"><a href="test-your-servo.html" class="keep">How to test it with a bottle of water</a>, in about 20 minutes.</p></details></div>
+
+  <div class="q"><label for="supply"><b>What powers it?</b> <span>optional</span></label>
+   <div class="find"><input id="supply" type="text" role="combobox" aria-expanded="false" aria-controls="supplyList" aria-autocomplete="list" aria-describedby="supplySays" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="4 AA, or 2S LiPo 2200 mAh"><div id="supplyList" role="listbox" tabindex="-1" aria-label="Supplies" hidden></div></div>
+   <div id="betweenRow" class="pair" hidden><select id="between" aria-label="Between the battery and the servos"><option value="straight">straight to the servos</option><option value="buck">through a regulator (buck, BEC)</option><option value="arduino">through the Arduino</option></select><label id="betweenAmps" hidden><input id="regAmps" type="number" inputmode="decimal" min="0.5" max="200" step="any" aria-label="Amps of the regulator"> A</label></div>
+   <p class="small" id="supplySays"></p></div>
+
+  <div class="q" id="sizeRow"><b id="q4">Weight and leg length</b> <span>if you know them</span>
+   <div class="two"><label><span>In all, with battery</span><span class="unit"><input id="total" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="don't know"><i>kg</i></span></label><label><span>Hip to foot, stretched</span><span class="unit"><input id="leg" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="don't know"><i>cm</i></span></label></div>
+   <p class="small bad" id="sizeSays" role="status"></p></div>
+
+  <details id="moreSet"><summary>More: legs, body length, color, JSON</summary>
+   <div id="knobs">
+    <div class="row" id="legsRow"><span id="legsLabel">Legs</span><div id="legs" class="seg" role="radiogroup" aria-labelledby="legsLabel"></div></div>
+    <label class="slide">Body length<output id="oSize"></output><input id="size" type="range" min="0.6" max="1.8" step="0.05" value="1"></label>
+    <div class="row"><label for="name">Name</label><span class="pair"><input id="name" type="text" maxlength="40" autocomplete="off" spellcheck="false"><input id="color" type="color" aria-label="Color"></span></div>
+    <button id="edit" type="button">Edit the robot as JSON</button>
+   </div>
+  </details>
  </section>
 
  <section id="json" class="in-json">
@@ -107,18 +124,39 @@
   </details>
  </section>
 
- <div id="stats" class="in-design in-json"><div><b id="sMass"></b><span>in all</span></div><div><b id="sServos"></b><span id="sKind">servos</span></div></div>
+ <div id="stats" class="in-json"><div><b id="sMass"></b><span>in all</span></div><div><b id="sServos"></b><span id="sKind">servos</span></div></div>
 
  <div id="act">
-  <div id="hold" class="in-design in-json" role="status"><p></p><div class="bar"><i></i></div></div>
+  <div id="hold" class="in-json" role="status"><p></p><div class="bar"><i></i></div></div>
   <div id="notes" class="in-design in-json" role="status"></div>
-  <div class="in-design in-json"><button id="which" class="go">Which servos do I need?</button><button id="teach">Teach it to walk</button><p class="small"><span id="teachSays"></span> <button id="edit" class="text">Edit the JSON</button></p></div>
+  <div class="in-json"><button id="teach" class="go">Teach it to walk</button><button id="unjson">Back to the questions</button><p class="small"><span id="teachSays"></span></p></div>
   <div class="in-learn"><button id="stop">Stop</button><button id="enough" hidden>Good enough, take the best</button></div>
   <div class="in-result"><button id="change" class="go">Change it</button><button id="again">Teach it again</button><button id="toRace" hidden>Back to the race</button></div>
   <div class="in-race"><button id="raceGo" class="go">Race</button><button id="raceStop" hidden>Stop</button><button id="raceBack">Back</button></div>
  </div>
- <footer>This is a simulation. No real robot has been built from it yet, so treat a good result as a reason to build a prototype. <a href="https://github.com/abdumutalipabay0/itwalks">itwalks</a> is also a command line tool and a skill for coding agents: it finds the smallest servo that works, climbs stairs, reads URDF files and records video.</footer>
+ <footer><nav aria-label="More pages"><a href="servos.html" class="keep">Servo numbers and their sources</a><a href="test-your-servo.html" class="keep">Test your servo with a bottle</a><a href="known.html">Compared with built robots</a></nav><a href="https://github.com/abdumutalipabay0/itwalks">itwalks</a> is free and open source, also a command line tool and a skill for coding agents. Your robot stays in your browser. A good result is a reason to build a prototype, not a promise.</footer>
 </aside>
+<section id="answer" class="in-design" aria-label="The answer">
+ <div id="tell">
+  <div id="danger" role="alert"></div>
+  <p id="level"></p>
+  <h2 id="head" role="status"></h2>
+  <p id="why"></p>
+  <p id="ours"></p>
+  <p id="honest">Simulated. No real robot has been built from it yet.</p>
+ </div>
+ <div id="causes" hidden></div>
+ <div id="numbers">
+  <figure id="plot"><figcaption><b>How heavy may it be?</b><span id="plotSays">Drag the dot</span></figcaption><div id="chart2"></div></figure>
+  <div id="rest">
+   <div class="box" id="copies"><h3>If your servos are weak copies</h3><div role="radiogroup" aria-label="Strength of your servos"></div><p class="small" id="copiesSays"></p></div>
+   <div class="box" id="power" hidden><h3>Power <span>an estimate</span></h3><div></div></div>
+   <div class="box" id="helps" hidden><h3>What would help</h3><div></div></div>
+   <div class="box" id="about" hidden></div>
+  </div>
+ </div>
+ <div id="prove"><button type="button" id="which" class="go">Prove it: let it learn to walk<small id="proof">Here in your browser, on several servos. A few minutes.</small></button><button type="button" id="forum">Copy as a forum answer</button><button type="button" id="seeSample" class="text">See an example race</button><p class="small" id="proveSays" role="status"></p></div>
+</section>
 <noscript>This page needs JavaScript: the robot learns in your browser.</noscript>
 <script type="module" src="lab.js"></script>
 </body></html>

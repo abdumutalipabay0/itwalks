@@ -1,6 +1,6 @@
 ---
 name: itwalks
-description: Design a legged robot from a description and find out whether it can walk before anyone builds it. Use when someone wants a walking robot, creature or legged mechanism (dog, spider, crab, hexapod, biped, lizard), wants to know which servos a legged robot needs or whether they will overheat, wants a gait for an existing MJCF or URDF robot, asks how much current, battery or payload such a robot needs, wants a walking controller tested by an exam its author did not write, or wants an Arduino walking sketch with remote control. Learns the gait and the steering in one to three minutes on a laptop CPU with MuJoCo, tests them, and writes a 3D page, video, report, parts list and Arduino sketch. Not for wheels, drones, arms or full-size humanoids.
+description: Design a legged robot from a description and find out whether it can walk before anyone builds it. Use when someone wants a walking robot, creature or legged mechanism (dog, spider, crab, hexapod, biped, lizard), wants to know which servos a legged robot needs, how heavy it may be on them or whether they will overheat, wants a gait for an existing MJCF or URDF robot, asks how much current, battery or payload such a robot needs, wants a walking controller tested by an exam its author did not write, or wants an Arduino walking sketch with remote control. Learns the gait and the steering in one to three minutes on a laptop CPU with MuJoCo, tests them, and writes a 3D page, video, report, parts list and Arduino sketch. Not for wheels, drones, arms or full-size humanoids.
 license: MIT
 ---
 
@@ -20,17 +20,42 @@ Easiest: `uv run scripts/itwalks.py ...`, which fetches Python and the packages 
 `pip install mujoco numpy pillow` in it.
 `ffmpeg` is optional: without it the video is a GIF.
 
+## Before you name a servo: `limits`
+
+```bash
+itwalks.py limits dog --servo MG996R --weight 2 --leg 0.14 --json
+```
+
+Seconds, no training. **Run it before you propose, confirm or reject a servo for a legged robot**, also when the question is only "is this servo strong enough?" or "how heavy may it be?".
+Do not work from a listing or from memory: many cheap servos give far less than their label, and the arm that counts is not the leg length.
+
+- First word: a robot file, or the closest built-in body: `dog` (12 servos), `dog8` (two per leg), `hexapod` (18), `hexapod12`, `spider` (8 legs), `crab`, `lizard`, `biped`.
+- `--servo`: a name in any spelling, a strength (`"20kg"`), or what one servo really lifted (`"MG996R 600 g at 10 cm"`). `--weight`: everything together, in kg, battery and servos included.
+  `--leg`: all links of one leg added up, in m. Leave out what the person does not know. Then the size is ours: `ours` in the output lists it, and you have to say so.
+
+What comes back, and how to pass it on:
+
+- `level`: `sinks` (its legs give way), `doubtful` (it stands, walking is doubtful), `race` (worth a `walk`). **It never means "it walks".** Only `walk` with its exam can say that.
+- `max_kg`: the heaviest total that holds, and the heaviest that is worth a race. `null`: too weak even for the bare servos and legs. `chart`: the same for other leg lengths; `bare` is what servos and legs weigh alone.
+- `copies`: the same limits if the servos give only 70, 50 or 30% of the number. Mention 50% when the person buys cheap copies, and suggest testing one servo first.
+- `servo_numbers`: **say where the strength comes from**: `measured`, `similar` (measured on a similar one), `listed` (only the seller says so) or `yours`, and give the link from `sources`. Never turn "listed" into a fact.
+- `power`: amps standing, walking and blocked, and a regulator, as an estimate. Pass on the range and the word "estimate".
+- `load`: how much of its strength the hardest-working servo needs just to stand. Above 50% it overheats within minutes even if it holds.
+- No robot has been built from these limits yet: it is a simulation of a body like theirs. Real robots differ in frame, stance and battery, so leave a margin.
+
+If it says no, try shorter legs, less weight or the next stronger servo with the same command before you advise a change.
+
 ## The loop
 
-1. **Write `robot.json`.** Start from the closest file in `robots/` (crab, dog, biped, spider, hexapod, lizard).
+1. **Write `robot.json`.** Start from the closest file in `robots/` (crab, dog, dog8, biped, spider, hexapod, hexapod12, lizard).
 2. **`check robot.json`**, then open the PNG it writes and look. Is it the animal that was asked for? Do the feet reach the
    floor, do left and right match? Fix the drawing now: no search can repair a wrong body. It also prints where the weight is: servos, legs,
-   trunk. The trunk's figure has to cover frame, battery and electronics; ask yourself whether it can.
+   trunk. The trunk's figure has to cover frame, battery and electronics; ask yourself whether it can. Then `limits robot.json`: if it does not say `race`, change servo, legs or weight first.
 3. **`walk robot.json`** (on four cores about a minute for four legs, two to three for two or eight; more cores are faster). It prints a verdict and writes a folder.
    A gait that walks is then taught to go back, turn and step sideways, and tested with random commands.
 4. **If there are problems, change the body, not the numbers in the report.** Each problem says what to change. Go back to 2.
    Two or three rounds are normal.
-5. **`motors robot.json`** (about ten minutes on four cores for a dog, longer for two or eight legs) when the person will build it or asks what to buy: it tries 13 common servos
+5. **`motors robot.json`** (about ten minutes on four cores for a dog, longer for two or eight legs) when the person will build it or asks what to buy: it tries 19 common servos
    and names the one with the least torque that WALKS in two exams. That is not always the lightest or smallest: it prints weight and size,
    and what is wrong with the servos that almost pass.
    STS and XL servos sit on a serial bus and need an adapter board; the Arduino sketch is written for the servo in `robot.json`, so set the chosen one there and `walk` again before handing over the sketch.
@@ -60,7 +85,7 @@ Every gait takes the exam. Limits and reasons: `validation/EXAM.md` in the repos
 
 Two lines of the report never change the verdict, but tell the person about them:
 
-- **With cheap copies**: 40 worlds with servos that give 45-60% of the listed torque, and "works down to": how weak they may get. If few worlds pass, tell them to test one servo before
+- **With cheap copies**: 40 worlds with servos that give 45-60% of the torque it counts with, and "works down to": how weak they may get. If few worlds pass, tell them to test one servo before
   buying the set, or to take a stronger one.
 - **Can carry**: the extra weight that still passed.
 
@@ -120,10 +145,10 @@ No part has a rotated frame. Joint angle 0 is the pose you draw.
   spot. Also `range` (degrees, must contain 0), `radius`, `servo`, `foot` or `extra` shapes, `color`, `mass`.
 - `"on": "spine1"` attaches a limb to an earlier link (limb name + link number) instead of the body: tails, bending spines.
 - `travel`: `forward`, `left`, `right`, `backward`. A crab goes `left`.
-- `servo`: SG90, ES08MA-II, MG90S, MG92B, S3003, MG996R, DS3218, DS3225, DS3235, STS3215, STS3215-12V, XL330-M288, XL430-W250, or
+- `servo`: SG90, ES08MA-II, MG90S, MG92B, S3003, MG995, MG996R, PDI-6221MG, DS3218, DS3225, DS3225SG, DS3235, LD-27MG, STS3215, STS3215-12V, STS3250, LX-16A (no sketch), XL330-M288, XL430-W250, or
   `{"torque": N*m, "speed": rad/s, "mass": kg}` (add `"bus": "feetech"` or `"dynamixel"` for a serial-bus servo). Its weight is added for you at each joint.
-  Sources, and what is known about copies: `references/servos.md`.
-- `servo_test`: what the person's own servo lifted, like `"300 g at 4 cm"`. It replaces the listed torque of `servo`.
+  Which strengths were measured and which are only listed, with sources: `references/servos.md`.
+- `servo_test`: what the person's own servo lifted, like `"300 g at 4 cm"`. It replaces our torque for `servo`.
 - An unknown key is an error, so that a misspelled `mass` cannot pass unnoticed. For remarks use `name` or `about`, on any part.
 - Parts that overlap as drawn do not touch in the simulation. That is fine at a joint. A guard drawn through a leg is not: the exam reports parts that sink more than 3 mm deeper.
 

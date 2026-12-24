@@ -47,24 +47,33 @@ ODD = np.array([-1, 1, -1, -1, 1, -1.0])     # sign of each signal seen in a lef
 SIG_SCALE = np.array([1, 1, 1, .1, .1, .1])
 WAVES = ("off", "sin", "cos", "sin2", "cos2")
 
-# stall torque N*m, no-load speed rad/s, mass kg, body size m, all at `volts`. amps: stall current. idle: least and most amps while it
-# turns without load. rated: the maker's own limit for lasting load, as a share of stall torque. What is missing nobody lists: it gets an
-# estimate. Every number with its source, and what is known about copies: references/servos.md
+# Known servos, all at `volts`. torque: N*m when blocked, what heat and current are counted against. lift: N*m it can move, only where that is less. speed: rad/s
+# without load. mass: kg. size: m. amps: stall current. idle: least and most amps while it turns without load. rated: the maker's own limit for lasting load,
+# as a share of torque. What is missing nobody lists: it gets an estimate. basis: is the strength measured, measured on a similar one, or only listed?
+# copies: how many were measured. also: other spellings. Every number with its source: references/servos.md
+# servos.json, written by web/make_servos.py: do not edit here
 SERVOS = {
-    "SG90":        dict(torque=0.176, speed=10.5, mass=0.009, size=(.023, .012, .027), volts=4.8, amps=.6, idle=(.09, .25)),
-    "ES08MA-II":   dict(torque=0.148, speed=8.7, mass=0.012, size=(.023, .0115, .024), volts=4.8),
-    "MG90S":       dict(torque=0.176, speed=10.5, mass=0.0134, size=(.023, .012, .029), volts=4.8, amps=.7, idle=(.10, .25)),
-    "MG92B":       dict(torque=0.304, speed=8.1, mass=0.0138, size=(.023, .012, .031), volts=4.8),
-    "S3003":       dict(torque=0.311, speed=4.55, mass=0.037, size=(.040, .020, .036), volts=4.8, amps=.43, idle=(.105, .105)),
-    "MG996R":      dict(torque=0.92, speed=6.2, mass=0.055, size=(.041, .020, .043), volts=4.8, amps=2.0, idle=(.17, .72)),
-    "DS3218":      dict(torque=1.96, speed=7.5, mass=0.060, size=(.040, .020, .040), volts=6.8, amps=2.6),
-    "DS3225":      dict(torque=2.40, speed=7.5, mass=0.060, size=(.040, .020, .0405), volts=6.8, amps=2.9),
-    "DS3235":      dict(torque=3.43, speed=9.5, mass=0.060, size=(.040, .020, .0385), volts=7.4, amps=2.3),
-    "STS3215":     dict(bus="feetech", torque=1.91, speed=5.5, mass=0.055, size=(.045, .025, .035), volts=7.4, amps=2.5, idle=(.15, .15), rated=.26),
-    "STS3215-12V": dict(bus="feetech", torque=2.94, speed=4.7, mass=0.055, size=(.045, .025, .035), volts=12, amps=2.7, idle=(.2, .2), rated=.33),
-    "XL330-M288":  dict(bus="dynamixel", torque=0.52, speed=10.8, mass=0.018, size=(.020, .034, .026), volts=5, amps=1.47),
-    "XL430-W250":  dict(bus="dynamixel", torque=1.50, speed=6.4, mass=0.0572, size=(.0285, .0465, .034), volts=12, amps=1.4),
+    "SG90": {"torque": 0.176, "speed": 8.7, "mass": 0.009, "size": [0.023, 0.012, 0.029], "volts": 4.8, "amps": 0.6, "idle": [0.09, 0.25], "class": "9g", "basis": "listed", "copies": 0, "also": ["SG90 9g", "9g servo"]},
+    "ES08MA-II": {"torque": 0.148, "speed": 8.7, "mass": 0.012, "size": [0.023, 0.0115, 0.024], "volts": 4.8, "class": "9g", "basis": "listed", "copies": 0, "also": ["ES08MA", "ES08MAII", "ES08MA 2"]},
+    "MG90S": {"torque": 0.176, "speed": 10.5, "mass": 0.0134, "size": [0.023, 0.012, 0.029], "volts": 4.8, "amps": 0.7, "idle": [0.1, 0.25], "class": "9g", "basis": "listed", "copies": 0, "also": ["MG90 S"]},
+    "MG92B": {"torque": 0.304, "speed": 8.1, "mass": 0.0138, "size": [0.023, 0.012, 0.031], "volts": 5, "class": "9g", "basis": "listed", "copies": 0, "also": []},
+    "S3003": {"torque": 0.311, "speed": 4.55, "mass": 0.037, "size": [0.04, 0.02, 0.036], "volts": 4.8, "amps": 0.43, "idle": [0.105, 0.105], "class": "standard", "basis": "listed", "copies": 0, "also": ["Futaba 3003"]},
+    "MG995": {"torque": 0.77, "speed": 5.5, "mass": 0.055, "size": [0.041, 0.02, 0.043], "volts": 4.8, "amps": 1.6, "idle": [0.17, 0.58], "class": "standard", "basis": "measured", "copies": 1, "also": ["MG995R", "MG 995"]},
+    "MG996R": {"torque": 0.77, "speed": 5.5, "mass": 0.055, "size": [0.041, 0.02, 0.043], "volts": 4.8, "amps": 1.6, "idle": [0.17, 0.58], "class": "standard", "basis": "similar", "copies": 1, "also": ["MG996", "MG 996 R"]},
+    "DS3218": {"torque": 1.67, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "amps": 3.0, "class": "standard", "basis": "measured", "copies": 2, "also": ["DS3218MG"]},
+    "DS3225": {"torque": 1.95, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "amps": 3.5, "class": "standard", "basis": "measured", "copies": 1, "also": ["DS3225MG"]},
+    "DS3225SG": {"torque": 2.25, "speed": 11.6, "mass": 0.067, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "amps": 1.6, "class": "standard", "basis": "measured", "copies": 1, "also": ["DS3225 SG", "DS3225 coreless"]},
+    "DS3235": {"torque": 2.44, "speed": 9.5, "mass": 0.06, "size": [0.04, 0.02, 0.0385], "volts": 7.4, "amps": 2.3, "class": "standard", "basis": "measured", "copies": 1, "also": ["DS3235SG", "DS3235-270"]},
+    "PDI-6221MG": {"torque": 1.21, "speed": 6.5, "mass": 0.062, "size": [0.0405, 0.0202, 0.038], "volts": 6, "amps": 3.2, "class": "standard", "basis": "measured", "copies": 2, "also": ["JX PDI-6221MG", "PDI6221", "JX6221", "JX 6221MG", "6221MG"]},
+    "LD-27MG": {"torque": 1.9, "speed": 6.5, "mass": 0.065, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "amps": 1.4, "class": "standard", "basis": "measured", "copies": 1, "also": ["LD27MG", "LD-27", "HPS-2027MG"]},
+    "STS3215": {"bus": "feetech", "torque": 1.91, "speed": 5.5, "mass": 0.055, "size": [0.045, 0.025, 0.035], "volts": 7.4, "amps": 2.5, "idle": [0.15, 0.15], "rated": 0.26, "class": "bus 45x25", "basis": "listed", "copies": 0, "also": ["STS3215-7.4V", "ST3215-7.4V", "ST3215 7.4V"]},
+    "STS3215-12V": {"bus": "feetech", "torque": 2.94, "speed": 4.7, "mass": 0.055, "size": [0.045, 0.025, 0.035], "volts": 12, "amps": 2.7, "idle": [0.2, 0.2], "rated": 0.33, "class": "bus 45x25", "basis": "measured", "copies": 1, "also": ["ST3215", "ST3215-12V", "STS3215 12V", "STS3215-C018"]},
+    "STS3250": {"bus": "feetech", "torque": 4.9, "speed": 8.1, "mass": 0.0745, "size": [0.045, 0.025, 0.035], "volts": 12, "amps": 4.7, "idle": [0.28, 0.28], "rated": 0.32, "class": "bus 45x25", "basis": "measured", "copies": 1, "also": ["ST3250", "STS3250-C001", "ST-3250-C002", "STS3250-C002"]},
+    "LX-16A": {"bus": "hiwonder", "torque": 1.91, "speed": 5.5, "mass": 0.052, "size": [0.0452, 0.0247, 0.0363], "volts": 7.4, "amps": 2.7, "idle": [0.1, 0.1], "class": "bus 45x25", "basis": "listed", "copies": 0, "also": ["LX16A", "LewanSoul LX-16A"]},
+    "XL330-M288": {"bus": "dynamixel", "torque": 0.52, "speed": 10.8, "mass": 0.018, "size": [0.02, 0.034, 0.026], "volts": 5, "amps": 1.47, "class": "bus XL330", "basis": "listed", "copies": 0, "also": ["XL330", "XL330-M288-T"]},
+    "XL430-W250": {"bus": "dynamixel", "torque": 1.5, "lift": 0.95, "speed": 6.4, "mass": 0.0572, "size": [0.0285, 0.0465, 0.034], "volts": 12, "amps": 1.4, "class": "bus XL430", "basis": "similar", "copies": 1, "also": ["XL430", "XL430-W250-T"]},
 }
+# end of servos.json
 PACE, HEAT = 8.0, 14.0      # how much the search values speed, and cool motors
 HOT = 0.33                  # a servo that averages more than about a third of its stall torque overheats
 IDLE = dict(pwm=(.14, .36), bus=(.06, .14))     # share of its stall current that a servo draws without load, where nobody lists it
@@ -87,23 +96,98 @@ class Problem(Exception):
 
 # ------------------------------------------------------------------ robot.json -> MuJoCo model
 
+def plain(name):
+    return re.sub(r"[^a-z0-9]", "", str(name).lower())
+
+
+def spellings():
+    """Every way to write a known servo, without spaces and dashes -> its name in the table."""
+    return {plain(x): name for name, s in SERVOS.items() for x in (name, *s["also"])}
+
+
+def moves(s):
+    """The torque a servo can move, N*m. Heat and current are counted against `torque`, which can be more."""
+    return min(s.get("lift") or s["torque"], s["torque"])
+
+
 def servo(ref):
+    """Everything about a servo: a name from SERVOS in any spelling, your own numbers, or {name, test: "300 g at 4 cm"}: one that you measured."""
     if isinstance(ref, dict) and "test" in ref:
         s = servo(ref["name"])
-        torque, says = servo_test(ref["test"], s)
-        return {**s, "torque": torque, "listed": s["torque"], "tested": says}
+        got, says = servo_test(ref["test"], s)
+        mine = {k: v for k, v in s.items() if k != "lift"}
+        mine.update(torque=got, listed=s["torque"], tested=says, basis="yours", copies=1)
+        if moves(s) < s["torque"]:                 # a weak copy has less of both; a strong lift says nothing about heat
+            mine.update(torque=max(got, s["torque"] * min(1, got / moves(s))), lift=got)
+        return mine
     if isinstance(ref, dict):
         missing = {"torque", "speed", "mass"} - set(ref)
         if missing:
             raise Problem(f"custom servo needs {sorted(missing)} (N*m, rad/s, kg)")
-        if not all(isinstance(ref[k], (int, float)) and ref[k] > 0 for k in ("torque", "speed", "mass")):
+        if not all(isinstance(ref[k], (int, float)) and ref[k] > 0 for k in ("torque", "speed", "mass", "lift") if k in ref):
             raise Problem("custom servo: torque, speed and mass must be numbers above 0 (N*m, rad/s, kg)")
-        return dict(dict(size=(.03, .02, .03), name="custom"), **ref)
-    for name, s in SERVOS.items():
-        if name.lower() == str(ref).lower():
-            return dict(name=name, **s)
+        return dict(dict(size=(.03, .02, .03), name="custom", basis="yours"), **ref)
+    name = spellings().get(plain(ref))
+    if name:
+        return dict(name=name, **SERVOS[name])
     raise Problem(f"unknown servo {ref!r}. Known: {', '.join(SERVOS)}; or give "
                   '{"torque": N*m, "speed": rad/s, "mass": kg}')
+
+
+KG_CM = .0980665            # N*m
+LIFTED = r"([0-9.]+)\s*(g|kg|oz|lb)\s*(?:at|@|x)\s*([0-9.]+)\s*(mm|cm|m|in)(?![a-z])"
+STRENGTH = r"(?:^|[^a-z0-9_.])([0-9]+(?:\.[0-9]+)?)\s*(kg|n[\s*.-]*cm|n[\s*.-]*m|oz)"
+BASIS = dict(measured="measured", similar="measured on a similar one", listed="listed only, nobody's test found", yours="your number")
+
+
+def lifted(m):
+    """A match of LIFTED -> N*m, or None if it is no number."""
+    try:
+        return 9.81 * float(m[1]) * dict(g=.001, kg=1, oz=.02835, lb=.4536)[m[2]] * float(m[3]) * dict(mm=.001, cm=.01, m=1, **{"in": .0254})[m[4]]
+    except (TypeError, ValueError):
+        return None
+
+
+def like(torque, **own):
+    """A servo of which only the torque is known. Speed, weight, size and volts are borrowed from the known PWM servo nearest in strength: an estimate."""
+    near = min((n for n, s in SERVOS.items() if "bus" not in s), key=lambda n: abs(math.log(SERVOS[n]["torque"] / torque)))
+    s = SERVOS[near]
+    return near, dict(own, torque=round(torque, 4), speed=s["speed"], mass=s["mass"], size=s["size"], volts=s["volts"])
+
+
+def find_servo(text):
+    """What somebody types into a search field: "mg 996r", "20kg", "1.9 Nm", "600 g at 10 cm", "MG996R 600 g at 10 cm". Returns hits, the best first:
+    {name, servo, why, says}. `servo` can stand in robot.json as it is. why: "name": this one. "like": the text is a part of its name. "below": a known one,
+    the nearest that is not stronger than the number. "number": a servo of just that strength. "test": the person's own, by what it lifted."""
+    text = str(text).lower().replace(",", ".")
+    test, kg = re.search(LIFTED, text), lambda torque: f"{torque / KG_CM:.1f} kg cm"
+    words, names = re.findall(r"[a-z0-9]+", text.replace(test[0], " ") if test else text), spellings()
+    hit = lambda name, why: dict(name=name, servo=name, why=why, says=f"{kg(moves(SERVOS[name]))}, {BASIS[SERVOS[name]['basis']]}")
+    keys = ["".join(words[i:j]) for i in range(len(words)) for j in range(i + 1, min(i + 4, len(words)) + 1)]
+    key = max((k for k in keys if k in names), key=len, default=None)
+    if key and test:
+        return [dict(name=names[key], servo=dict(name=names[key], test=test[0]), why="test", says=servo_test(test[0], servo(names[key]))[1])]
+    parts_of = lambda key: [n for n in SERVOS if any(key in k for k, x in names.items() if x == n)]
+    if key:
+        return [hit(names[key], "name")] + [hit(n, "like") for n in parts_of(plain(names[key])) if n != names[key]]
+    if test:
+        torque = lifted(test)
+        if not torque:
+            return []
+        near, own = like(torque, name="My servo", basis="yours")
+        return [dict(name="My servo", servo=own, why="test", says=f"{kg(torque)}, your measurement. Speed and weight are an estimate, borrowed from the {near}.")]
+    m = re.search(STRENGTH, text) or re.fullmatch(r"\s*([0-9]{1,2}(?:\.[0-9]+)?)()\s*", text)
+    if m:
+        torque = float(m[1]) * {"kg": KG_CM, "": KG_CM, "nm": 1, "ncm": .01, "oz": .0070616}[plain(m[2])]
+        if not .001 < torque < 50:
+            return []
+        below = sorted((n for n, s in SERVOS.items() if moves(s) <= torque * 1.001), key=lambda n: -moves(SERVOS[n]))[:3]
+        name = f"{round(torque / KG_CM, 1):g} kg cm servo"
+        near, own = like(torque, name=name, basis="listed")
+        return [hit(n, "below") for n in below] + [dict(name=name, servo=own, why="number", says="The number as you typed it. Sellers are often too kind: in a test of 16 servos the middle one gave 74% of its listing. "
+                                                                                             f"Speed and weight are an estimate, borrowed from the {near}.")]
+    key = "".join(words)
+    return [hit(n, "like") for n in parts_of(key)] if len(key) > 1 else []
 
 
 def stall_amps(s):
@@ -124,22 +208,20 @@ def idle_share(s):
     return IDLE["bus" if s.get("bus") else "pwm"]
 
 
-def servo_test(text, listed):
-    """'300 g at 4 cm' -> torque in N*m, and what it means next to the listing."""
-    m = re.fullmatch(r"\s*([\d.]+)\s*(g|kg|oz|lb)\s*(?:at|@|x)\s*([\d.]+)\s*(mm|cm|m|in)\s*", str(text).lower().replace(",", "."))
-    try:
-        got = 9.81 * float(m[1]) * dict(g=.001, kg=1, oz=.02835, lb=.4536)[m[2]] * float(m[3]) * dict(mm=.001, cm=.01, m=1, **{"in": .0254})[m[4]]
-    except (TypeError, ValueError):
+def servo_test(text, known):
+    """'300 g at 4 cm' -> torque in N*m, and what it means next to the number for this servo."""
+    got, want = lifted(re.fullmatch(r"\s*" + LIFTED + r"\s*", str(text).lower().replace(",", "."))), moves(known)
+    if got is None:
         raise Problem(f'servo test {text!r}: write what it lifted and how far from the shaft, like "300 g at 4 cm"')
-    share = got / listed["torque"]
-    facts = f"{text} is {got:.2f} N*m, {share:.0%} of the {listed['torque']:.2f} N*m listed for the {listed['name']}"
+    share = got / want
+    facts = f"{text} is {got:.2f} N*m, {share:.0%} of the {want:.2f} N*m that itwalks counts for the {known['name']}"
     if not .1 <= share <= 1.6:
         raise Problem(f"servo test: {facts}. That is hard to believe. Check grams against kilograms, the distance (from the middle of the shaft), and the name of the servo")
     return got, "Servo test: " + facts + (
-        ". As good as listed." if share >= .9 else
-        ". Weaker than listed, as many copies are; everything here is computed with what you measured." if share >= .6 else
-        ". Far below the listing: a bad copy, a supply that sags, or a different servo. Test a second one before you build with them.") + (
-        " More than listed is normal at a higher voltage than the listing's " + f"{listed['volts']:g} V." if share > 1.1 and listed.get("volts") else "")
+        ". As good as expected." if share >= .9 else
+        ". Weaker than expected, as many copies are; everything here is computed with what you measured." if share >= .6 else
+        ". Far below that: a bad copy, a supply that sags, or a different servo. Test a second one before you build with them.") + (
+        f" More is normal at a higher voltage than {known['volts']:g} V." if share > 1.1 and known.get("volts") else "")
 
 
 def rgba(c, default=(.85, .85, .87)):
@@ -408,6 +490,19 @@ def import_spec(path, sv, facts=None):
     return s, meta, home, (notes, doubts, {b: v for b, v in mu.items() if v < EXAM["friction"][0]})
 
 
+def with_servo(source, servo_name):
+    """The robot.json with this servo in every joint."""
+    r = json.loads(json.dumps(source))
+    if spellings().get(plain(servo_name)) != spellings().get(plain(r.get("servo", "MG996R")), 0):
+        r.pop("servo_test", None)                  # the test was made with the other servo
+    r["servo"] = servo_name
+    for l in r["limbs"]:
+        l.pop("servo", None)
+        for k in l.get("links", []):
+            k.pop("servo", None)
+    return r
+
+
 def neutral(s, probe, root):
     """Take out of somebody else's file everything that is not the robot: its gravity, its floor, its help. Returns what that was, in words."""
     notes, o, std = [], s.option, mujoco.MjSpec().option
@@ -451,16 +546,8 @@ class Robot:
         self.notes, self.doubts, slick = [], [], {}       # about an imported file, in words. A doubt also goes into the verdict
         home = {}
         if isinstance(source, dict):
-            r = json.loads(json.dumps(source))
+            r = with_servo(source, servo_name) if servo_name else json.loads(json.dumps(source))
             test = r.pop("servo_test", None)
-            if servo_name:
-                if str(servo_name).lower() != str(r.get("servo", "MG996R")).lower():
-                    test = None                    # the test was made with the other servo
-                r["servo"] = servo_name
-                for l in r["limbs"]:
-                    l.pop("servo", None)
-                    for k in l.get("links", []):
-                        k.pop("servo", None)
             if test:
                 r["servo"] = {"name": r.get("servo", "MG996R"), "test": test}
             self.name = r.get("name", "robot")
@@ -500,18 +587,19 @@ class Robot:
             i = probe.joint(j.name).id
             if sv["speed"] is None:            # unknown top speed: 20 rad/s suits direct-drive legs
                 sv["speed"] = 20.0
-            arm = max(sv["torque"] * .04 / sv["speed"], probe.dof_armature[probe.jnt_dofadr[i]])
-            j.armature, j.frictionloss = arm, 0.02 * sv["torque"]
-            j.damping = [sv["torque"] / sv["speed"], 0, 0]   # back-EMF: torque falls to 0 at no-load speed
+            top = moves(sv)
+            arm = max(top * .04 / sv["speed"], probe.dof_armature[probe.jnt_dofadr[i]])
+            j.armature, j.frictionloss = arm, 0.02 * top
+            j.damping = [top / sv["speed"], 0, 0]   # back-EMF: torque falls to 0 at no-load speed
             if not j.limited == 1 and not probe.jnt_limited[i]:
                 j.limited, j.range = 1, np.array([-1.5, 1.5]) * (180 / math.pi if s.compiler.degree else 1)
-            kp = sv["torque"] / math.radians(8)              # full torque at 8 degrees of error
+            kp = top / math.radians(8)                       # full torque at 8 degrees of error
             a = s.add_actuator(name=j.name, target=j.name, trntype=mujoco.mjtTrn.mjTRN_JOINT)
             a.dyntype, a.actdim, a.ctrllimited, a.gear = mujoco.mjtDyn.mjDYN_NONE, 0, 0, [1, 0, 0, 0, 0, 0]       # a file's defaults would leak in
             a.gainprm, a.biasprm = np.zeros(10), np.zeros(10)
             a.gaintype, a.biastype = mujoco.mjtGain.mjGAIN_FIXED, mujoco.mjtBias.mjBIAS_AFFINE
             a.gainprm[0], a.biasprm[1] = kp, -kp
-            a.forcelimited, a.forcerange = 1, [-sv["torque"], sv["torque"]]
+            a.forcelimited, a.forcerange = 1, [-top, top]
         self._exclude_overlaps(s, home)
         m = self.model = s.compile()
         self.nu = m.nu
@@ -521,7 +609,8 @@ class Robot:
         self.qadr, self.dadr = m.jnt_qposadr[self.joint], m.jnt_dofadr[self.joint]
         self.range = m.jnt_range[self.joint].copy()
         self.names = [m.joint(j).name for j in self.joint]
-        self.stall = m.actuator_forcerange[:, 1].copy()
+        self.stall = m.actuator_forcerange[:, 1].copy()            # what the servos can move
+        self.full = np.maximum(self.stall, [self.servos[n]["torque"] for n in self.names])       # what their heat and current are counted against
         self.speed = np.array([self.servos[n]["speed"] for n in self.names])
         amps = [stall_amps(self.servos[n])[0] for n in self.names]
         self.amps = None if None in amps else np.array(amps)
@@ -554,6 +643,7 @@ class Robot:
         self.eased = 0.0
         if self.facts is None:
             self._bend(m, d)
+            self.drawn = self.home.copy()                  # before the feet are pulled in: that depends on the weight
             self._ease(m, d)
         q = self.home
         d.qpos[:] = q
@@ -679,7 +769,7 @@ class Robot:
                 J[i] = lin[2, self.dadr]
             c = d.subtree_com[self.root]
             up = np.linalg.pinv(np.vstack([np.ones(n), (at - c)[:, :2].T]), rcond=1e-3) @ [m.body_subtreemass[self.root] * 9.81, 0, 0]
-            return float((np.abs(up @ J) / self.stall).max()), at
+            return float((np.abs(up @ J) / self.full).max()), at
         first, _ = share()
         if first <= above:
             return
@@ -1214,7 +1304,7 @@ class Sim:
             tq_max = np.where(alive[:, None], np.maximum(tq_max, np.abs(tq).max(1)), tq_max)
             tq_sq += (tq ** 2).mean(1) * alive[:, None]
             if r.amps is not None:          # a DC motor's current follows its torque
-                amp = ((r.idle + (1 - r.idle) * np.abs(tq) / r.stall) * r.amps).sum(2).mean(1) * alive
+                amp = ((r.idle + (1 - r.idle) * np.abs(tq) / r.full) * r.amps).sum(2).mean(1) * alive
                 amps_sum += amp
                 amps_max = np.maximum(amps_max, amp)
             on = sen[:, :, 3 * nf:4 * nf] > 0
@@ -1266,8 +1356,8 @@ def score(r, M, seconds, heat=1.0):
     cot = M["power"] / (r.mass * 9.81 * np.maximum(M["distance"] / np.maximum(M["seconds"], .1), .05))
     return (pace * np.where(v > 0, live, 1) + live * (.2 + going) - .5 * M["side"] / seconds / L - .4 * M["turn"]
             - 1.0 * M["tilt"] - .5 * M["slip"] / L - 1.0 * M["drag"] - 3 * lazy - .02 * np.minimum(cot, 20)
-            - heat * HEAT * np.maximum(0, M["torque_rms"] / r.stall - r.max_load).max(1)
-            - heat * HEAT / 2 * np.maximum(0, M["torque_rms"] / r.stall - r.max_load).mean(1))
+            - heat * HEAT * np.maximum(0, M["torque_rms"] / r.full - r.max_load).max(1)
+            - heat * HEAT / 2 * np.maximum(0, M["torque_rms"] / r.full - r.max_load).mean(1))
 
 
 def flat_score(robot, M, *how):
@@ -1469,7 +1559,7 @@ def train(robot, budget=None, feedback=True, seed=0, threads=None, start=None, l
             f = flat_score(robot, M, seconds, heat) - FALL * M["fell"]
         f = .6 * f.mean(1) + .4 * f.min(1)
         if much:                                    # heat once more as the exam counts it, over all worlds: only a gait that is too hot pays
-            f = f - WARM * np.maximum(0, (M["torque_rms"] * M["strength"]).mean(1) / robot.stall - robot.max_load).max(1)
+            f = f - WARM * np.maximum(0, (M["torque_rms"] * M["strength"]).mean(1) / robot.full - robot.max_load).max(1)
         reg = .002 * np.concatenate([(X[:, :-1] ** 2).sum(1) for X in Xs])
         f = f - reg
         evals += P * nw
@@ -1525,7 +1615,7 @@ def choose(trial, G_, rng, flat=40, bumpy=24, seconds=8.0):
     ok = ~M["fell"] & (M["distance"] > np.maximum(.3 * v[:, None] * seconds, .25 * r.height))
     a, b, f = ok[:, :flat].mean(1), ok[:, flat:].mean(1), flat_score(r, M, seconds)
     f = f.mean(1) + f.min(1)
-    hot = np.maximum(I["torque_rms"], (M["torque_rms"] * M["strength"])[:, :flat].mean(1)) / r.stall      # as the exam counts heat: see `hard`
+    hot = np.maximum(I["torque_rms"], (M["torque_rms"] * M["strength"])[:, :flat].mean(1)) / r.full       # as the exam counts heat: see `hard`
     pace = np.minimum(v, np.median(M["distance"][:, :flat], 1) / seconds) / np.maximum(E["slow"][0], E["slow"][1] * max(r.size, r.height))
     warm = max(E["warm"], r.max_load + .03)                 # who asks for a hot sprint with --max-load gets one
     # sure of 90% in the exam needs a little more here; above that, the better walk wins
@@ -1778,7 +1868,7 @@ def learn_steering(robot, gait, threads=None, seed=77, log=print):
         idle = .5 * sum(got) if legs2 else 1 + sum(got)     # told to do nothing: a point for doing nothing. On two legs that is no virtue
         f = np.where(sum(size) > 0, sum(got) / np.maximum(1, sum(size)), idle)
         f = f + 2 * M["live"] - 2 - .5 * M["tilt"] - .5 * M["slip"] / L - M["drag"]
-        load = M["torque_rms"] / robot.stall
+        load = M["torque_rms"] / robot.full
         if legs2:                                           # gentle motions fall less often, so here every world counts by itself
             over = np.maximum(0, load - max(.40, robot.max_load + .02))
             f = f - 10 * over.max(2) - 5 * over.mean(2)
@@ -1843,7 +1933,7 @@ def learn_steering(robot, gait, threads=None, seed=77, log=print):
                     sticks.append((-k, 0, 0, 1) if name == "back" else s)
                     Ds.append(E)
             M, i = test(sticks, Ds, n, sec, True), 1
-            load = (M["torque_rms"].mean(1) / robot.stall).max(1)
+            load = (M["torque_rms"].mean(1) / robot.full).max(1)
             vx, vy, vr = (np.median(M[q], 1) for q in ("dx", "dy", "yaw"))
             falls = M["fell"].mean(1)
             if tied:                                        # left and right are mirror images: count them together
@@ -2003,6 +2093,248 @@ def weights(robot):
     return dict(servos=servos, trunk=trunk, limbs=robot.mass - servos - trunk)
 
 
+# ------------------------------------------------------------------ limits: how heavy may it be? Only standing, no training
+
+# border: standing load up to which a race is worth the time, from training 64 robots: references/limits.md. The rest is how finely to look.
+LIMITS = dict(border=.40, copies=(1.0, .7, .5, .3), legs=(.6, .8, 1.0, 1.2, 1.4, 1.6), step=1.4, fine=1.02, load_fine=1.1, rounds=12)
+# Average torque of all servos as a share of what they have, over a walk and at its hardest moment: from most of the walks that passed the exam.
+QUICK = dict(walk=(.10, .20), peak=(.18, .34), walks=0, bodies=8)
+
+
+def leg_limbs(source):
+    """The limbs that count as legs when somebody asks for longer ones: the pairs. A spine or a tail belongs to the body."""
+    pairs = [l for l in source["limbs"] if l.get("mirror")]
+    return pairs or [l for l in source["limbs"] if not l.get("on")]
+
+
+def leg_length(source):
+    """The longest leg, m: the sum of its links, the short one at the hip included."""
+    return max((sum(float(np.linalg.norm(k["to"])) for k in l["links"] if "to" in k) for l in leg_limbs(source)), default=0.0)
+
+
+def longer_legs(source, k):
+    """The same robot with every leg link k times as long. Thickness, feet, servos and trunk stay; a longer link weighs more."""
+    r = copy.deepcopy(source)
+    for l in leg_limbs(r):
+        for x in l["links"]:
+            sits = x.get("extra", []) + ([x["foot"]] if "foot" in x else []) if "to" in x else []       # what sits on a link moves along with it
+            for part, keys in [(x, ("from", "to"))] + [(y, ("at", "from", "to")) for y in sits]:
+                part.update({key: [v * k for v in part[key]] for key in keys if key in part})
+    return r
+
+
+def heavier_trunk(source, k):
+    """The same robot with everything in the trunk but its servos k times as heavy. Decoration keeps its gram."""
+    r = copy.deepcopy(source)
+    for x in r["body"]:
+        if not x.get("ghost"):
+            x.update(mass=k * x["mass"]) if "mass" in x else x.update(density=k * float(x.get("density", PRINTED)))
+    return r
+
+
+class Scales:
+    """One body at any total weight: extra or missing weight goes into the trunk, without building the model again. It stands as the robot of
+    that weight would: the heavier, the closer the feet (`_ease`)."""
+
+    def __init__(self, robot, threads=None):
+        self.r, self.loose = robot, with_play(robot, robot.play, fine=False)
+        self.sim, m = Sim(self.loose, threads), robot.model
+        self.trunk = weights(robot)["trunk"]
+        self.bare = robot.mass - self.trunk                 # servos and legs: nothing lighter can exist
+        on = [(robot.servos[n]["mass"], m.body_pos[m.jnt_bodyid[m.joint(n).id]]) for n in robot.names if m.body_parentid[m.jnt_bodyid[m.joint(n).id]] == robot.root]
+        b, own = m.body_mass[robot.root], sum(x for x, _ in on)
+        self.at = (b * m.body_ipos[robot.root] - sum((x * p for x, p in on), np.zeros(3))) / (b - own) if b - own > 1e-6 else m.body_ipos[robot.root].copy()
+        self.known = {}
+
+    def close(self):
+        self.sim.close()
+
+    def _weigh(self, model, more):
+        m, b = model.__copy__(), self.r.root
+        old = m.body_mass[b]
+        m.body_ipos[b] = (old * m.body_ipos[b] + more * self.at) / (old + more)
+        m.body_inertia[b] *= (old + more) / old              # not exact, and nothing that stands notices
+        m.body_mass[b] = old + more
+        mujoco.mj_setConst(m, mujoco.MjData(m))
+        return m
+
+    def weigh(self, total, strength=1.0):
+        """(robot, its model with loose gears) at this total weight, kg. Weaker servos ask for closer feet too."""
+        key = round(total, 6), strength
+        if key not in self.known:
+            more = max(total, self.bare + 1e-4) - self.r.mass
+            r = copy.copy(self.r)
+            r.model, r.home, r.eased = self._weigh(self.r.model, more), self.r.drawn.copy(), 0.0
+            r.mass, r.full = self.r.mass + more, self.r.full * strength
+            r._ease(r.model, mujoco.MjData(r.model))
+            self.known[key] = r, self._weigh(self.loose.model, more)
+        return self.known[key]
+
+    def test(self, jobs, seconds=4.0):
+        """jobs: (total weight, strength). The exam's test of standing in one world each, without its random weights: 4 s on a floor without grip and on
+        one with grip. Per job: did it hold on both, and the average torque of every servo as a share of what it has left."""
+        E, W, starts, goal, tall = EXAM, [], [], [], []
+        for total, s in jobs:
+            r, model = self.weigh(total, s)
+            h = self.loose.home.copy()
+            h[self.loose.qadr], h[self.loose.fq + 2] = r.home[r.qadr], r.home[r.fq + 2]
+            for mu in (E["no_grip"], E["grip"]):
+                m = model.__copy__()
+                m.actuator_forcerange[:] *= s
+                m.actuator_gainprm[:, 0] *= s
+                m.actuator_biasprm[:, 1] *= s
+                m.geom_friction[:, 0] = mu
+                hard_floor(m)
+                W.append(m), starts.append(self.loose.start_state(h)), goal.append(r.home[r.qadr]), tall.append(r.home[r.fq + 2] + r.lift)
+        goal = np.array(goal)
+        policy = lambda k, qpos, qvel, alive: goal
+        policy.n = len(W)
+        M = self.sim.run(None, seconds, models=W, starts=np.array(starts), policy=policy, path=True, low=-1)
+        end = M["path"][:, -1]
+        ok = ~M["fell"] & (end[:, 2] >= E["held"] * np.array(tall)) & (end[:, 4] > E["level"])
+        return ok.reshape(-1, 2).all(1), (M["torque_rms"] / self.r.full).reshape(len(jobs), 2, -1).max(1)
+
+    def limit(self, strength=1.0, near=()):
+        """(heaviest total weight that holds, heaviest that is worth a race) at this strength, kg; None if even the bare servos and legs are too much.
+        near: weights to look at first. Each round adds a few weights where the answer still lies between two that are far apart."""
+        L, seen, tell = LIMITS, {}, lambda todo: sorted({round(max(x, self.bare + 1e-4), 6) for x in todo} - set(seen))
+        todo = tell(near) or tell(self.bare * L["step"] ** k for k in range(9))
+        between = lambda a, b, n: [a * (b / a) ** (i / (n + 1)) for i in range(1, n + 1)]
+        for _ in range(L["rounds"]):
+            for total, ok, load in zip(todo, *self.test([(x, strength) for x in todo])):
+                seen[total] = bool(ok), float(load.max())
+            at = sorted(seen)
+            sinks = next((x for x in at if not seen[x][0]), None)
+            up = [x for x in at if seen[x][0] and (sinks is None or x < sinks)]
+            cool = [x for x in up if seen[x][1] <= L["border"]]
+            todo = []
+            if not up:                                       # too heavy: look below, down to the bare servos and legs
+                if at[0] <= self.bare + 2e-4:
+                    return None, None
+                todo += [self.bare, *between(self.bare, at[0], 3)]
+            elif sinks is None:
+                todo += [at[-1] * L["step"] ** k for k in (1, 2, 3)]
+            elif sinks / up[-1] > L["fine"]:
+                todo += between(up[-1], sinks, 3)
+            over = next((x for x in at if cool and x > cool[-1]), None)
+            if up and not cool and up[0] > self.bare + 2e-4:
+                todo += [self.bare, *between(self.bare, up[0], 2)]
+            elif cool and over and over / cool[-1] > L["load_fine"]:
+                todo += between(cool[-1], over, 2)
+            todo = tell(todo)
+            if not todo:
+                break
+        if not cool:
+            return up[-1], None
+        if over is None or not seen[over][0]:                # it sinks before the load gets too high
+            return up[-1], cool[-1]
+        a, b = seen[cool[-1]][1], seen[over][1]
+        return up[-1], cool[-1] + (over - cool[-1]) * (L["border"] - a) / (b - a)
+
+
+def sized(source, servo_name=None, total=None, leg=None):
+    """A robot.json as somebody describes it: this servo everywhere, this total weight (kg), this leg length (m). Also returns what servos and legs alone
+    weigh if that is more than the total, else None: then the trunk weighs next to nothing."""
+    r = with_servo(source, servo_name) if servo_name else copy.deepcopy(source)
+    if leg:
+        r = longer_legs(r, leg / leg_length(r))
+    if not total:
+        return r, None
+    now = Robot(r)
+    trunk = weights(now)["trunk"]
+    bare = now.mass - trunk
+    return heavier_trunk(r, max(total - bare, .001) / trunk), bare if total < bare else None
+
+
+def limits_say(r, out, bare):
+    """The answer in plain sentences. holds and race are limits of standing: no sentence may promise a walk."""
+    kg = lambda x: f"{x:.2f} kg" if x < 10 else f"{x:.1f} kg"
+    n, m, cm = f"{r.nu} {out['servo']}" if out["servo"] in SERVOS else f"{r.nu} servos ({out['servo']})", out["max_kg"], f"{out['leg'] * 100:.0f} cm"
+    if m["holds"] is None:
+        return [f"{n} cannot hold up this robot with {cm} legs, however light its body is: servos and legs alone weigh {kg(bare)}. Shorter legs or stronger servos."]
+    first = f"In simulation {n} hold this robot up to {kg(m['holds'])} in all with {cm} legs. Yours, at {kg(r.mass)}, " + dict(
+        sinks="is too heavy: its legs give way.", doubtful="stands, but has little left for walking.", race="has enough left to make a race worthwhile.")[out["level"]]
+    says = [first]
+    if out["level"] == "doubtful" and out["load"] > EXAM["hot"]:
+        says.append(f"Just standing, its hardest-working servo ({out['joint']}) needs {out['load']:.0%} of its strength. More than half makes a servo overheat within minutes.")
+    if m["race"] is None:
+        says.append("Even with an empty body it would have too little left for walking. Shorter legs or stronger servos.")
+    elif out["level"] != "race":
+        says.append(f"For a race it should weigh {kg(m['race'])} or less, or get shorter legs or stronger servos.")
+    return says
+
+
+def limits(robot, servo_name=None, legs=None, threads=None, progress=None):
+    """How heavy may this robot be on these servos? Only its standing is simulated, nothing learns. robot: a robot.json as a dict, or a Robot made of one.
+    legs: leg lengths for the chart, m. progress: called with the answer so far, the point for this robot first. The keys: references/limits.md. It never says that a robot walks."""
+    source = robot.source if isinstance(robot, Robot) else robot
+    if not isinstance(source, dict):
+        raise Problem("limits needs a robot.json: in a MuJoCo or URDF file it is not clear what is leg, servo or trunk. Use `check` or `walk` for it")
+    source = with_servo(source, servo_name or getattr(robot, "servo_name", None)) if servo_name or isinstance(robot, Robot) and robot.servo_name else source
+    r = Robot(source)
+    if len(r.feet) < 2:
+        raise Problem("fewer than two feet reach the floor, so there is nothing that could carry it")
+    L, own, kg = LIMITS, leg_length(source), lambda x: None if x is None else round(x, 3)
+    sc = Scales(r, threads)
+    ok, load = sc.test([(r.mass, 1.0)])
+    holds, race = sc.limit()
+    k, name = int(load[0].argmax()), max(r.names, key=lambda n: [r.servos[m]["name"] for m in r.names].count(r.servos[n]["name"]))
+    level = "sinks" if not ok[0] or holds is None else "race" if race and r.mass <= race else "doubtful"
+    s = r.servos[name]
+    out = dict(servo=s["name"], basis=s.get("basis", "yours"), mass=kg(r.mass), leg=round(own, 4), level=level, load=round(float(load[0, k]), 3), joint=r.names[k],
+               max_kg=dict(holds=kg(holds), race=kg(race)), copies=[dict(strength=1, holds=kg(holds), race=kg(race))], chart=[])
+    out["says"] = limits_say(r, out, sc.bare)
+    here = dict(leg=round(own, 4), holds=kg(holds), race=kg(race), bare=kg(sc.bare))
+    tell = lambda: progress and progress(copy.deepcopy(out))
+    tell()
+    near = lambda h, q, x: [v * x * y for v in (h, q) if v for y in (.85, 1.0, 1.18)]
+    for strength in L["copies"][1:]:
+        a, b = sc.limit(strength, near(holds, race, strength)) if holds else (None, None)
+        out["copies"].append(dict(strength=strength, holds=kg(a), race=kg(b)))
+    tell()
+    sc.close()
+    want = sorted(legs or [own * x for x in L["legs"]])
+    for side in ([x for x in want if x > own * 1.001], [x for x in want if x < own * .999][::-1]):
+        h, q, last = holds, race, own
+        for x in side:                                       # outwards from this robot: the neighbor tells where to look
+            other = Scales(Robot(longer_legs(source, x / own)), threads)
+            a, b = other.limit(1.0, near(h, q, last / x))
+            other.close()
+            # the pose changes in steps, so a longer leg can come out a little stronger than a shorter one. Never promise that
+            pick = (lambda new, old: None if None in (new, old) else min(new, old)) if x > own else (lambda new, old: max(new or 0, old or 0) or None)
+            h, q = pick(a, h), pick(b, q)
+            out["chart"].append(dict(leg=round(x, 4), holds=kg(h), race=kg(q), bare=kg(other.bare)))
+            last = x
+            tell()
+    out["chart"] = sorted(out["chart"] + [here] * (not legs or any(abs(x / own - 1) <= .001 for x in want)), key=lambda c: c["leg"])
+    tell()
+    return out
+
+
+def quick_power(robot, servo_name=None, threads=None):
+    """Amps before any training. Standing is simulated; walking is an estimate from the walks behind QUICK: how hard servos worked there, as a share of their strength."""
+    source = robot.source if isinstance(robot, Robot) else robot
+    r = robot if isinstance(robot, Robot) and not servo_name else Robot(source, servo_name=servo_name)
+    volts = {r.servos[n].get("volts") for n in r.names}
+    if r.amps is None or len(volts) != 1 or None in volts:
+        return None
+    v, stalled, least, most = volts.pop(), float(r.amps.sum()), *np.array([idle_share(r.servos[n]) for n in r.names]).T
+    amps = lambda idle, share: float((r.amps * (idle + (1 - idle) * share)).sum())
+    sc = Scales(r, threads)
+    ok, load = sc.test([(r.mass, 1.0)])
+    sc.close()
+    stand = amps(least, load[0])                             # it only holds: no more than the least it draws without load on top
+    walk, peak = ([round(max(amps(i, x), stand), 2) for i, x in zip((least, most), QUICK[k])] for k in ("walk", "peak"))
+    regulator = min(1.5 * peak[1], stalled)
+    regulator = math.ceil(regulator) if regulator > 2 else math.ceil(regulator * 2) / 2
+    notes = [f"An estimate. The shares for walking come from {QUICK['walks']} trained walks of {QUICK['bodies']} robots in simulation; nobody measured a real one."]
+    if any(stall_amps(r.servos[n])[1] for n in r.names):
+        notes.append("No believable stall current is listed for this servo, so that is an estimate too.")
+    if not ok[0]:
+        notes.append("It cannot stand on these servos, so the figures for standing and walking mean little.")
+    return dict(volts=v, stand=round(stand, 2), walk=walk, peak=peak, stall=round(stalled, 1), regulator=regulator, cells=cells_for(v), notes=notes)
+
+
 # ------------------------------------------------------------------ what comes out
 
 HERE = Path(__file__).resolve().parent
@@ -2101,7 +2433,7 @@ def live(robot, gait, balls=3):
     n = lambda a, k=5: np.round(np.array(a, float), k).tolist()
     volts = {v.get("volts") for v in robot.servos.values()}
     return dict(mjs=MUJOCO_JS, xml=xml, root=int(robot.root), fq=int(robot.fq), fv=int(robot.fv), yaw0=round(math.atan2(robot.R0[1, 0], robot.R0[0, 0]), 6),
-                height=robot.height, lift=robot.lift, mass=robot.mass, qpos=n(robot.home, 6), lo=n(robot.range[:, 0]), hi=n(robot.range[:, 1]), stall=n(robot.stall), speed=n(robot.speed),
+                height=robot.height, lift=robot.lift, mass=robot.mass, qpos=n(robot.home, 6), lo=n(robot.range[:, 0]), hi=n(robot.range[:, 1]), stall=n(robot.stall), full=n(robot.full), speed=n(robot.speed),
                 qadr=[int(i) for i in robot.qadr], dadr=[int(i) for i in robot.dadr], amps=None if robot.amps is None else n(robot.amps),
                 idle=.1 if robot.amps is None else round(float(robot.idle @ robot.amps / robot.amps.sum()), 4),
                 volts=volts.pop() if len(volts) == 1 else None, names=robot.names, balls=[int(mm.body(f"ball{k}").id) for k in range(balls)], ball=size,
@@ -2366,7 +2698,7 @@ def hard(walker, sim, n, rng, strength=None, models=None, stick=None, seconds=No
     M = walker.run(sim, n, seconds or E["seconds"], stick, models=W, starts=st, latency=np.arange(n) % E["delay"], push=push, noise=E["noise"], rng=rng, stiff=stiff, **kw)
     # `own`: share of what this very servo can do. `load`: share of what the label says. A servo that is weak because it is warm or the battery
     # is low needs the same current for the same torque, so the label counts for heat; a bad copy needs more, so there its own share counts.
-    M["own"] = M["torque_rms"] / r.stall
+    M["own"] = M["torque_rms"] / r.full
     M["load"] = M["own"] * np.array([m.actuator_forcerange[:, 1] for m in W]) / r.stall
     M["calm"] = M["seconds"] >= begin * CTRL_DT - 1e-6
     return M
@@ -2474,7 +2806,7 @@ def stand(robot, sim, pose, rng):
         ok = ~M["fell"] & (end[:, 2] >= (E["risen"] if rise else E["held"]) * tall) & (end[:, 4] > E["level"])
         nonlocal low
         low = (q[robot.fq + 2] + robot.lift) / tall
-        return ok.reshape(len(floors), 2, n).mean(2), (M["torque_rms"] / robot.stall).reshape(len(floors), 2, n, -1).mean(2)
+        return ok.reshape(len(floors), 2, n).mean(2), (M["torque_rms"] / robot.full).reshape(len(floors), 2, n, -1).mean(2)
 
     low = 1.0
     ok, load = test(np.tile(pose, (200, 1)), (E["no_grip"], E["grip"]), False)
@@ -2539,7 +2871,7 @@ def evaluate(robot, gait, threads=None, seed=12345, worlds_n=None, payload=True)
     ok = walked(H, speed, robot.height)
     out["disturbed"] = dict(worlds=n, walked=int(ok.sum()), calm=int(H["calm"].sum()), fell=int(H["fell"].sum()),
                             median_distance=float(np.median(H["distance"])), worst_distance=float(H["distance"].min()))
-    out["load"] = {a: round(float(v), 2) for a, v in zip(robot.names, np.maximum(M["torque_rms"][0] / robot.stall, H["load"].mean(0)))}
+    out["load"] = {a: round(float(v), 2) for a, v in zip(robot.names, np.maximum(M["torque_rms"][0] / robot.full, H["load"].mean(0)))}
     out["rated"] = min((s["rated"] for s in robot.servos.values() if s.get("rated")), default=None)      # what the maker allows for long, where he says it
     out["stop"] = stop_and_go(walker, loose, speed, rng) if walker.stops else None
     if robot.terrain == "flat":
@@ -2627,7 +2959,7 @@ def judge(robot, r):
         where = "It cannot hold itself up" if st["held_grip"] < E["half"] else "It stands only because its feet push sideways against the floor; on a smooth floor it sinks"
         bad.append(f"{where}: the servos are too weak for the standing pose, even at full strength. Stronger servos, shorter legs, feet closer under the hips, or less weight.")
     elif min(st["held_no_grip"], st["held_grip"], st["held_no_grip_weak"], st["held_grip_weak"]) < limit:
-        warn.append("It stands with fresh servos, but not when they are warm and the battery is low (70% of the listed torque). Stronger servos, shorter legs or less weight.")
+        warn.append("It stands with fresh servos, but not when they are warm and the battery is low (70% of their torque). Stronger servos, shorter legs or less weight.")
     up = st["rise"]
     if up and not bad:
         first = "from lying on its trunk" if up["from_floor"] else "from its lowest pose"
@@ -2635,7 +2967,7 @@ def judge(robot, r):
             floor = "on any floor" if max(up["slippery"], up["grippy"]) < limit else "on a slippery floor" if up["slippery"] < limit else "on a floor with good grip, where the feet cannot slide"
             warn.append(f"It cannot get up by itself {first} {floor}. Lift it into its pose, also after every fall, or use stronger servos or shorter thighs.")
         elif min(up["slippery_weak"], up["grippy_weak"]) < limit:
-            warn.append(f"It gets up {first} only with fresh servos and a full battery, not at 70% of the listed torque. Stronger servos or less weight.")
+            warn.append(f"It gets up {first} only with fresh servos and a full battery, not at 70% of their torque. Stronger servos or less weight.")
     # heat: a third of stall is what makers allow for long
     for load, doing in ((r["load"], "walking"), (st["load"], "just standing")):
         n, x = max(load.items(), key=lambda kv: kv[1])
@@ -2701,8 +3033,8 @@ def exam_rows(r):
               ("" if up["from_floor"] else f"from its lowest pose, {pc(up['from_height'])} of its height (the joints do not fold further): ") + f"slippery floor {pc(up['slippery'])}, grippy {pc(up['grippy'])}; at 70% strength {pc(up['slippery_weak'])}, {pc(up['grippy_weak'])}"),
              ("Hottest servo", f"{hot[0]} at {pc(hot[1])} of stall torque walking; {warm[0]} at {pc(warm[1])} standing" + (f"; its maker allows {pc(r['rated'])} for long" if r.get("rated") else ""))]
     if c:
-        rows.append(("With cheap copies", f"(45-60% of the listed torque) kept walking in {c['walked']} of {c['worlds']} worlds, hottest servo at {pc(c['hottest'])} of what it can really do{' (it would overheat in minutes)' if c['hottest'] > EXAM['hot'] else ''}; "
-                     + (f"works down to {pc(c['works_down_to'])} of the listed torque without falls or overheating" if c["works_down_to"] else "needs all of the listed torque")))
+        rows.append(("With cheap copies", f"(45-60% of the torque counted here) kept walking in {c['walked']} of {c['worlds']} worlds, hottest servo at {pc(c['hottest'])} of what it can really do{' (it would overheat in minutes)' if c['hottest'] > EXAM['hot'] else ''}; "
+                     + (f"works down to {pc(c['works_down_to'])} of it without falls or overheating" if c["works_down_to"] else "needs all of it")))
     if r.get("spare_kg") is not None:
         k = r["spare_check"]
         rows.append(("Can carry", (f"{'more than ' if r['spare_kg_more'] else ''}{r['spare_kg']:.2f} kg on the trunk ({k['walked']} of {k['worlds']} worlds with all faults)" if r["spare_kg"] else "nothing more")))
@@ -3199,6 +3531,8 @@ def sketch(robot, gait):
     yaw = math.atan2(robot.R0[1, 0], robot.R0[0, 0])
     kinds = {s.get("bus", "pwm") for s in robot.servos.values()}
     kind = kinds.pop() if len(kinds) == 1 else "pwm"
+    if kind not in DRIVERS:
+        raise Problem(f"no Arduino sketch for {robot.servos[robot.names[0]]['name']}: itwalks cannot speak its bus")
     header, note, driver = DRIVERS[kind]
     widest = max(np.abs(robot.range).max(), .1)
     us = 600 if widest < 1.41 else 500                      # 81 degrees each way, or all that a servo has
@@ -3333,24 +3667,24 @@ def servo_test_steps(robot, res):
     rows, example = [], ""
     for name, joints in kinds.items():
         s = robot.servos[joints[0]]
-        listed = s.get("listed", s["torque"])
+        listed = moves(SERVOS.get(name) or dict(torque=s.get("listed", s["torque"])))       # the weights to try do not depend on the test
         arm = next((c for c in (4, 5, 6, 8, 10, 12, 15, 20, 25) if listed / 9.81 / c * 1e5 <= 1600), 25)      # a weight that a kitchen scale and a string can take
         grams = lambda torque: f"{int(float(f'{torque / 9.81 / arm * 1e5:.2g}'))} g"
         load = max((res.get("load", {}).get(j, 0) * s["torque"] for j in joints), default=0)
         down = (res.get("copies") or {}).get("works_down_to") or 1                    # weaker than this it fell or got too hot in the exam
-        rows.append(f"| {name} | {arm} cm | {grams(listed)} | {grams(down * s['torque'])} | {grams(load) if load else 'see `report.md`'} |")
+        rows.append(f"| {name} | {arm} cm | {grams(listed)} | {grams(down * moves(s))} | {grams(load) if load else 'see `report.md`'} |")
         example = example or f"{grams(.7 * listed)} at {arm} cm"
     deg = abs(joint_ways(robot)[0][0])
     return ["## Test one servo first (ten minutes)", "",
             "Listings are often kinder than the servo, and copies can have half the torque. A stick, a clamp, a bottle of water and a kitchen scale tell you.", "",
-            "| Servo | Arm | As listed it lifts | Enough for this robot | Must hold for ten minutes |", "|---|---|---|---|---|", *rows, "",
+            "| Servo | Arm | It should lift | Enough for this robot | Must hold for ten minutes |", "|---|---|---|---|---|", *rows, "",
             "1. Screw a light, stiff stick to the horn and mark the arm length on it, measured from the middle of the shaft.",
             "2. Clamp the servo to the edge of a table, shaft level. Use the supply and the voltage that the robot will get, plug only this servo into place 0 of the wiring table (the first joint) and send `c`. "
             "Now put the horn on so that the stick points away from the table, a little below level.",
-            f"3. Hang the bottle at the mark and send `t`: the servo moves {deg} degrees up and comes back. If it goes down, send `f`. Begin with half the listed weight and add water until it no longer comes up past level. "
+            f"3. Hang the bottle at the mark and send `t`: the servo moves {deg} degrees up and comes back. If it goes down, send `f`. Begin with half the weight of the third column and add water until it no longer comes up past level. "
             "Do not let it push against a weight it cannot lift for more than a second or two, and let it cool in between.",
             "4. Weigh the bottle: the heaviest that it still lifted counts. If that is less than the fourth column, do not buy more of this servo.",
-            f"5. Give your own result to itwalks, for example `walk robot.json --servo-test \"{example}\"`, or `\"servo_test\": \"{example}\"` in `robot.json`. It then computes with your servo instead of the listing.",
+            f"5. Give your own result to itwalks, for example `walk robot.json --servo-test \"{example}\"`, or `\"servo_test\": \"{example}\"` in `robot.json`. It then computes with your servo instead of our table.",
             "6. Hang on the weight of the last column, stick level, for ten minutes. Warm is fine; too hot to touch means that this servo will not last in this robot.", ""]
 
 
@@ -3377,6 +3711,8 @@ def parts(robot, gait, res):
                 ("Controller with a second serial port: ESP32, Mega or Teensy", 1, "an Uno has only one, and it needs that for USB")]
     if kind == "dynamixel":
         buy += [("Controller: OpenRB-150", 1, "not an Uno or Mega with a DYNAMIXEL Shield: this sketch needs a second serial port")]
+    if kind == "hiwonder":
+        buy += [("Hiwonder bus servo controller board", 1, "itwalks has no sketch for this bus: the gait is in `controller.py`, the rest you write yourself")]
     if imu:
         buy += [("MPU6050 motion sensor", 1, "the sketch does not start without it, and lets the servos go after a fall; mount it flat in the trunk: x forward, y left, z up")]
     if p:
@@ -3395,7 +3731,7 @@ def parts(robot, gait, res):
         buy += [("Supply for the servos", len(volts) or 1, f"{v}; no current estimate for this mix of servos: add up the stall currents on their data sheets")]
     buy += [("5 V supply for the controller", 1, "a small regulator of its own (1 A), so that a servo jerk cannot reset it"),
             ("Bluetooth serial module (HC-05)", "optional", "to steer from a phone")]
-    if kind == "feetech" or kind == "dynamixel":
+    if kind in ("feetech", "dynamixel", "hiwonder"):
         where = [(j, "bus", f"id {i + 1}") for i, j in enumerate(robot.names)]
         order = ("Give the servos their ids one at a time, before they go into the robot: new ones all have the same id.",
                  "Chain the servos on the three-wire bus, one short chain per leg if your board has enough sockets."
@@ -3580,7 +3916,8 @@ def cmd_walk(a):
         except Exception as e:                       # no graphics on this machine: everything else still counts
             print(f"  no video: {e}", file=sys.stderr)
     own = any(v["name"] == "from model" for v in r.servos.values())       # its motors speak a language of their own
-    if not own:
+    mute = own or any(v.get("bus", "pwm") not in DRIVERS for v in r.servos.values())       # no sketch for these
+    if not mute:
         ino = out / "arduino" / r.name
         ino.mkdir(parents=True, exist_ok=True)
         (ino / f"{r.name}.ino").write_text(sketch(r, gait), encoding="utf-8")
@@ -3604,7 +3941,7 @@ def cmd_walk(a):
         exam="".join(f"| {a} | {b} |\n" for a, b in exam_rows(res)[1:]), fine=res["fine_physics"]["distance"],
         finefell=", but it falls" if res["fine_physics"]["fell"] else "", sensor=sens, video=f"- `{video}`: the walk as a video\n" if video else "",
         buy="the joints in their order; no shopping list, because the robot has its own motors" if own else "what to buy, which servo goes on which channel, how to wire it",
-        ino="" if own else f"- `arduino/{r.name}/{r.name}.ino`: the gait for real servos, with remote control over the serial port\n",
+        ino="" if mute else f"- `arduino/{r.name}/{r.name}.ino`: the gait for real servos, with remote control over the serial port\n",
         steers="not tried (--no-steer)" if a.no_steer else steer_text(res) if "steering" in res or res["verdict"] != "DOES NOT WALK" else "not tried",
         feeding=power_table(res)), encoding="utf-8")
     print(f"\n{res['verdict']}: {res['speed']:.2f} m/s, {res['disturbed']['walked']}/{res['disturbed']['worlds']} changed worlds, "
@@ -3632,7 +3969,7 @@ def cmd_check(a):
     z = np.zeros((1, r.nu))
     M = sim.run(dict(off=z, sin=z, cos=z, sin2=z, cos2=z, fb=np.zeros((1, r.nu, 6)), freq=np.ones(1)), 2.0)
     sim.close()
-    load = M["torque_rms"][0] / r.stall
+    load = M["torque_rms"][0] / r.full
     print(f"{r.name}: {r.nu} joints ({servo_list(r)}), {r.mass:.2f} kg, body {r.height * 100:.0f} cm above ground, "
           f"{len(r.feet)} feet, left-right symmetric: {'yes' if r.symmetric else 'no'}")
     kg = weights(r)
@@ -3662,6 +3999,68 @@ def cmd_check(a):
         print(" -", n)
     print(f"Now LOOK at {png}: is it the robot you meant?")
     return 1 if M["fell"][0] else 0
+
+
+def servo_from_text(text):
+    """What somebody typed after --servo -> what can stand in robot.json."""
+    hits = find_servo(text)
+    best = next((h for h in hits if h["why"] in ("name", "test", "number")), hits[0] if len(hits) == 1 else None)
+    if not best:
+        raise Problem(f"unknown servo {text!r}. " + (f"Did you mean {', '.join(h['name'] for h in hits)}?" if hits else f"Known: {', '.join(SERVOS)}; or a strength like \"20kg\", or your own test like \"600 g at 10 cm\""))
+    return best["servo"]
+
+
+def servo_numbers(s):
+    """Where the strength of this servo comes from, for whoever passes the answer on."""
+    out = dict(name=s["name"], torque=s["torque"], moves=moves(s), kg_cm=round(moves(s) / KG_CM, 1), volts=s.get("volts"), basis=s.get("basis", "yours"), says=BASIS[s.get("basis", "yours")])
+    if s.get("tested"):
+        out["says"] = s["tested"]
+    f = HERE.parent / "references" / "servos.json"           # not there if somebody took only this file
+    row = next((x for x in json.loads(f.read_text(encoding="utf-8"))["servos"] if x["name"] == s["name"]), None) if f.is_file() else None
+    if row:
+        out.update(copies=row["copies"], notes=row["notes"], sources=[dict(what=x["what"], url=x["url"]) for x in row["sources"]])
+    return out
+
+
+def cmd_limits(a):
+    base = load_robot(a.robot)
+    if not isinstance(base.source, dict):
+        raise Problem("limits needs a robot.json or a built-in name; for MuJoCo and URDF files use `check`")
+    if a.leg and not .01 < a.leg < 2:
+        raise Problem(f"--leg is in meters: 14 cm is 0.14, got {a.leg:g}")
+    if a.weight and not .02 < a.weight < 200:
+        raise Problem(f"--weight is the total in kilograms: 900 g is 0.9, got {a.weight:g}")
+    source, light = sized(base.source, servo_from_text(a.servo) if a.servo else None, a.weight, a.leg)
+    r = Robot(source)
+    out = limits(r, threads=a.threads)
+    if light:
+        out["says"].insert(0, f"{a.weight:g} kg in all is not possible: servos and legs alone weigh {light:.2f} kg. The answer is for that, without any body or battery.")
+    ours = [w for w, x in (("weight", a.weight), ("leg length", a.leg)) if not x] if not Path(a.robot).is_file() else []
+    if ours:
+        out["says"].append(f"The {' and '.join(ours)} {'are' if len(ours) > 1 else 'is'} ours, not yours: give --weight (kg, everything together) or --leg (m, all links of one leg) if you know them.")
+    out = dict(robot=r.name, **out, ours=ours, servo_numbers=servo_numbers(next(v for v in r.servos.values() if v["name"] == out["servo"])), power=quick_power(r, threads=a.threads))
+    if a.json:
+        print(json.dumps(out, indent=1))
+        return 0
+    n, kg = out["servo_numbers"], lambda x: "   -   " if x is None else f"{x:4.2f} kg" if x < 100 else f"{x:4.0f} kg"
+    print(f"{r.name}: {servo_list(r)}, {out['mass']:.2f} kg in all, legs {out['leg'] * 100:.0f} cm")
+    print(f"Servo strength: {n['kg_cm']:g} kg cm ({n['moves']:g} N*m){'' if not n['volts'] else ' at %g V' % n['volts']}, {n['says']}\n")
+    for x in out["says"]:
+        print(" -", x)
+    print(f"\n{'legs':>10}{'holds':>12}{'worth a race':>15}")
+    for c in out["chart"]:
+        print(f"{c['leg'] * 100:7.0f} cm{kg(c['holds']):>12}{kg(c['race']):>15}{'   this robot' if c['leg'] == out['leg'] else ''}")
+    print(f"\n{'if weak':>10}{'holds':>12}{'worth a race':>15}")
+    for c in out["copies"]:
+        print(f"{c['strength']:10.0%}{kg(c['holds']):>12}{kg(c['race']):>15}")
+    p = out["power"]
+    if p:
+        print(f"\nPower at {p['volts']:g} V: about {p['stand']:.1f} A standing, {amps_text(p['walk'])} walking, {amps_text(p['peak'])} at the hardest moment, {p['stall']:g} A with all servos blocked. "
+              f"Regulator: at least {p['regulator']:g} A. Battery: {p['cells']} lithium cells in series.")
+        for x in p["notes"]:
+            print(" -", x)
+    print("\nOnly standing was simulated, and no robot has been built from this yet. Whether it walks: `walk`.")
+    return 0
 
 
 def cmd_motors(a):
@@ -3822,6 +4221,7 @@ def main(argv=None):
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn, text in (("check", cmd_check, "draw the robot from four sides and look for mistakes"),
+                           ("limits", cmd_limits, "how heavy it may be on a servo, for several leg lengths, and how many amps: seconds, no training"),
                            ("walk", cmd_walk, "learn to walk, test it, write video, 3D page, Arduino sketch and report"),
                            ("motors", cmd_motors, "find the smallest servo this robot walks with"),
                            ("exam", cmd_exam, "test any robot with any controller: exam robot.xml controller.py --servo MG90S"),
@@ -3841,11 +4241,18 @@ def main(argv=None):
             q.add_argument("--json", action="store_true", help="print everything as JSON instead of the table")
             q.add_argument("--threads", type=int)
             continue
+        if name == "limits":
+            q.add_argument("--servo", help='a name from the table, a strength like "20kg", or your own test like "MG996R 600 g at 10 cm"')
+            q.add_argument("--weight", type=float, metavar="KG", help="what the whole robot weighs, battery and servos included")
+            q.add_argument("--leg", type=float, metavar="M", help="length of one leg in meters: all its links added up")
+            q.add_argument("--json", action="store_true", help="print everything as JSON")
+            q.add_argument("--threads", type=int)
+            continue
         q.add_argument("--terrain", default="flat", help="flat, slope:DEG, stairs:HEIGHT_M, rough:HEIGHT_M")
         q.add_argument("--threads", type=int)
         if name != "motors":
             q.add_argument("--servo", help="use this servo in every joint: " + ", ".join(SERVOS))
-            q.add_argument("--servo-test", metavar="WHAT", help='what your own servo lifted, like "300 g at 4 cm": replaces its listed torque')
+            q.add_argument("--servo-test", metavar="WHAT", help='what your own servo lifted, like "300 g at 4 cm": replaces the torque in our table')
         if name != "check":
             q.add_argument("--walks", type=int, help="how many walks to try (default 10000, or 24000 for fewer than four feet)")
             q.add_argument("--seed", type=int, default=0)

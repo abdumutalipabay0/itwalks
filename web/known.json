@@ -1,0 +1,14 @@
+{
+ "about": "itwalks against robots that people built. web/known.html shows this file; after a change run: python web/make_pages.py, which also checks it. status: open (no result yet) or done. rule: how the robots were chosen, scoring: what counts as right; both are written before the test is run. scores: who, right, of. robots: name, link, body, servo, happened {walked: yes, badly or no, says, link}, predicted {verdict, says}, right: true or false, note. Every robot of the test is listed, misses too.",
+ "status": "open",
+ "version": "0.2.0",
+ "date": null,
+ "rule": null,
+ "scoring": null,
+ "scores": [],
+ "robots": [],
+ "earlier": [
+  {"version": "0.1.0", "of": 14, "what": "A blind test on 14 robots that people built, scored against what happened to them.",
+   "scores": [{"who": "itwalks 0.1.0", "right": 8}, {"who": "Always answering \"it walks\"", "right": 8}, {"who": "A coding agent without itwalks", "right": [11, 13]}]}
+ ]
+}

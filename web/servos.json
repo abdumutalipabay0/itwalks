@@ -1,0 +1,122 @@
+{
+ "about": "The only place where servo numbers are written down. After a change run: python web/make_servos.py. Torques in N m, speed in rad/s without load, mass in kg, size in mm, currents in A, all at `volts`. torque: what heat is counted against, as a share. lift: what the servo can move, only where that is less. stall_amps: blocked. idle: least and most while it turns without load. rated: the maker's limit for lasting load, share of torque. basis: where the strength comes from, measured, similar (measured on a similar one) or listed. copies: how many were measured for it. claimed: what the listing says. measured: what a test gave at that voltage. A missing number is null and gets an estimate.",
+ "checked": "2026-12-25",
+ "servos": [
+  {"name": "SG90", "also": ["SG90 9g", "9g servo"], "kind": "pwm", "volts": 4.8, "torque": 0.176, "speed": 8.7, "mass": 0.009, "stall_amps": 0.6, "idle": [0.09, 0.25], "size": [23, 12, 29], "class": "9g", "basis": "listed", "copies": 0, "claimed": 0.176, "measured": 0.167,
+   "notes": "A shop measured 1.7 kg cm and does not say how. Copies are often slower and weaker.",
+   "sources": [
+    {"what": ["torque", "speed", "mass", "size", "volts"], "basis": "listed", "url": "https://towerpro.com.tw/product/sg90-analog/", "read": "The maker: 1.8 kg cm, 0.12 s for 60 degrees at 4.8 V, 9 g, 23 x 12.2 x 29 mm. Other sheets say 0.10 s."},
+    {"what": ["measured"], "basis": "measured", "url": "https://protosupplies.com/product/servo-motor-micro-sg90/", "read": "1.7 kg cm and 0.36 A, voltage and method not given."},
+    {"what": ["stall_amps"], "basis": "listed", "url": "https://www.kjell.com/globalassets/mediaassets/701916_87897_datasheet_en.pdf", "read": "Below 0.6 A."},
+    {"what": ["idle"], "basis": "listed", "url": "https://docs.baud-dance.com/assets/files/%E8%88%B5%E6%9C%BASG90%E8%A7%84%E6%A0%BC%E4%B9%A6-a814e35ca5db3b0d4da2ff7ae3dc3d01.pdf", "read": "0.09 A here, 0.25 A 'typical' at ProtoSupplies."}]},
+  {"name": "ES08MA-II", "also": ["ES08MA", "ES08MAII", "ES08MA 2"], "kind": "pwm", "volts": 4.8, "torque": 0.148, "speed": 8.7, "mass": 0.012, "stall_amps": null, "size": [23, 11.5, 24], "class": "9g", "basis": "listed", "copies": 0, "claimed": 0.148, "measured": null,
+   "notes": "No independent test found.",
+   "sources": [
+    {"what": ["torque", "speed", "mass", "size", "volts"], "basis": "listed", "url": "https://amainhobbies.com/emax-es08maii-12g-analog-metal-gear-servo-emx-sv-0275/p667829", "read": "21 oz in = 1.5 kg cm, 0.12 s, 12 g, 23 x 11.5 x 24 mm at 4.8 V."},
+    {"what": ["stall_amps"], "basis": "estimate", "url": null, "read": "Estimate: nobody lists it. Taken from torque x speed at 55% efficiency."},
+    {"what": ["idle"], "basis": "estimate", "url": null, "read": "Estimate: 14 to 36% of the stall current, the range of the cheap servos whose current somebody measured."}]},
+  {"name": "MG90S", "also": ["MG90 S"], "kind": "pwm", "volts": 4.8, "torque": 0.176, "speed": 10.5, "mass": 0.0134, "stall_amps": 0.7, "idle": [0.1, 0.25], "size": [23, 12, 29], "class": "9g", "basis": "listed", "copies": 0, "claimed": 0.176, "measured": null,
+   "notes": "Many copies are far weaker: 20 from one shop lifted 30% of the listing or less in 2012. Test one before you buy more. The MG90 without S is another servo.",
+   "sources": [
+    {"what": ["torque", "speed", "mass", "size", "volts"], "basis": "listed", "url": "https://towerpro.com.tw/product/mg90s-3/", "read": "The maker: 1.8 kg cm and 0.10 s at 4.8 V, 13.4 g, 22.8 x 12.2 x 28.5 mm."},
+    {"what": ["copies"], "basis": "measured", "url": "https://habr.com/ru/articles/149038/", "read": "20 copies from one shop: 0.54 kg cm or less. One shop, one year; our number is the genuine one."},
+    {"what": ["stall_amps"], "basis": "measured", "url": "https://protosupplies.com/product/servo-motor-micro-mg90s/", "read": "0.7 A at about 5 V, method not given. AZ-Delivery lists the same."},
+    {"what": ["idle"], "basis": "listed", "url": "https://cdn.shopify.com/s/files/1/1509/1638/files/MG90S_Micro_Servo_Datenblatt_AZ-Delivery_Vertriebs_GmbH.pdf", "read": "0.10 to 0.25 A."}]},
+  {"name": "MG92B", "also": [], "kind": "pwm", "volts": 5, "torque": 0.304, "speed": 8.1, "mass": 0.0138, "stall_amps": null, "size": [23, 12, 31], "class": "9g", "basis": "listed", "copies": 0, "claimed": 0.304, "measured": null,
+   "notes": "The figures are for 5.0 V, not 4.8. No independent test found.",
+   "sources": [
+    {"what": ["torque", "speed", "mass", "size", "volts"], "basis": "listed", "url": "https://towerpro.com.tw/product/mg92b/", "read": "The maker: 3.1 kg cm and 0.13 s at 5.0 V, 13.8 g, 22.8 x 12 x 31 mm."},
+    {"what": ["stall_amps"], "basis": "estimate", "url": null, "read": "Estimate: not found on a page that opened. Taken from torque x speed at 55% efficiency."},
+    {"what": ["idle"], "basis": "estimate", "url": null, "read": "Estimate: 14 to 36% of the stall current, the range of the cheap servos whose current somebody measured."}]},
+  {"name": "S3003", "also": ["Futaba 3003"], "kind": "pwm", "volts": 4.8, "torque": 0.311, "speed": 4.55, "mass": 0.037, "stall_amps": 0.43, "idle": [0.105, 0.105], "size": [40, 20, 36], "class": "standard", "basis": "listed", "copies": 0, "claimed": 0.311, "measured": null,
+   "notes": "Slow. No independent torque test found.",
+   "sources": [
+    {"what": ["torque", "speed", "mass", "size", "volts"], "basis": "listed", "url": "https://www.botnroll.com/en/servos/2787-futaba-s3003-servo-motor.html", "read": "3.17 kg cm and 0.23 s at 4.8 V, 37 g, 39.9 x 20.1 x 36.1 mm."},
+    {"what": ["stall_amps", "idle"], "basis": "measured", "url": "https://www.polytechforum.com/air/futaba-s3003-servo-current-draw-50231-.htm", "read": "Two used ones at 5.1 V: 0.43 A blocked, 0.105 A turning."}]},
+  {"name": "MG995", "also": ["MG995R", "MG 995"], "kind": "pwm", "volts": 4.8, "torque": 0.77, "speed": 5.5, "mass": 0.055, "stall_amps": 1.6, "idle": [0.17, 0.58], "size": [41, 20, 43], "class": "standard", "basis": "measured", "copies": 1, "claimed": 0.922, "measured": 0.77,
+   "notes": "One copy, measured at 6 V and scaled down to 4.8 V. It could be 0.86 N m.",
+   "sources": [
+    {"what": ["torque", "measured", "stall_amps"], "basis": "measured", "url": "https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/", "read": "One copy gave 9.8 kg cm and 2.0 A at 6 V. Scaled with the voltage: 7.8 kg cm and 1.6 A at 4.8 V."},
+    {"what": ["speed", "mass", "size", "volts"], "basis": "listed", "url": "https://towerpro.com.tw/product/mg995-robot-servo-180-rotation/", "read": "The maker: 0.19 s at 4.8 V, 55 g, 40.7 x 19.7 x 42.9 mm. It lists 9.4 kg cm."},
+    {"what": ["idle"], "basis": "estimate", "url": "https://towerpro.com.tw/product/mg996r/", "read": "The maker lists 0.17 A turning without load. The upper end is an estimate: 36% of the stall current, the share in the sheet at Cornell."}]},
+  {"name": "MG996R", "also": ["MG996", "MG 996 R"], "kind": "pwm", "volts": 4.8, "torque": 0.77, "speed": 5.5, "mass": 0.055, "stall_amps": 1.6, "idle": [0.17, 0.58], "size": [41, 20, 43], "class": "standard", "basis": "similar", "copies": 1, "claimed": 0.922, "measured": null,
+   "notes": "No test of a genuine MG996R found. The torque is that of one MG995, which has the same data sheet. It could be 0.86 N m.",
+   "sources": [
+    {"what": ["torque", "stall_amps"], "basis": "similar", "url": "https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/", "read": "One MG995 gave 9.8 kg cm and 2.0 A at 6 V. Scaled with the voltage: 7.8 kg cm and 1.6 A at 4.8 V."},
+    {"what": ["speed", "mass", "size", "volts"], "basis": "listed", "url": "https://towerpro.com.tw/product/mg996r/", "read": "The maker: 0.19 s at 4.8 V, 55 g, 40.7 x 19.7 x 42.9 mm. It lists 9.4 kg cm and 1.4 A."},
+    {"what": ["stall_amps"], "basis": "measured", "url": "https://protosupplies.com/product/servo-motor-mg996-180-degree-rotation/", "read": "1.3 to 1.5 A at about 5 V, method not given."},
+    {"what": ["idle"], "basis": "estimate", "url": "https://towerpro.com.tw/product/mg996r/", "read": "The maker lists 0.17 A turning without load. The upper end is an estimate: 36% of the stall current, the share in the sheet at Cornell."}]},
+  {"name": "DS3218", "also": ["DS3218MG"], "kind": "pwm", "volts": 6.8, "torque": 1.67, "speed": 7.5, "mass": 0.06, "stall_amps": 3.0, "size": [40, 20, 40.5], "class": "standard", "basis": "measured", "copies": 2, "claimed": 2.11, "measured": 1.67,
+   "notes": "Two copies gave 15.4 and 18.7 kg cm. The weak one ran unevenly, so a healthy one may give 1.8 N m.",
+   "sources": [
+    {"what": ["torque", "measured", "stall_amps"], "basis": "measured", "url": "https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/?pageNo=4", "read": "Two copies at 6.8 V: 15.4 and 18.7 kg cm, 3.0 A both times. The first is on page 1 of the thread."},
+    {"what": ["speed", "mass", "volts"], "basis": "listed", "url": "https://aifitlab.com/products/dsservo-ds3218-mg-servo-motor", "read": "0.14 s at 6.8 V, 60 g. It lists 21.5 kg cm."},
+    {"what": ["size"], "basis": "similar", "url": "https://cdn.shopify.com/s/files/1/0331/9994/7908/files/DS3225datasheet.pdf", "read": "The DS3225 of the same maker: 40 x 20 x 40.5 mm."},
+    {"what": ["idle"], "basis": "estimate", "url": null, "read": "Estimate: 14 to 36% of the stall current, the range of the cheap servos whose current somebody measured."}]},
+  {"name": "DS3225", "also": ["DS3225MG"], "kind": "pwm", "volts": 6.8, "torque": 1.95, "speed": 7.5, "mass": 0.06, "stall_amps": 3.5, "size": [40, 20, 40.5], "class": "standard", "basis": "measured", "copies": 1, "claimed": 2.75, "measured": 1.95,
+   "notes": "The usual MG type. Shops also sell a coreless DS3225SG, which is another servo.",
+   "sources": [
+    {"what": ["torque", "measured", "stall_amps"], "basis": "measured", "url": "https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/?pageNo=4", "read": "One copy at 6.8 V: 19.9 kg cm and 3.5 A."},
+    {"what": ["speed", "mass", "size", "volts"], "basis": "listed", "url": "https://cdn.shopify.com/s/files/1/0331/9994/7908/files/DS3225datasheet.pdf", "read": "0.14 s at 6.8 V, 60 g, 40 x 20 x 40.5 mm. It lists 28 kg cm; shops say 25."},
+    {"what": ["idle"], "basis": "estimate", "url": null, "read": "Estimate: 14 to 36% of the stall current, the range of the cheap servos whose current somebody measured."}]},
+  {"name": "DS3225SG", "also": ["DS3225 SG", "DS3225 coreless"], "kind": "pwm", "volts": 7.4, "torque": 2.25, "speed": 11.6, "mass": 0.067, "stall_amps": 1.6, "size": [40, 20, 40.5], "class": "standard", "basis": "measured", "copies": 1, "claimed": 2.5, "measured": 2.25,
+   "notes": "Coreless. The measured 1.6 A does not fit its speed, so we count with more. Do not size a regulator from 1.6 A.",
+   "sources": [
+    {"what": ["torque", "measured", "stall_amps"], "basis": "measured", "url": "https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/", "read": "One copy at 7.4 V: 22.9 kg cm and 1.6 A. At 6 V: 22.2 kg cm and 2.35 A."},
+    {"what": ["speed", "mass", "size", "volts"], "basis": "listed", "url": "https://aifitlab.com/products/dsservo-ds3225-sg-servo-motor", "read": "0.09 s at 7.4 V, 67 g, 40 x 20 x 40.5 mm. Seen only in a search excerpt, the page did not open."},
+    {"what": ["idle"], "basis": "estimate", "url": null, "read": "Estimate: 14 to 36% of the stall current, the range of the cheap servos whose current somebody measured."}]},
+  {"name": "DS3235", "also": ["DS3235SG", "DS3235-270"], "kind": "pwm", "volts": 7.4, "torque": 2.44, "speed": 9.5, "mass": 0.06, "stall_amps": 2.3, "size": [40, 20, 38.5], "class": "standard", "basis": "measured", "copies": 1, "claimed": 3.43, "measured": 2.44,
+   "notes": "One copy, and its supply may have held it back, so it may be stronger. The listed 2.3 A is not possible, so we count with more.",
+   "sources": [
+    {"what": ["torque", "measured"], "basis": "measured", "url": "https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/?pageNo=2", "read": "One copy of the SG type at 7.4 V: 24.9 kg cm, from the supply of a car's speed controller."},
+    {"what": ["speed", "mass", "size", "volts", "stall_amps"], "basis": "listed", "url": "https://hajim.rochester.edu/me/sites/kelley/me240/DS3235-270_datasheet.pdf", "read": "0.11 s and 2.3 A at 7.4 V, 60 g, 40 x 20 x 38.5 mm. It lists 35 kg cm."},
+    {"what": ["idle"], "basis": "estimate", "url": null, "read": "Estimate: 14 to 36% of the stall current, the range of the cheap servos whose current somebody measured."}]},
+  {"name": "PDI-6221MG", "also": ["JX PDI-6221MG", "PDI6221", "JX6221", "JX 6221MG", "6221MG"], "kind": "pwm", "volts": 6, "torque": 1.21, "speed": 6.5, "mass": 0.062, "stall_amps": 3.2, "size": [40.5, 20.2, 38], "class": "standard", "basis": "measured", "copies": 2, "claimed": 1.99, "measured": 1.21,
+   "notes": "Sold as 20 kg cm, gave 12 in two tests by two people.",
+   "sources": [
+    {"what": ["torque", "measured"], "basis": "measured", "url": "https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/?pageNo=2", "read": "Two people, one copy each, at 6 V: 12.8 and 11.9 kg cm. The first is on page 1 of the thread."},
+    {"what": ["stall_amps"], "basis": "measured", "url": "https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/", "read": "3.16 A at 6 V."},
+    {"what": ["speed", "mass", "size", "volts"], "basis": "listed", "url": "https://hobbyking.com/en_us/jx-pdi-6221mg-metal-gear-high-torque-digital-servo-20-32kg-0-16sec-62g.html", "read": "0.16 s at 6 V, 62 g, 40.5 x 20.2 x 38 mm. Seen only in a search excerpt, the page did not open."},
+    {"what": ["idle"], "basis": "estimate", "url": null, "read": "Estimate: 14 to 36% of the stall current, the range of the cheap servos whose current somebody measured."}]},
+  {"name": "LD-27MG", "also": ["LD27MG", "LD-27", "HPS-2027MG"], "kind": "pwm", "volts": 7.4, "torque": 1.9, "speed": 6.5, "mass": 0.065, "stall_amps": 1.4, "size": [40, 20, 40.5], "class": "standard", "basis": "measured", "copies": 1, "claimed": 1.96, "measured": 1.9,
+   "notes": "The measured 1.4 A does not fit its speed, so we count with more. Do not size a regulator from 1.4 A.",
+   "sources": [
+    {"what": ["torque", "measured", "stall_amps"], "basis": "measured", "url": "https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/", "read": "One copy at 7.4 V: 19.4 kg cm and 1.4 A."},
+    {"what": ["speed", "mass", "volts"], "basis": "listed", "url": "https://robotshop.com/products/hiwonder-hiwonder-ld-27mg-full-metal-gear-digital-servo-w-270-deg-control-angle-aluminium-case-robot-rc-car", "read": "0.16 s at 7.4 V, 65 g, 54.5 x 20 x 47.5 mm with ears and shaft. Seen only in a search excerpt, the page did not open."},
+    {"what": ["size"], "basis": "estimate", "url": "https://engineering.purdue.edu/477grp4/Files/refs/motors.pdf", "read": "Estimate: the case without ears, from the drawing of another servo of the same maker (HTS-30HS), which is as wide over its ears."},
+    {"what": ["idle"], "basis": "estimate", "url": null, "read": "Estimate: 14 to 36% of the stall current, the range of the cheap servos whose current somebody measured."}]},
+  {"name": "STS3215", "also": ["STS3215-7.4V", "ST3215-7.4V", "ST3215 7.4V"], "kind": "bus", "bus": "feetech", "volts": 7.4, "torque": 1.91, "speed": 5.5, "mass": 0.055, "stall_amps": 2.5, "idle": [0.15, 0.15], "rated": 0.26, "size": [45, 25, 35], "class": "bus 45x25", "basis": "listed", "copies": 0, "claimed": 1.91, "measured": null,
+   "notes": "No stall test found for the 7.4 V type. A friction model fitted by others gives about 2.2 N m.",
+   "sources": [
+    {"what": ["torque", "speed", "stall_amps", "idle", "rated", "volts"], "basis": "listed", "url": "https://docs.waveshare.com/ST3215_Servo", "read": "19.5 kg cm, 52 rpm, 2.5 A blocked, 0.15 A turning, rated load 5 kg cm at 7.4 V."},
+    {"what": ["size", "mass"], "basis": "listed", "url": "https://evelta.com/st-3250-c002-12v-50kg-cm-copper-metal-gear-digital-servo-motor/", "read": "The STS3250 of the same maker has the same case, 45.22 x 24.72 x 35 mm. 55 g is from Feetech's sheet of the STS3215."}]},
+  {"name": "STS3215-12V", "also": ["ST3215", "ST3215-12V", "STS3215 12V", "STS3215-C018"], "kind": "bus", "bus": "feetech", "volts": 12, "torque": 2.94, "speed": 4.7, "mass": 0.055, "stall_amps": 2.7, "idle": [0.2, 0.2], "rated": 0.33, "size": [45, 25, 35], "class": "bus 45x25", "basis": "measured", "copies": 1, "claimed": 2.94, "measured": 3.24,
+   "notes": "Keeps its promise: 33 kg cm measured, 30 listed. We use the listing.",
+   "sources": [
+    {"what": ["measured", "torque"], "basis": "measured", "url": "https://robonine.com/ru/smart-serial-servo-motor-comparison-robotics/", "read": "One copy at 12 V: 33 kg cm and 2.8 A. The test is by a firm that sells arms with these servos."},
+    {"what": ["speed", "stall_amps", "idle", "rated", "volts"], "basis": "listed", "url": "https://docs.waveshare.com/ST3215_Servo", "read": "30 kg cm, 45 rpm, 2.7 A blocked, 0.20 A turning, rated load 10 kg cm at 12 V."},
+    {"what": ["size"], "basis": "listed", "url": "https://evelta.com/st-3250-c002-12v-50kg-cm-copper-metal-gear-digital-servo-motor/", "read": "The STS3250 of the same maker has the same case, 45.22 x 24.72 x 35 mm."},
+    {"what": ["mass"], "basis": "estimate", "url": null, "read": "Estimate: 55 g, as Feetech lists for the 7.4 V type."}]},
+  {"name": "STS3250", "also": ["ST3250", "STS3250-C001", "ST-3250-C002", "STS3250-C002"], "kind": "bus", "bus": "feetech", "volts": 12, "torque": 4.9, "speed": 8.1, "mass": 0.0745, "stall_amps": 4.7, "idle": [0.28, 0.28], "rated": 0.32, "size": [45, 25, 35], "class": "bus 45x25", "basis": "measured", "copies": 1, "claimed": 4.9, "measured": 4.9,
+   "notes": "Its protection cuts in after a moment above 25 kg cm. Swinging 20 kg cm it went from 40 to 70 C in 8 minutes.",
+   "sources": [
+    {"what": ["torque", "measured", "stall_amps"], "basis": "measured", "url": "https://robonine.com/ru/smart-serial-servo-motor-comparison-robotics/", "read": "52 kg cm and 4.7 A at 12 V. Another test by the same firm: a peak of 48 kg cm. We use the middle."},
+    {"what": ["speed"], "basis": "measured", "url": "https://robonine.com/ru/feetech-sts3250-smart-actuator-evaluation-of-accuracy-torque-and-backlash/", "read": "77.6 rpm at 12 V."},
+    {"what": ["mass", "size", "idle", "rated", "volts"], "basis": "listed", "url": "https://evelta.com/st-3250-c002-12v-50kg-cm-copper-metal-gear-digital-servo-motor/", "read": "74.5 g, 45.22 x 24.72 x 35 mm, 0.28 A turning, rated torque 16 kg cm."}]},
+  {"name": "LX-16A", "also": ["LX16A", "LewanSoul LX-16A"], "kind": "bus", "bus": "hiwonder", "volts": 7.4, "torque": 1.91, "speed": 5.5, "mass": 0.052, "stall_amps": 2.7, "idle": [0.1, 0.1], "size": [45.2, 24.7, 36.3], "class": "bus 45x25", "basis": "listed", "copies": 0, "claimed": 1.91, "measured": null,
+   "notes": "Listed only, nobody's test found. Our Arduino sketch cannot drive its bus.",
+   "sources": [
+    {"what": ["torque", "speed", "mass", "size", "volts", "stall_amps", "idle"], "basis": "listed", "url": "https://cdn.robotshop.com/rbm/a5e9ab51-86bc-497b-adac-003de3088fb7/9/92896585-5e83-4c7c-a663-650b81e5978b/67e9729b_lx-16a-serial-bus-servo-user-manual.pdf", "read": "19.5 kg cm and 0.19 s at 7.4 V, 52 g, 45.22 x 24.72 x 36.3 mm, 2.4 to 3 A blocked, 0.1 A turning. Some shops say 1.1 to 1.9 A. Seen only in a search excerpt, the page did not open."}]},
+  {"name": "XL330-M288", "also": ["XL330", "XL330-M288-T"], "kind": "bus", "bus": "dynamixel", "volts": 5, "torque": 0.52, "speed": 10.8, "mass": 0.018, "stall_amps": 1.47, "size": [20, 34, 26], "class": "bus XL330", "basis": "listed", "copies": 0, "claimed": 0.52, "measured": null,
+   "notes": "A friction model fitted by others gives about 0.42 N m, so it may be weaker.",
+   "sources": [
+    {"what": ["torque", "speed", "mass", "size", "stall_amps", "volts"], "basis": "listed", "url": "https://emanual.robotis.com/docs/en/dxl/x/xl330-m288/", "read": "0.52 N m, 103 rpm, 1.47 A at 5 V, 18 g, 20 x 34 x 26 mm."},
+    {"what": ["idle"], "basis": "estimate", "url": null, "read": "Estimate: 6 to 14% of the stall current, as other bus servos draw."}]},
+  {"name": "XL430-W250", "also": ["XL430", "XL430-W250-T"], "kind": "bus", "bus": "dynamixel", "volts": 12, "torque": 1.5, "lift": 0.95, "speed": 6.4, "mass": 0.0572, "stall_amps": 1.4, "size": [28.5, 46.5, 34], "class": "bus XL430", "basis": "similar", "copies": 1, "claimed": 1.5, "measured": null,
+   "notes": "Two torques: it moves 0.95 N m, heat is counted against the listed 1.50.",
+   "sources": [
+    {"what": ["torque", "speed", "mass", "size", "stall_amps", "volts"], "basis": "listed", "url": "https://emanual.robotis.com/docs/en/dxl/x/xl430-w250/", "read": "1.5 N m, 61 rpm, 1.4 A at 12 V, 57.2 g, 28.5 x 46.5 x 34 mm. The maker says that real use is closer to its graph than to the stall torque."},
+    {"what": ["lift"], "basis": "similar", "url": "https://arxiv.org/html/2502.00893", "read": "0.94 N m measured on its twin, the 2XL430 (ToddlerBot, table 3). The maker's graph ends at 0.83 N m at 11.1 V."},
+    {"what": ["idle"], "basis": "estimate", "url": null, "read": "Estimate: 6 to 14% of the stall current, as other bus servos draw."}]}
+ ]
+}

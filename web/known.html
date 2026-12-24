@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>How often is itwalks right? Misses included | itwalks</title>
+<meta name="description" content="itwalks compared with walking robots that people really built: the score, the misses, and the rule for choosing them.">
+<meta name="theme-color" content="#e9edf1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="pages.css"><link rel="modulepreload" href="pages.js">
+</head><body>
+<header><a id="home" href="./"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4572e"/><path d="M7 25l4-8-2-6h14l-2 6 4 8" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>itwalks</a><nav style="display:contents"><a href="servos.html">Servo table</a><a href="test-your-servo.html">Test your servo</a><a href="known.html" aria-current="page">Is it right?</a></nav></header>
+<main>
+<h1>How often is it right?</h1>
+<p class="lead">itwalks is a simulation. The only fair way to judge it is to ask it about robots that people have built, without showing it the outcome, and then to print every answer, also the wrong ones.</p>
+<section class="card" id="now"><h2 id="nowHead">Version 0.2</h2><div id="nowBody"></div></section>
+<section class="card" id="list" hidden><h2>Every robot of the test</h2><div class="pairs"></div></section>
+<section class="card" id="before"><h2>Earlier versions</h2><div></div></section>
+<section><h2 style="margin-top:26px">Robots you can open</h2><p class="small" style="max-width:75ch">Well-known designs, drawn by us from numbers that their projects published. We copied no parts, pictures or logos, and the projects have not approved this. What builders report stands below each one, so that you can compare it with what itwalks tells you.</p><div class="presets"></div></section>
+<noscript><p>This page needs JavaScript. The same is in <a href="https://github.com/abdumutalipabay0/itwalks/blob/main/validation/known.json">known.json</a>.</p></noscript>
+</main>
+<footer>itwalks is a simulation, and nobody has built a robot from it yet. Free and open source: <a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a>. This page sends nothing anywhere.</footer>
+<script type="module">
+import {askLink, h, load, out, REPO} from './pages.js'
+const $ = q => document.querySelector(q), BASIS = {published: 'published', computed: 'worked out by us', builder: 'one builder', estimate: 'estimate'}, WALKED = {yes: 'It walked', badly: 'It walked badly', no: 'It did not walk'}
+const right = (s, of) => `${Array.isArray(s.right) ? s.right.join(' to ') : s.right} of ${of}`
+const scores = (list, of) => h('table', {class: 'scores'}, h('thead', {}, h('tr', {}, h('th', {scope: 'col'}, 'Who answered'), h('th', {scope: 'col'}, 'Right'))), h('tbody', {}, list.map(s => h('tr', {}, h('td', {}, s.who), h('td', {}, right(s, s.of ?? of))))))
+const failed = box => e => { console.error(e); box.append(h('p', {}, `This part did not load (${e.message}). Reload the page to try again.`)) }
+
+load('known.json').then(k => {
+  $('#nowHead').textContent = `Version ${k.version}`
+  if (k.status !== 'done') $('#nowBody').append(h('p', {}, h('span', {class: 'tag warn'}, 'no result yet')), h('p', {}, 'This version has a stricter test than the one before, but we have no score for it on robots it has not seen. Until there is one here, do not take its answers as proven.'), h('p', {class: 'small'}, 'When the test is done, this page shows how the robots were chosen, what counted as right, and each robot with our answer beside what happened.'))
+  else {
+    $('#nowBody').append(scores(k.scores), h('p', {style: 'margin-top:12px'}, h('b', {}, 'How the robots were chosen. '), k.rule), h('p', {}, h('b', {}, 'What counts as right. '), k.scoring), h('p', {class: 'small'}, `Tested ${k.date}.`))
+    $('#list').hidden = false
+    $('#list .pairs').append(...[...k.robots].sort((a, b) => a.right - b.right).map(r => h('article', {class: 'robot'},
+      h('header', {}, h('h3', {}, out(r.link, r.name)), h('span', {class: 'tag ' + (r.right ? 'good' : 'bad')}, r.right ? 'right' : 'miss'), h('span', {class: 'small'}, `${r.body}, ${r.servo}`)),
+      h('dl', {}, h('div', {}, h('dt', {}, 'We said'), h('dd', {}, h('b', {}, r.predicted.verdict), r.predicted.says && '. ' + r.predicted.says)), h('div', {}, h('dt', {}, 'What happened'), h('dd', {}, h('b', {}, WALKED[r.happened.walked]), '. ' + r.happened.says + ' ', out(r.happened.link, 'Source')))), r.note && h('p', {class: 'small'}, r.note))))
+  }
+  $('#before>div').append(...k.earlier.flatMap(e => [h('p', {}, h('b', {}, `Version ${e.version}. `), e.what), scores(e.scores, e.of)]))
+}).catch(failed($('#nowBody')))
+
+load('presets.json').then(({presets}) => $('.presets').append(...presets.map(p => h('article', {class: 'card'}, h('h2', {}, p.name), h('p', {}, `${p.what[0].toUpperCase()}${p.what.slice(1)}, ${p.mass < 1 ? `${Math.round(p.mass * 1000)} g` : `${p.mass} kg`}. `, out(p.project, 'The project')), h('p', {class: 'small'}, p.note),
+  h('h3', {}, 'What builders report'), h('ul', {}, p.builders.map(b => h('li', {}, h('b', {}, b.servo + ': '), b.says + ' ', out(b.url, 'Source')))),
+  h('details', {}, h('summary', {}, 'Where our numbers come from'), h('ul', {}, p.numbers.map(n => h('li', {}, h('b', {}, `${n.what}: `), `${n.value} (${BASIS[n.basis]}). ${n.read} `, n.url && out(n.url, 'Source')))), h('p', {class: 'small'}, 'Where our drawing differs: ' + p.differs.join(' '))),
+  h('a', {class: 'button go', href: askLink(p.servo).replace('dog12', p.id)}, `Open ${p.name} with ${p.servo}`))))).catch(failed($('.presets')))
+</script>
+</body></html>

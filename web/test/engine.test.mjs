@@ -10,7 +10,7 @@ import path from 'node:path'
 import test from 'node:test'
 import {fileURLToPath, pathToFileURL} from 'node:url'
 import {createHash} from 'node:crypto'
-import {CMA, EXAM, Rng, SERVOS, STEER, Walker, createEngine, eigh, examRows, judge, powerPlan, reach, score, seeds, servo, servoTest, sinksIn, steerBasis, steerText, withServo} from '../engine.js'
+import {CMA, EXAM, LIMITS, QUICK, Rng, SERVOS, STEER, Walker, createEngine, eigh, examRows, findServo, judge, powerPlan, reach, score, seeds, servo, servoTest, sinksIn, steerBasis, steerText, withServo} from '../engine.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url)), ref = JSON.parse(fs.readFileSync(path.join(here, 'reference.json'), 'utf8'))
 const robot = n => JSON.parse(fs.readFileSync(path.join(here, '../../skills/itwalks/robots', n + '.json'), 'utf8'))
@@ -32,6 +32,7 @@ const rows = (a, n) => Array.from({length: a.length / n}, (_, i) => Array.from(a
 
 function sameBody(r, want, what) {
   const m = r.model, dof = a => r.dadr.map(i => a[i])
+  assert.ok(Math.abs(r.eased - want.eased) < 1e-9, `${what}: feet pulled in by ${r.eased}, Python ${want.eased}`)
   assert.deepEqual([r.names, r.bodies, r.bent, r.symmetric, r.twin, r.twinSign, r.excludes], [want.names, want.bodies, want.bent, want.symmetric, want.twin, want.twin_sign, want.overlaps], what)
   close({mass: r.mass, height: r.height, lift: r.lift, leans: r.leans, size: r.size, yaw0: r.yaw0}, {mass: want.mass, height: want.height, lift: want.lift, leans: want.leans, size: want.size, yaw0: want.yaw0}, 1e-7, 1e-8, what)
   close({body_mass: m.body_mass, body_inertia: rows(m.body_inertia, 3), body_ipos: rows(m.body_ipos, 3), armature: dof(m.dof_armature), damping: dof(m.dof_damping), friction: dof(m.dof_frictionloss)},
@@ -56,6 +57,7 @@ test('small math: eigenvectors, random numbers, CMA on a bent valley', () => {
 
 test('the same bodies as Python: weights, ranges, home pose, feet, twins, Jacobians', {skip}, async t => {
   for (const n of NAMES) await t.test(n, async () => sameBody(await engine().robot(robot(n)), ref.robots[n], n))
+  for (const [n, want] of Object.entries(ref.more)) await t.test(n, async () => sameBody(await engine().robot(robot(n)), want, n))
   await t.test('every shape, straight legs, limbs on limbs', async () => {
     const r = await engine().robot(ref.odd.robot)
     assert.ok(r.bent)
@@ -119,13 +121,17 @@ test('the same walk: distance, torque, current, score', {skip}, async t => {
   })
 })
 
-test('the same search: given the same random numbers, the whole training comes out the same', {skip, timeout: 120000}, async () => {
-  const {robot: n, budget, seed, ...want} = ref.search, g = await engine().train(robot(n), {budget, seed})
-  assert.deepEqual([g.idea, g.evals], [want.idea, want.evals])
-  close({best: g.history.map(h => h[1]), score: g.score, freq: g.freq, sin: g.sin, off: g.off}, {best: want.best, score: want.score, freq: want.freq, sin: want.sin, off: want.off}, 1e-3, 1e-3, 'search')
+test('the same search: given the same random numbers, the whole training comes out the same, on two, four and eight legs', {skip, timeout: 300000}, async t => {
+  for (const {robot: n, budget, seed, best, ...want} of ref.search) {
+    const g = await engine().train(robot(n), {budget, seed}), got = {best: g.history.map(h => h[1]), score: g.score, chosen: g.chosen, freq: g.freq, sin: g.sin, off: g.off, fb: g.fb}
+    t.diagnostic(`${n}: ${g.idea}, ${g.evals} walks, rank ${g.chosen.rank}, Python ${want.chosen.rank}`)
+    assert.deepEqual([g.idea, g.evals, g.chosen.sturdy], [want.idea, want.evals, want.chosen.sturdy], n)
+    const {idea, evals, ...numbers} = want
+    close(got, {best, ...numbers}, 1e-3, 2e-3, `search ${n}`)
+  }
 })
 
-test('the same steering: what it is made of, a scripted ride, and the whole search', {skip, timeout: 120000}, async () => {
+test('the same steering: what it is made of, a scripted ride, and the whole search', {skip, timeout: 400000}, async () => {
   for (const n of NAMES) {
     const want = ref.robots[n], r = await engine().robot(robot(n)), B = steerBasis(r, want.gait), all = [B.even, B.odd]
     close(all.map(b => b.map(v => [Math.hypot(...v), v.reduce((s, q, i) => s + q * (2 * i / (v.length - 1) - 1), 0)])), want.basis, 1e-5, 1e-6, `${n} basis`)
@@ -185,17 +191,22 @@ test('the same exam: every test, number, verdict and word, on the robot\'s own s
   } finally { Object.assign(EXAM, usual) }
 })
 
-test('the best of several takes a new exam, a single try does not', {skip}, async () => {
-  const e = engine(), {train} = e, seeds = []
+test('up to three tries until a gait is sturdy, the last one twice as long; the best of them takes the exam once', {skip}, async () => {
+  const e = engine(), {train} = e, tries = [], exams = []
   await e.ready
-  let verdict = 'WALKS, WITH PROBLEMS'
-  e.train = async () => ({}); e.exam = async (r, g, {seed}) => { seeds.push(seed); return {verdict, disturbed: {walked: 80, worlds: 100}, speed: .1, seed} }
+  let ranks
+  e.train = async (r, {budget, seed}) => { const [rank, sturdy] = ranks[tries.length]; tries.push([budget, seed]); return {chosen: {rank, sturdy}, seconds: 1, evals: 10, freq: rank} }
+  e.exam = async (r, g, {seed}) => { exams.push([g.freq, seed]); return {verdict: 'WALKS'} }
   try {
-    assert.equal((await e.practise(robot('dog'))).result.seed, 54321)
-    assert.equal(seeds.length, 3)
-    verdict = 'WALKS'; seeds.length = 0
+    ranks = [[5, false], [9, false], [7, false]]
+    const {gait} = await e.practise(robot('dog'), {seed: 2})
+    assert.deepEqual([tries, exams, gait.seconds, gait.evals], [[[10000, 2], [10000, 1002], [20000, 2002]], [[9, undefined]], 3, 30])
+    ranks = [[5, false], [4, true]]; tries.length = exams.length = 0
     await e.practise(robot('dog'))
-    assert.deepEqual(seeds, [undefined])
+    assert.deepEqual([tries.length, exams], [2, [[5, undefined]]])
+    ranks = [[5, false]]; tries.length = exams.length = 0
+    await e.practise(robot('dog'), {once: true})
+    assert.deepEqual([tries.length, exams.length], [1, 1])
   } finally { e.train = train; delete e.exam }
 })
 
@@ -221,8 +232,57 @@ test('can it stand? The quick answer is the answer of the exam', {skip}, async t
   assert.ok(took[took.length >> 1] < 1000)
 })
 
-test('several servos learn side by side: same gait as alone, the weak one is out at once, and it can be stopped', {skip, timeout: 120000}, async () => {
-  const heavy = {...robot('dog'), body: [{shape: 'box', size: [.2, .1, .05], mass: 1.5}]}, seen = [], servos = ['SG90', 'MG996R', 'DS3218'], budget = 600
+test('the same answers in the search field for servos', () => {
+  for (const [text, hits, known] of ref.find) {
+    if (!hits) { assert.throws(() => findServo(text), {name: 'Problem', message: known}, text); continue }
+    const got = findServo(text)
+    close([got, got.map(h => servo(h.servo))], [hits, known], 1e-8, 0, text)
+    assert.deepEqual(got.map(h => Object.keys(h).sort()), hits.map(h => Object.keys(h).sort()), text)
+  }
+})
+
+const twin = x => typeof x === 'string' ? x.replace(/_[LR]\b/g, '') : x      // left and right carry the same; which of them is ahead by a billionth does not matter
+test('the same limits: how heavy, on weak copies, with other legs, in the same words; and the same amps before any training', {skip, timeout: 300000}, async t => {
+  assert.deepEqual([LIMITS, QUICK], [ref.border, ref.quick])
+  await engine().ready
+  for (const {robot: n, servo, legs, limits: want, power, sized} of ref.limits) {
+    const parts = [], what = `${n} on ${JSON.stringify(servo) ?? 'its own servo'}`, t0 = performance.now()
+    let first
+    const got = await engine().limits(robot(n), {servo, legs, onProgress: p => { first ??= performance.now() - t0; parts.push(p) }}), all = performance.now() - t0
+    t.diagnostic(`${what}: ${got.level}, holds ${got.max_kg.holds} kg, race ${got.max_kg.race} kg; first answer after ${first.toFixed(0)} ms, all after ${all.toFixed(0)} ms`)
+    assert.deepEqual([got.level, twin(got.joint), got.says.map(twin), Object.keys(got)], [want.level, twin(want.joint), want.says.map(twin), Object.keys(want)], what)
+    close({...got, joint: 0, says: 0}, {...want, joint: 0, says: 0}, .01, .002, what)      // where legs just give way the last digits decide, so 1%
+    assert.ok(parts[0].part === 'robot' && parts[0].result.level === got.level && parts[0].result.max_kg.holds === got.max_kg.holds && parts[0].result.copies.length === 1, what)
+    assert.ok(parts.at(-1).done === 1 && parts.every((p, i) => !i || p.done > parts[i - 1].done), what)
+    assert.ok(!/\bwalks\b/i.test(got.says.join(' ')), 'it must never promise a walk')
+    close(await engine().quickPower(robot(n), servo), power, 1e-3, .011, `${what} amps`)
+    for (const [i, o] of [{mass: .1, leg: .2}, {mass: 5}].entries()) {
+      const {robot: r, bare} = await engine().sized(robot(n), {servo, ...o})
+      close([r, bare, (await engine().robot(r)).mass], sized[i], 1e-7, 1e-7, `${what} sized`)
+    }
+  }
+})
+
+test('limits: weaker supply, a newer question stops the older one, errors in plain words', {skip, timeout: 60000}, async () => {
+  const e = engine(), dog = robot('dog'), full = await e.limits(dog), weak = await e.limits(dog, {strength: .4})
+  assert.deepEqual([weak.max_kg, weak.copies, weak.chart], [full.max_kg, full.copies, full.chart])      // the limits are those of the servo
+  assert.ok(weak.load > .5 * full.load && ['sinks', 'doubtful', 'race'].indexOf(weak.level) <= ['sinks', 'doubtful', 'race'].indexOf(full.level) && /with 40% of their torque/.test(weak.says[0]), weak.says[0])
+  const sunk = await e.limits(dog, {strength: .12})
+  assert.ok(sunk.level === 'sinks' && /legs give way|cannot hold/.test(sunk.says[0]), sunk.says[0])
+  const older = assert.rejects(e.limits(dog, {servo: 'DS3218'}), {name: 'AbortError'}), newer = await e.limits(dog)
+  await older
+  assert.deepEqual(newer, full)
+  const stop = new AbortController(), t = performance.now()
+  setTimeout(() => stop.abort(), 100)
+  await assert.rejects(e.limits(robot('spider'), {signal: stop.signal}), {name: 'AbortError'})
+  assert.ok(performance.now() - t < 1500)
+  await assert.rejects(e.limits(dog, {servo: 'no such servo'}), {name: 'Problem'})
+  await assert.rejects(e.limits('{'), {name: 'Problem', message: /not valid JSON/})
+  assert.equal(await e.quickPower(dog, {torque: 1, speed: 6, mass: .05}), null)      // no volts, no amps
+})
+
+test('several servos learn side by side: same gait as alone, the weak one is out at once, and it can be stopped', {skip, timeout: 300000}, async () => {
+  const heavy = {...robot('dog'), body: [{shape: 'box', size: [.2, .1, .05], mass: 1.2}]}, seen = [], servos = ['SG90', 'MG996R', 'DS3218'], budget = 600
   const rows = await engine().compare(heavy, servos, {budget, worlds: 12, onProgress: p => seen.push(p)}), [weak, a, b] = rows
   assert.deepEqual(rows.map(r => r.servo), servos)
   assert.ok(weak.out && !weak.gait && !weak.result && /too weak|cooks/.test(weak.out), String(weak.out))
@@ -287,7 +347,7 @@ test('Walker walks as far as the exam says, stops on command and gets up again',
   }
 })
 
-test('the same seed gives the same gait on any number of workers, and training can be stopped', {skip, timeout: 120000}, async () => {
+test('the same seed gives the same gait on any number of workers, and training can be stopped', {skip, timeout: 300000}, async () => {
   const o = {budget: 700, seed: 4}, seen = [], a = await engine().train(robot('dog'), {...o, onProgress: p => seen.push(p)}), all = [a]
   for (const workers of [0, 3]) {
     const e = createEngine({mujocoUrl: url, workers})

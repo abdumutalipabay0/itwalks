@@ -52,7 +52,7 @@ def body(r):
     m, d = r.model, w.mujoco.MjData(r.model)
     d.qpos[:] = r.home
     w.mujoco.mj_forward(m, d)
-    return dict(mass=r.mass, height=r.height, size=r.size, names=r.names, bodies=[m.body(b).name for b in range(m.nbody)], home=r.home, bent=r.bent, symmetric=r.symmetric,
+    return dict(mass=r.mass, height=r.height, size=r.size, names=r.names, bodies=[m.body(b).name for b in range(m.nbody)], home=r.home, bent=r.bent, eased=r.eased, symmetric=r.symmetric,
                 body_mass=m.body_mass, body_inertia=m.body_inertia, body_ipos=m.body_ipos, armature=m.dof_armature[r.dadr], damping=m.dof_damping[r.dadr],
                 friction=m.dof_frictionloss[r.dadr], range=r.range, stall=r.stall, speed=r.speed, amps=r.amps, idle=r.idle, lift=r.lift, leans=r.com0[1] - r.home[r.fq + 1], twin=r.twin, twin_sign=r.twin_sign, overlaps=r.overlaps,
                 feet=[[b, *p] for b, p, _ in r.feet], jac=r.jac, com=d.subtree_com[r.root], yaw0=float(np.arctan2(r.R0[1, 0], r.R0[0, 0])))
@@ -103,11 +103,17 @@ TESTS = [("SG90", "450 g at 4 cm"), ("MG996R", "1,2 KG @ 5 cm"), ("MG996R", "11 
          ("MG996R", "30 g at 4 cm"), ("MG996R", "300 kg at 4 cm"), ("MG996R", "strong"), ("MG996R", "1.2.3 g at 4 cm"), ("MG996R", "3 kg")]
 
 
+FIND = ["mg995", "MG 996 R", "12x TowerPro mg-996r", "Dynamixel XL430-W250-T", "ds3225 25kg", "ds32", "20kg", "20 kg/cm", "20,0 kg.cm", "1.9 Nm", "196 N cm", "280 oz in", "20", "35kg", "1.8 kg", "60kg",
+        "it lifted 600 g at 10 cm", "MG996R 600 g at 10 cm", "xl430 485g at 10cm", "MG996R 60 kg at 10 cm", "", "?", "SG9000", "0 kg", "banana", "mg", "sts", "9g", "1.2.3 kg at 4 cm", "DS3218@50%", "17,5 kg*cm"]
+MORE = ["dog8", "hexapod12", "sesame", "spotmicro"]      # bodies that learn nothing here; only how they stand and what they can carry
+LIMITS = [("dog", None), ("dog", "SG90"), ("dog", "XL430-W250"), ("dog", dict(name="MG996R", test="6 kg at 1 cm")), ("spider", None), ("hexapod", None), ("biped", None), ("lizard", None), *((n, None) for n in MORE)]
+
+
 class SameNumbers:
     """The random numbers of web/engine.js. Give both tools the same ones and the whole search must come out the same."""
 
     def __init__(self, seed):
-        h = seed
+        h = seed if isinstance(seed, (int, np.integer)) else seed[0] * 1000003 + seed[1] & ALL
 
         def mix():
             nonlocal h
@@ -137,6 +143,13 @@ class SameNumbers:
     def integers(self, a, b=None, size=None):
         a, b = (0, a) if b is None else (a, b)
         return a + int(self.one() * (b - a)) if size is None else np.array([a + int(self.one() * (b - a)) for _ in range(size)])
+
+    def permutation(self, n):
+        a = list(range(n))
+        for i in range(n - 1, 0, -1):
+            k = int(self.one() * (i + 1))
+            a[i], a[k] = a[k], a[i]
+        return np.array(a)
 
     def gauss(self):
         if self.spare is not None:
@@ -168,7 +181,7 @@ def same_numbers():
         return es.x + es.sigma * es.Y
 
     def run(trial, G_, seconds, n, rng, *a, **k):
-        k.pop("noise", None)                      # only robots without feedback practise here, and they do not feel it
+        k.pop("noise", None)                      # the steering search has none in these worlds; `rough` has, and draws a seed for every walk by itself
         M = keep[2](trial, G_, seconds, n, rng, *a, **k)
         for _ in range(len(G_["freq"]) * n):      # the browser gives every walk a seed of its own
             rng.int()
@@ -224,10 +237,19 @@ def main():
     a.add_argument("--walks", type=int, default=3000)
     a.add_argument("--tool")
     a = a.parse_args()
-    out = dict(version=w.__version__, tool=hashlib.sha256(TEXT).hexdigest(), small=SMALL, exam=w.EXAM, servos=w.SERVOS, robots={})
+    out = dict(version=w.__version__, tool=hashlib.sha256(TEXT).hexdigest(), small=SMALL, exam=w.EXAM, servos=w.SERVOS, border=w.LIMITS, quick=w.QUICK, robots={})
     with concurrent.futures.ProcessPoolExecutor(a.threads) as pool:
         for name, o in zip(ROBOTS, pool.map(one, ROBOTS, [a.walks] * len(ROBOTS))):
             out["robots"][name] = o
+        out["limits"] = list(pool.map(carries, LIMITS))
+    out["more"] = {n: body(w.load_robot(n)) for n in MORE}
+    out["find"] = []
+    for text in FIND:
+        try:
+            hits = w.find_servo(text)
+            out["find"].append([text, hits, [w.servo(h["servo"]) for h in hits]])
+        except w.Problem as e:
+            out["find"].append([text, None, str(e)])
     rest(out, a.threads)
     text = json.dumps(short(out), separators=(",", ":"))
     (HERE / "reference.json").write_text(text + "\n")
@@ -289,6 +311,16 @@ def one(name, walks):
     return short(o)
 
 
+def carries(what):
+    """limits and quick_power of one body on one servo."""
+    name, sv = what
+    src = w.load_robot(name).source
+    legs = None if sv is None else [w.leg_length(src) * k for k in (.75, 1.3)]
+    small, wrong = w.sized(src, sv, .1, .2)
+    big, right = w.sized(src, sv, 5)
+    return short(dict(robot=name, servo=sv, legs=legs, limits=w.limits(src, sv, legs, 1), power=w.quick_power(src, sv, 1), sized=[[small, wrong, w.Robot(small).mass], [big, right, w.Robot(big).mass]]))
+
+
 def overlap(gait):
     """The dog with boxes on its flanks that its thighs run into: how deep do they sink?"""
     src = json.loads(json.dumps(w.load_robot("dog").source))
@@ -304,7 +336,8 @@ def rest(out, threads):
     """What is not about one of the six: searches with the same random numbers, odd and wrong drawings, verdicts."""
     dog = w.load_robot("dog")
     with same_numbers():
-        g = w.train(dog, 800, False, 3, threads, log=lambda s: None)
+        found = [(n, k, w.train(w.load_robot(n), k, n == "biped", 3, threads, log=lambda s: None)) for n, k in (("dog", 800), ("biped", 600), ("spider", 700))]
+        g = found[0][2]
         drive = w.learn_steering(dog, short(out["robots"]["dog"]["gait"]), threads)
         drive.pop("seconds")
         two, keep = w.load_robot("biped"), dict(w.STEER)          # two legs learn it in another way; a few rounds are enough to see that it is the same
@@ -313,7 +346,7 @@ def rest(out, threads):
         w.STEER.update(keep)
         legs2.pop("seconds")
     out["steer"] = [dict(robot="dog", drive=drive, rounds={}), dict(robot="biped", drive=legs2, rounds=dict(back=2, turn=1))]
-    out["search"] = dict(robot="dog", budget=800, seed=3, idea=g["idea"], evals=g["evals"], score=g["score"], best=[h[1] for h in g["history"]], freq=g["freq"], sin=g["sin"], off=g["off"])
+    out["search"] = [dict(robot=n, budget=k, seed=3, best=[h[1] for h in x["history"]], **{q: x[q] for q in ("idea", "evals", "score", "chosen", "freq", "sin", "off", "fb")}) for n, k, x in found]
     out["odd"] = dict(robot=ODD, body=body(w.Robot(ODD)))
     # the same dog drawn 20 cm higher: the frame of its trunk is on the floor now, and nothing may change
     high = json.loads(json.dumps(dog.source))

@@ -161,7 +161,7 @@ function simulate(mj,L,cruise){
   if(Math.abs(e[2])>.02)ref=s[2];s[2]=wrap(s[2]-ref);for(let i=3;i<6;i++)s[i]/=10;
   for(let j=0;j<nu;j++){let u=0;for(let h=0;h<5;h++){let W=g[WV[h]][j];if(D)W+=e[0]*D[0][h][j]+e[1]*D[1][h][j]+e[2]*D[2][h][j];u+=W*wave[h]}u=home[j]+ramp*u;if(fb)for(let i=0;i<6;i++)u+=fb[j][i]*clip(s[i],-1,1);c[j]=clip(u,L.lo[j],L.hi[j])}
   let A=0;const tq=new Float64Array(nu),t0=d.time;
-  for(let n=0;n<sub_;n++){if(pull)tug();mj.mj_step(m,d);sure();for(let j=0;j<nu;j++){const T=clip(f[j]-L.stall[j]/L.speed[j]*v[L.dadr[j]],-L.stall[j],L.stall[j]);tq[j]+=T*T/sub_;if(L.amps)A+=L.amps[j]*(L.idle+(1-L.idle)*Math.abs(T)/L.stall[j])/sub_}}
+  for(let n=0;n<sub_;n++){if(pull)tug();mj.mj_step(m,d);sure();for(let j=0;j<nu;j++){const T=clip(f[j]-L.stall[j]/L.speed[j]*v[L.dadr[j]],-L.stall[j],L.stall[j]);tq[j]+=T*T/sub_;if(L.amps)A+=L.amps[j]*(L.idle+(1-L.idle)*Math.abs(T)/L.full[j])/sub_}}
   k++;all++;P.reverse();copy(P[1]);
   let sane=d.time>t0;for(let i=0;i<nq;i++)sane=sane&&Number.isFinite(q[i]);if(!sane){stand(mark,face);return}      // the engine gave up: start again rather than show nonsense
   ampSum+=A;ampN++;peak=Math.max(peak,A);for(let j=0;j<nu;j++)heat[j]+=(tq[j]-heat[j])*TICK/2;
@@ -178,7 +178,7 @@ function simulate(mj,L,cruise){
  function paint(){
   const n=trail.length-1,a=trail[0],b=trail[n];if(n<1)return;$('mSpeed').textContent=(Math.hypot(b[0]-a[0],b[1]-a[1])/n/TICK).toFixed(2)+' m/s';$('mWay').textContent=walked.toFixed(2)+' m';
   if(L.amps&&ampN){amps=ampSum/ampN;ampSum=ampN=0;tell('mAmps',amps.toFixed(1)+' A',`peak ${peak.toFixed(1)} A`)}
-  const share=1-Math.exp(-k*TICK/2);let h=0,j_=0;for(let j=0;j<nu;j++){const x=Math.sqrt(heat[j]/share)/L.stall[j];if(x>h){h=x;j_=j}}tell('mLoad',Math.round(h*100)+'%',L.names[j_]);$('mLoadBox').classList.toggle('hot',h>.36);S_.load=h}
+  const share=1-Math.exp(-k*TICK/2);let h=0,j_=0;for(let j=0;j<nu;j++){const x=Math.sqrt(heat[j]/share)/L.full[j];if(x>h){h=x;j_=j}}tell('mLoad',Math.round(h*100)+'%',L.names[j_]);$('mLoadBox').classList.toggle('hot',h>.36);S_.load=h}
  const tell=(id,a,b)=>{const e=$(id),s=document.createElement('small');s.textContent=' '+b;e.replaceChildren(a,s)};
  function face_(){                          // buttons show what is pressed and what it can do
   const h=new Set(held.values());for(const b of $('pad').children){b.disabled=!can[b.dataset.go];b.classList.toggle('on',cruise?b.dataset.go=='f':h.has(b.dataset.go))}$('stop').textContent=cruise||h.size?'Stop':'Walk'}

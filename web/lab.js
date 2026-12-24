@@ -1,13 +1,19 @@
-/* The page: shape a robot, see which servos can walk it, watch it learn, drive it, take it with you. Everything runs here; there is no server.  (MIT)
-   engine.js learns, scene.js draws, show.js, race.js and drive.js move what is drawn, body.js stretches the robot, share.js puts it into a link. */
-import {createEngine, SERVOS, steerText, withServo} from './engine.js'
-import {createScene} from './scene.js'
+/* The page: ask whether these servos carry a robot, watch it stand or sink, let it learn to walk, drive it, take it with you. Everything runs here; there
+   is no server.  (MIT)
+   ask.js finds the words, chart.js draws the limits, engine.js computes and learns, power.js knows batteries, diagnose.js faults, scene.js draws, show.js,
+   race.js and drive.js move what is drawn, body.js stretches the robot, share.js puts it into a link. */
+import {createEngine, SERVOS, BASIS, steerText, withServo, findServo, moves, servo as servoOf} from './engine.js'
+import {createScene, shape, mul} from './scene.js'
 import {createDrive} from './drive.js'
 import {standing, resting, looping, heats, TESTS} from './show.js'
-import {derive, neutral, carry, countServos, pairChoices, measure, stronger, kgcm, pretty} from './body.js'
+import {derive, neutral, carry, deck, countServos, pairChoices, measure, stronger, kgcm, pretty} from './body.js'
 import {limits, toHash, fromHash, raceToHash, raceFromHash} from './share.js'
 import {createRace, pickServos, servoName, servoData, ownServo, holding, entry, judged, answer, passes, jointName, typical, COLORS, MAX_LANES, HOT, EXAMPLE} from './race.js'
 import {START} from './start.js'
+import * as Ask from './ask.js'
+import {createChart} from './chart.js'
+import {setPower, findSupply, supplyText, powerCheck} from './power.js'
+import {SYMPTOMS, diagnose, nextQuestion} from './diagnose.js'
 
 const $ = id => document.getElementById(id), el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e }
 const cm = v => v >= 1 ? v.toFixed(2) + ' m' : (v * 100).toFixed(v < .1 ? 1 : 0) + ' cm', kilo = v => v < .9995 ? Math.round(v * 1000) + ' g' : v.toFixed(2) + ' kg', pct = v => Math.round(v * 100) + '%'
@@ -23,7 +29,7 @@ let engine = null, view = null, rest = null, parts = null, drive = null, show = 
 function physics() {
   if (!engine) {
     engine = createEngine({workers})
-    engine.ready.then(() => hold(S.robot), () => { engine = null })
+    engine.ready.then(() => { if (S.mode === 'json') hold(S.robot) }, () => { engine = null })
   }
   return engine.ready
 }
@@ -39,38 +45,25 @@ const scene = createScene($('gl'), {
   move: (x, y, e, busy) => { if (view && view === T.track && !e.buttons && e.pointerType !== 'touch') $('gl').style.cursor = T.entries && T.entries[T.track.pick(x, y)]?.gait ? 'pointer' : 'grab'; return drive?.move(x, y, e, busy) },
 })
 if (!scene) { document.body.replaceChildren(el('p', 'This page draws with WebGL 2. Please open it in a current browser.')); throw new Error('no WebGL 2') }
-$('gl').addEventListener('click', e => { if (view && view === T.track && T.entries && !job && press && Math.hypot(e.offsetX - press[0], e.offsetY - press[1]) < 6) driveRacer(T.track.pick(e.offsetX, e.offsetY)) })
+$('gl').addEventListener('click', e => { if (view && view === T.track && T.entries && !job && press && Math.hypot(e.offsetX - press[0], e.offsetY - press[1]) < 6) driveRacer(T.track.pick(e.offsetX, e.offsetY)); if (rest && view === rest && press && Math.hypot(e.offsetX - press[0], e.offsetY - press[1]) < 6) poke(e.offsetX, e.offsetY) })
 const CAMS = {race: phone || innerWidth < 761 ? [-.82, .56] : [-1.22, .5],      // on a narrow screen more along the track, so that all of it fits
-  design: [-.95, .3], learn: [-.72, .42], result: [-1.05, .28]}
+  design: [-.95, .26], learn: [-.72, .42], result: [-1.05, .28]}
 function look(mode) { const [az, l] = CAMS[mode] || CAMS.design; Object.assign(scene.cam, {az, el: l, zoom: 1, touched: false}) }
 function setParts(facts) { const old = parts; parts = scene.parts(facts.geoms); if (old) scene.drop(old); return parts }
-/** Show the robot of S.facts: walking if it is an untouched animal that has learned before, standing if not. */
+/** Show the robot of S.facts: on its servos in the physics engine as soon as that is there, as drawn until then. */
 function display() {
+  const from = rest && S.mode === 'design' ? {pose: rest.pose, high: rest.high} : null
   if (T.track || rest || S.sample) leave()
   setParts(S.facts)
-  const known = S.mode !== 'json' && pristine()
-  if (!known && engine?.mj && S.facts.live) rest = resting(engine.mj, parts, S.facts, still)
-  view = known && !still ? looping(parts, S.facts, START[S.animal].loop) : rest || standing(parts, S.facts)
+  if (engine?.mj && S.facts.live) rest = resting(engine.mj, parts, S.facts, still, from)
+  view = rest || standing(parts, S.facts)
   aim = null
-  caption(known)
 }
 const pristine = () => S.animal && S.robot === START[S.animal].robot
-function caption(known) {
-  const c = $('caption')
-  c.replaceChildren()
-  if (S.mode !== 'design') return
-  if (known) {
-    const b = el('button', 'Drive it')
-    b.onclick = () => { const {gait, result} = START[S.animal]; S.gait = gait; S.took = 0; S.result = result.stand ? result : null; ride({exam: !S.result}) }      // a result from an older exam does not count: take this one now
-    c.append(el('span', `This ${S.animal} has learned to walk before.`), b)
-  } else if (S.gait) {
-    const b = el('button', 'Drive it')
-    b.onclick = () => ride(S.result ? {finish: S.result.spare_kg === undefined} : {exam: true})
-    c.append(el('span', 'This one has learned to walk.'), b)
-  } else c.append(el('span', 'A new body. It has not learned to walk yet.'))
-}
+/** A click on the robot pushes it a little, away from you. */
+function poke(x, y) { const v = scene.view; if (!v) return; const h = scene.cast(parts, view.frame(0).actors[0].M, v.eye, scene.ray(x, y)); if (h) rest.push(-.35 * Math.cos(scene.cam.az), -.35 * Math.sin(scene.cam.az)) }
 
-let room = null, roomT = 0
+let room = null, roomT = 0, swing = 0
 /** The part of the picture that no panel covers, so that the robot stands in the middle of it. */
 function space(t) {
   if (t < roomT) return room
@@ -84,11 +77,12 @@ function frame(t) {
   try {
     if (drive) drive.advance(gap)
     const f = drive ? {...drive.frame(), far: 2.9 * S.facts.size, span: 2.3 * S.facts.size} : view?.frame(S.sample && T.paused ? 0 : gap)
+    if (f && rest && view === rest && S.mode === 'design') f.things = cargo()
     if (f) {
       const k = drive ? f.follow : f.race ? 60 : show && view === show ? 4 : 12, ease = (a, b) => a + (b - a) * (1 - Math.exp(-dt * k))
       aim = aim ? aim.map((v, i) => ease(v, f.aim[i])) : f.aim
       far = far ? far + (f.far - far) * (1 - Math.exp(-dt * (f.race ? 60 : 6))) : f.far
-      if (S.mode === 'design' && !still && !scene.cam.touched && !pristine()) scene.cam.az += dt * .16
+      if (S.mode === 'design' && rest && !S.sample && !still && !scene.cam.touched) scene.cam.az = CAMS.design[0] + .16 * Math.sin((swing += dt) * .35)      // a slow look from side to side shows its depth
       scene.draw({...f, aim, far, room: space(t)})
       if (drive) { band(); strip(); const h = drive.hovering(); if (h !== null) $('gl').style.cursor = h ? 'grab' : 'default' }
       if (view === show && show) heat(f)
@@ -102,113 +96,461 @@ function frame(t) {
 // ------------------------------------------------------------------ design
 
 function mode(m) {
-  S.mode = m; roomT = 0; $('edit').textContent = m === 'json' ? 'Back to the sliders' : 'Edit the JSON'; document.body.dataset.mode = m
+  S.mode = m; roomT = 0; document.body.dataset.mode = m
   if (m !== 'result') document.body.classList.remove('tune')
   $('tags').replaceChildren(); $('say').classList.remove('on')
   if (m !== 'design') $('caption').replaceChildren()
-  if (innerWidth > 760) $('side').scrollTop = 0; else scrollTo(0, 0)
+  if (innerWidth > 760) { $('side').scrollTop = $('answer').scrollTop = 0 } else scrollTo(0, 0)
 }
 function leave() {                            // stop whatever runs
   job?.abort(new DOMException('stopped', 'AbortError')); job = null
   if (drive) { drive.end(); drive = null }
   if (show) { if (view === show) view = null; show.end(); show = null }
-  if (rest) { if (view === rest) view = null; rest.end(); rest = null; $('tags').replaceChildren() }
+  if (rest) { if (view === rest) view = null; rest.end(); rest = null; $('tags').replaceChildren(); $('lead').setAttribute('hidden', '') }
   if (S.sample) { S.sample = false; paintSample(); $('tags').replaceChildren(); $('caption').replaceChildren(); look('design'); far = null }
+  T.weak?.abort(new DOMException('stopped', 'AbortError')); T.weak = null
   if (T.track) { running++; staged++; if (view === T.track) view = null; T.track.end(); T.track = null }
 }
 
-function choose(name) {
+// ------------------------------------------------------------------ the question
+
+/** What the visitor told us. total and leg stay null until somebody gives a number: then the size is ours and the page says so. */
+const Q = {body: Ask.BODIES[0], servo: {name: 'MG996R', ref: 'MG996R'}, own: false, strength: 1, total: null, leg: null, supply: null, supplyText: '', built: false, symptom: null, told: {}}
+/** What came out: limits() of this robot, the limits of good copies, amps, the supply, what would help. */
+const A = {res: null, chart: [], copies: [], quick: null, check: null, level: null, tips: [], says: null}
+let bodies = [...Ask.BODIES], dial = null, touched = false, allBodies = false
+const plainServo = () => typeof S.base.servo === 'string' || !S.base.servo ? servoName(S.base.servo || 'MG996R') : null
+
+/** The robot of a question, before its size: the body with its sliders and these servos at this strength. */
+function shaped(q = Q) {
+  const ref = Ask.weaker(q.servo.ref, q.strength), mixed = q.body.yours && !q.own && q.strength > .995, r = derive(S.base, S.p)
+  return mixed || typeof ref === 'string' && ref === plainServo() ? r : withServo(r, ref)
+}
+/** With its leg length and its total weight, as far as somebody gave them. */
+const make = async (q = Q) => q.leg || q.total ? (await engine.sized(shaped(q), {leg: q.leg || undefined, mass: q.total || undefined})).robot : shaped(q)
+
+/** The servo a robot.json names; one that nobody can name stays as it is in the file. */
+const robotServo = r => { const n = typeof r.servo === 'string' || !r.servo ? servoName(r.servo || 'MG996R') : null; return n ? {name: n, ref: n} : {name: r.servo.name || 'its own servo', ref: r.servo} }
+/** A robot from the JSON view or from a link takes the first place among the bodies. */
+function mine(r, facts) {
+  const b = {id: 'own', name: cap(String(r.name || 'Yours')).slice(0, 12), what: `${facts.joints} servos`, noun: 'robot', robot: r, yours: true}
+  bodies = [b, ...bodies.filter(x => !x.yours)]; pictures.delete('own')
+  Object.assign(S, {animal: null, base: r, robot: r, p: neutral(r), facts, gait: null, result: null}); Object.assign(Q, {body: b, servo: robotServo(r), own: false, strength: 1, total: null, leg: null}); Object.assign(A, {res: null, chart: [], copies: [], quick: null, check: null, level: null, tips: []})
+}
+function choose(name) { pickBody(bodies.find(b => b.id === name) || bodies.find(b => b.like === name) || bodies[0]) }
+/** Another body. The servo stays if the visitor chose it; weight and leg length were of the old one. */
+function pickBody(b, keep) {
   leave()
-  const r = START[name].robot
-  Object.assign(S, {animal: name, base: r, robot: r, p: neutral(r), facts: START[name].facts, gait: null, result: null, seed: START[name].seed, sent: false})
-  knobs(); notes(S.facts.notes); numbers(); mode('design'); look('design'); far = null; display()
+  const known = b.like && START[b.like], r = b.robot
+  Object.assign(S, {animal: b.like || null, base: r, robot: r, p: neutral(r), facts: known ? known.facts : S.facts, gait: null, result: null, seed: known ? known.seed : 0, sent: false})
+  if (!keep) Object.assign(Q, {total: null, leg: null, strength: 1})
+  Q.body = b
+  if (!Q.own) Q.servo = robotServo(r)
+  Object.assign(A, {res: null, chart: [], copies: [], quick: null, check: null, level: null, tips: []})
+  if (S.mode !== 'design') { mode('design'); look('design') }
+  far = null; knobs(); if (known) display()
+  changed()
 }
 
-/** Sliders and labels from S.p. */
+/** The controls, from what is known. */
 function knobs() {
   const {p, base} = S, n = pairChoices(base)
-  for (const b of $('zoo').children) { const on = b.dataset.name === S.animal; b.setAttribute('aria-checked', on); b.tabIndex = on || !S.animal ? 0 : -1 }
-  $('legsRow').hidden = !n.length; $('legRow').hidden = !(measure(base).leg > 0)
-  $('legs').replaceChildren(...n.map(k => { const b = el('button', String(2 * k)); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === p.pairs); b.tabIndex = k === p.pairs ? 0 : -1; b.onclick = () => { S.p.pairs = k; changed(); knobs(); $('legs').querySelector('[aria-checked=true]')?.focus() }; return b }))
-  for (const k of ['leg', 'size', 'load']) $(k).value = p[k]
-  const own = !SERVOS[p.servo]
-  $('servo').replaceChildren(...Object.entries(SERVOS).map(([k, s]) => new Option(`${k}, ${kgcm(s).toFixed(1)} kg·cm, ${Math.round(s.mass * 1000)} g`, k)), ...own ? [new Option('its own servo', p.servo)] : [])
-  $('servo').value = p.servo; $('name').value = p.name; $('color').value = p.color
+  zoo()
+  $('legsRow').hidden = !n.length
+  $('legs').replaceChildren(...n.map(k => { const b = el('button', String(2 * k)); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', k === p.pairs); b.tabIndex = k === p.pairs ? 0 : -1; b.onclick = () => { S.p.pairs = k; touch_(); knobs(); $('legs').querySelector('[aria-checked=true]')?.focus() }; return b }))
+  $('size').value = p.size; $('name').value = p.name; $('color').value = p.color
+  $('leg').closest('label').hidden = !(measure(base).leg > 0)
+  fields()
+}
+/** The size class of a known servo: does it fit where the printed parts expect one? */
+const theClass = ref => SERVOS[ref?.name || ref]?.class
+function fields() {
+  const typing = document.activeElement
+  if (typing !== $('servo')) $('servo').value = Q.servo.name
+  if (typing !== $('supply')) $('supply').value = Q.supplyText
+  if (typing !== $('total')) $('total').value = Q.total ? +Q.total.toFixed(2) : ''
+  if (typing !== $('leg')) $('leg').value = Q.leg ? +(Q.leg * 100).toFixed(1) : ''
+  try { $('servoSays').textContent = Q.servo.ref ? Ask.servoLine(Q.servo.ref) : 'As in your file.' } catch (e) { $('servoSays').textContent = e.message }
+  const fits = Q.body.preset?.fits; if (fits && theClass(Q.servo.ref) && !fits.includes(theClass(Q.servo.ref))) $('servoSays').textContent += ` It does not fit the printed parts of ${Q.body.name}.`
+  $('servoSays').classList.remove('bad')
+  $('betweenRow').hidden = !Q.supply
+  if (Q.supply) { const k = Q.supply.between?.kind || 'straight'; $('between').value = /^(buck|bec|boost)$/.test(k) ? 'buck' : /^(arduino|breadboard)$/.test(k) ? 'arduino' : 'straight'; $('betweenAmps').hidden = $('between').value !== 'buck'; if (typing !== $('regAmps')) $('regAmps').value = Q.supply.between?.amps || '' }
+  $('supplySays').textContent = Q.supply ? [Q.supply.read, ...Q.supply.unsure || []].filter(Boolean).map(t => cap(t).replace(/[.]?$/, '.')).join(' ') : Q.supplyText ? 'We do not know this one. Try "4 AA", "2S LiPo 2200 mAh" or "5 V 3 A adapter".' : ''
+  $('supplySays').classList.toggle('bad', !!Q.supplyText && !Q.supply)
 }
 function numbers() {
   const f = S.facts, m = measure(S.robot), kinds = f.servos.split(', ')
-  $('oLeg').textContent = cm(m.leg); $('oSize').textContent = cm(m.body); $('oLoad').textContent = kilo(f.weights.trunk)
-  $('leg').setAttribute('aria-valuetext', $('oLeg').textContent); $('size').setAttribute('aria-valuetext', $('oSize').textContent); $('load').setAttribute('aria-valuetext', $('oLoad').textContent)
+  $('oSize').textContent = cm(m.body); $('size').setAttribute('aria-valuetext', $('oSize').textContent)
   $('sMass').textContent = kilo(f.mass); $('sServos').textContent = f.joints; $('sKind').textContent = kinds.length === 1 ? `× ${kinds[0].replace(/^\d+x /, '')}` : 'servos of several kinds'
-  hold(S.robot)
+  if (S.mode === 'json') hold(S.robot)
   const n = budget(f)
   $('teachSays').textContent = `${n.toLocaleString('en')} tries per robot` + (phone ? ', fewer than on a laptop' : f.effort > 1e4 ? ', a few minutes' : ', a minute or two')
 }
 const budget = f => phone ? f.effort / 2 : f.effort
 function notes(list, bad) {
-  $('notes').replaceChildren(...(list || []).filter(t => !/^(Parts that overlap|Just standing)/.test(t)).map(t => el('p', plain(t), bad ? 'bad' : t.startsWith('The legs were drawn straight') ? 'info' : '')))
+  $('notes').replaceChildren(...(list || []).filter(t => !/^(Parts that overlap|Just standing)/.test(t) && !(S.mode === 'design' && !bad)).map(t => el('p', plain(t), bad ? 'bad' : t.startsWith('The legs were drawn straight') ? 'info' : '')))
 }
 /** The engine writes for the command line; say the same for this page. */
 const plain = t => t.replace(/ or search longer \(--walks \d+\)/, ' or practise longer').replace(/, or search longer/i, ', or practise longer').replace('Search longer', 'Practise longer').replace('; for a robot with fewer than 4 feet also try --imu', '')
   .replace('Run again with another --seed', 'Teach it again').replace('Run `motors`, shorten', 'Take a stronger servo, shorten').replace(' Use "mirror": true for paired limbs if that was not on purpose.', ' In the JSON, "mirror": true makes a pair.')
 
-let want = null, busy = false
-/** Something was changed: draw it as soon as the engine has built it; when changes come faster than that, only the last one counts. */
-function changed() { want = derive(S.base, S.p); if (JSON.stringify(want) === JSON.stringify(S.base) && S.animal) want = S.base; S.gait = S.result = null; build() }
+let want = false, busy = false
+/** The visitor changed something: from now on the address holds the question. */
+function touch_() { touched = true; A.note = null; if (S.sample) leave(); changed() }
+/** Draw it as soon as the engine has built it; when changes come faster than that, only the last one counts. */
+function changed() { want = true; asked++; S.gait = S.result = null; if (!A.first) A.tips = []; if (!dial?.held) waiting(); build() }
 async function build() {
   if (busy) return
   busy = true
   while (want) {
-    const r = want
-    want = null
-    if (!engine?.mj) $('sMass').textContent = '…'
+    want = false
     try {
-      limits(r)
       await physics()
+      limits(shaped())
+      const r = await make()
       const f = await engine.build(r)
       if (want || S.mode !== 'design') continue
-      S.robot = r; S.facts = f; notes(f.notes); numbers(); display(); $('teach').disabled = false
-    } catch (e) { if (!want) { notes([e.name === 'Problem' ? e.message : offline(e)], true); $('teach').disabled = e.name === 'Problem' } }
+      S.robot = r; S.facts = f; numbers(); notes(A.note ? [A.note] : [], true); fields()
+      if (!Q.total && !trunks.has(Q.body)) trunks.set(Q.body, f.weights.trunk)
+      if (S.sample) continue
+      display(); if (rest) rest.facts = f
+      if (dial?.held) { if (Q.supply && A.check) rest?.tune({strength: A.check.stand.strength}); continue }      // the engine is asked when the dot is let go
+      think()
+    } catch (e) { if (!want) { if (e.name !== 'Problem') console.warn(e); if (e.name !== 'Problem' && A.first) notes([offline(e) + ' The numbers here are stored ones, for our dog.'], true); else trouble(e.name === 'Problem' ? cap(e.message) : offline(e)) } }
   }
   busy = false
 }
+/** No answer: say why, in the place of the answer. */
+function trouble(text) { A.level = null; $('answer').classList.add('none'); $('level').hidden = true; $('head').textContent = text; $('why').textContent = $('ours').textContent = ''; $('answer').classList.remove('wait'); caption() }
 
-for (const [name] of Object.entries(START)) {
-  const b = el('button'), c = document.createElement('canvas')
-  b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.name = name; c.width = 208; c.height = 124; b.append(c, el('span', name)); b.onclick = () => choose(name)
-  $('zoo').append(b)
+let asked = 0
+const charts = new Map(), keep = (k, v) => { charts.delete(k); charts.set(k, v); if (charts.size > 40) charts.delete(charts.keys().next().value) }
+/** Leg lengths of the chart: around the body as it came, so that the picture holds still while its dot moves. */
+function legGrid() {
+  const L = measure(derive(S.base, S.p)).leg, a = [.6, .8, 1, 1.2, 1.4, 1.6].map(k => +(k * L).toFixed(4))
+  if (Q.leg && (Q.leg < a[0] || Q.leg > a.at(-1))) a.push(Q.leg)
+  return a.sort((x, y) => x - y)
+}
+const f_leg = () => measure(S.robot).leg
+const chartKey = (q = Q) => JSON.stringify([shaped(q), legGrid()]), copyKey = () => JSON.stringify([shaped({...Q, strength: 1}), Q.leg])
+
+/** Ask the engine about the robot that stands there: first this robot, then weak copies, then the chart. Newer questions stop older ones. */
+const think = () => { A.done = ask_(); return A.done }
+async function ask_() {
+  const me = ++asked, here = () => me === asked && S.mode === 'design' && !S.sample, robot = S.robot, f = S.facts, servos = S.robot.servo
+  const ck = chartKey(), pk = copyKey(), chart = charts.get(ck), copies = charts.get(pk)
+  if (!A.first) { A.chart = chart || (A.ck === ck ? A.chart : []); A.copies = copies || [] }      // the same chart, not finished yet, may stay until the new one has caught up
+  A.ck = ck
+  A.bare = f.weights.servos + f.weights.limbs
+  try {
+    A.quick = await engine.quickPower(robot).catch(() => null)
+    A.check = Q.supply ? feedCheck(f) : null
+    if (!here()) return
+    const strength = A.check ? Math.min(1, A.check.stand.strength) : 1
+    rest?.tune({strength})
+    const take = (res, part) => {
+      if (!here()) return
+      A.level = level(res)
+      if (part === 'stand') { sinks(res); $('answer').classList.remove('wait'); caption(); $('answer').classList.add('wait'); return }      // it stands or sinks before the limits are known
+      if (A.first && part !== 'done') return      // the stored answer is whole already
+      A.first = false; A.res = res; $('answer').classList.remove('wait')
+      if (Q.strength > .995 && !copies) A.copies = res.copies
+      if (!chart && res.chart.length >= A.chart.length) A.chart = res.chart
+      paint(); if (was !== A.level) sinks({...res, level: A.level})
+    }
+    let was = null
+    const res = await engine.limits(robot, {legs: chart ? [f_leg()] : legGrid(), strength, onProgress: p => { take(p.result, p.part); was = A.level }})
+    if (!here()) return
+    if (Q.strength > .995) keep(pk, res.copies)
+    if (!chart && res.chart.length) keep(ck, res.chart)
+    take(res, 'done')
+    if (!A.copies.length && Q.strength < .995) {      // what good copies would do stays in the row beside the weak ones
+      const good = await engine.limits(await make({...Q, strength: 1}), {legs: [f_leg()]})
+      keep(pk, good.copies); if (!here()) return
+      A.copies = good.copies; paint()
+    }
+    await tips(here)
+  } catch (e) { if (e.name !== 'AbortError' && here()) { if (e.name !== 'Problem') console.warn(e); trouble(e.name === 'Problem' ? cap(e.message) : 'The simulation stopped: ' + e.message) } }
+}
+const theServo = () => { try { return servoOf(S.robot.servo ?? 'MG996R') } catch { return null } }
+function feedCheck(f) { try { const s = servoOf(Q.servo.ref); return powerCheck(Q.supply, s, f.joints, A.quick) } catch (e) { console.warn(e); return null } }
+/** The level with this supply. Standing decides whether it sinks; for walking the battery has to give much more. */
+const alone = r => { const h = r.max_kg?.holds, w = r.max_kg?.race; return !h || r.mass > h * 1.001 ? 'sinks' : !w || r.mass > w * 1.001 ? 'doubtful' : 'race' }
+function level(res) {
+  A.drops = !!A.check && res.level !== 'sinks' && res.copies.length === 4 && A.check.walk.strength < .97 * A.check.stand.strength && Ask.holdsAt(res.copies, A.check.walk.strength) < res.mass
+  if (A.drops) return 'sinks'
+  if (res.level === 'race' && A.check && (A.check.verdict === 'no' || res.copies.length === 4 && Ask.holdsAt(res.copies, A.check.walk.strength, 'race') < res.mass)) return 'doubtful'
+  return res.level
+}
+function facts4() {                           // what the sentence needs
+  const f = S.facts, r = A.res, m = measure(S.robot), c = A.check, dip = r && r.level === 'race' ? c?.walk : c?.stand
+  const feed = c && r ? {name: feedName(), volts: dip.volts_at_servo, strength: dip.strength, alone: A.live ? A.live : alone(r), drops: A.drops && !A.live ? {volts: c.walk.volts_at_servo, strength: c.walk.strength} : null} : null
+  return {body: Q.body, count: f.joints, servo: f.servos.includes(', ') ? 'servos' : Q.servo.name, strength: Q.strength, total: Q.total, leg: Q.leg, mass: Q.total && (dial?.held || Math.abs(Q.total - f.mass) < .03 * f.mass) ? Q.total : f.mass, at: Q.leg || m.leg, feet: f.feet.length, level: A.level, load: r?.load, max: r?.max_kg, feed}
+}
+const feedName = () => { const s = Q.supply?.source; if (!s) return 'this supply'; return Q.supplyText.length < 26 ? Q.supplyText.replace(/^(a|an|the) /i, '') : supplyText(Q.supply).split(',')[0] }
+
+// ---- painting the answer
+
+function waiting() { if (A.first && !touched) return; A.first = false; $('answer').classList.add('wait'); caption() }
+const PILL = {sinks: 'Sinks', doubtful: 'Stands, walking doubtful', race: 'Stands, worth a race'}
+function paint() {
+  if (S.mode !== 'design' || !A.res) return
+  const r = facts4(), s = A.says = Ask.sentence(r), c = A.check
+  $('answer').classList.remove('none'); $('answer').dataset.level = r.level; $('level').hidden = false; $('level').className = r.level; $('level').textContent = r.feed?.drops ? 'Stands, but goes down' : r.level === 'race' && r.feet < 3 ? 'Stands' : PILL[r.level]
+  const risk = c?.verdict === 'danger' ? c.dangers?.length ? c.dangers : [c.why] : []      // what can burn comes before everything else
+  if ($('danger').textContent !== risk.join('')) $('danger').replaceChildren(...risk.map(t => el('p', t)))
+  if ($('head').textContent !== s.head) $('head').textContent = s.head
+  $('why').textContent = [Ask.tooLight(Q.total, A.bare), s.more].filter(Boolean).join(' ')
+  $('ours').replaceChildren(...s.ours ? [el('span', s.ours), ' ', button('Enter yours', () => { $(Q.total ? 'leg' : 'total').focus() }, 'text')] : [])
+  dial.set({chart: A.chart, span: legGrid(), leg: r.at, kg: r.mass, ours: !Q.total && !Q.leg, level: r.level, busy: !A.chart.length})
+  $('proof').textContent = starved(r) ? 'Here in your browser, with a supply that keeps its volts.' : 'Here in your browser, on several servos. A few minutes.'
+  $('plotSays').textContent = !A.chart.length ? 'Working it out…' : starved(r) ? 'If the volts stay up' : 'Drag the dot'
+  paintCopies(); paintPower(r); paintTips(); paintCauses(); paintAbout(); caption(); address4()
+}
+/** Is it the supply, and not the servos, that brings it down? */
+const starved = r => !!r.feed && (!!r.feed.drops || r.level !== r.feed.alone)
+const button = (text, f, cls) => { const b = el('button', text, cls); b.type = 'button'; b.onclick = f; return b }
+function paintCopies() {
+  const box = $('copies').querySelector('[role=radiogroup]'), had = box.contains(document.activeElement)
+  $('copies').hidden = Q.body.yours && !plainServo() && !Q.own
+  box.replaceChildren(...[1, .7, .5, .3].map(k => {
+    const c = A.copies.find(c => c.strength === k) || {strength: k}
+    const on = Math.abs(c.strength - Q.strength) < .005, b = button('', () => { Q.strength = c.strength; touch_(); $('copies').querySelector(`[data-s="${c.strength}"]`)?.focus({preventScroll: true}) })
+    b.dataset.s = c.strength; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1
+    const full = c.strength === 1
+    b.append(el('span', full ? 'as listed' : pct(c.strength)), el('b', c.holds ? Ask.kg(c.holds) : c.holds === null ? 'too weak' : '…')); b.setAttribute('aria-label', `${full ? 'As in our table' : pct(c.strength) + ' of the strength'}: ${c.holds ? 'up to ' + Ask.kg(c.holds) : 'too weak to stand'}`)
+    return b
+  }))
+  if (![...box.children].some(b => b.tabIndex === 0) && box.firstChild) box.firstChild.tabIndex = 0
+  if (had) box.querySelector('[aria-checked=true]')?.focus({preventScroll: true})
+  $('copiesSays').textContent = 'The heaviest total that still stands. Cheap copies differ a lot, so press one to see it.'
+}
+function paintPower(r) {
+  const [, box] = $('power').children, rows = [], c = A.check, dl = el('dl')
+  $('power').hidden = !A.quick && !c
+  const row = (k, v, more, cls) => { const d = el('div', undefined, cls), b = el('dd', v); if (more) b.append(' ', el('small', more)); d.append(el('dt', k), b); dl.append(d) }
+  for (const [k, v, more] of Ask.powerRows(A.quick)) row(k, v, more)
+  if (c) {
+    const v = el('p', undefined, 'feed ' + c.verdict); v.append(c.why || Ask.VERDICT[c.verdict] + '.')
+    if (c.verdict !== 'danger') rows.push(v)
+    const t = el('dl'); for (const x of Ask.supplyRows(c)) { const d = el('div'), b = el('dd', `${x.volts.toFixed(1)} V`); b.append(' ', el('small', `${pct(x.share)} strength${x.why ? ', ' + x.why : ''}`)); d.append(el('dt', x.t), b); t.append(d) }
+    rows.push(el('h4', 'At the servos, on ' + feedName()), t)
+    if (c.fix?.length && !starved(r) && c.verdict !== 'danger') { const u = el('ul'); u.append(...c.fix.slice(0, 3).map(x => el('li', x))); rows.push(u) }
+    rows.push(el('h4', 'What they want'))
+  }
+  box.replaceChildren(...rows, dl)
+}
+/** At most three changes, each with a button that makes it. */
+function paintTips() {
+  $('helps').hidden = !A.tips.length
+  $('helps').lastElementChild.replaceChildren(...A.tips.map(t => { const a = el('article', t.text, t.text.length > 90 ? 'long' : ''); if (t.use) a.append(button(t.label, t.use)); return a }))
+}
+function paintCauses() {
+  const box = $('causes'), known = SYMPTOMS.find(x => x.id === Q.symptom); box.hidden = !Q.built || !known
+  if (box.hidden) { box.replaceChildren(); return }
+  const about = {symptom: Q.symptom, limits: A.res, power: A.check, facts: {servo: safeServo(), count: S.facts.joints, supply: Q.supply, weight_known: !!Q.total || !!Q.body.yours, leg_known: !!Q.leg || !!Q.body.yours, ...Q.told}}
+  let list = [], next = null
+  try { list = diagnose(about) || []; next = nextQuestion(about) } catch (e) { console.warn(e) }
+  const fresh = !box.children.length || box.dataset.of !== Q.symptom, open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id)), show = list.filter(c => c.first), first = show.length ? show : list.slice(0, 3), more = list.filter(c => !first.includes(c))
+  const item = (c, i) => { const d = document.createElement('details'), s = el('summary', c.cause, c.danger ? 'danger' : ''); d.dataset.id = c.id; d.open = fresh ? i === 0 : open.has(c.id); const l = el('dl'); for (const [k, v] of [['Why', c.why], ['Test', c.test], ['Fix', c.fix]]) if (v) { const r = el('div'); r.append(el('dt', k), el('dd', v)); l.append(r) } d.append(s, l); return d }
+  const others = document.createElement('details'); others.className = 'others'; others.dataset.id = 'others'; others.open = !fresh && open.has('others'); others.append(el('summary', `${more.length} more`), ...more.map(c => item(c, 1)))
+  box.dataset.of = Q.symptom
+  box.replaceChildren(...known.before ? [el('p', known.before, 'feed danger')] : [], el('h3', 'Look here first'), ...first.map(item), ...more.length ? [others] : [], ...next ? [question(next)] : [], el('p', 'We cannot see your robot. Several causes can be true at once, and the test tells them apart.', 'small'))
+  if (Object.keys(Q.told).length) box.lastChild.append(' ', button('Forget my answers', () => { Q.told = {}; paintCauses() }, 'text'))
+}
+/** One question at a time: the one whose answer changes the list most. */
+function question({fact, ask, how}) {
+  const box = el('div', undefined, 'ask'), row = el('div'), tell = v => { Q.told = {...Q.told, [fact]: v}; paintCauses(); $('causes').querySelector('.ask button, .ask input')?.focus({preventScroll: true}) }, skip = button('I cannot tell', () => { Q.told = {...Q.told, skip: [...Q.told.skip || [], fact]}; paintCauses() }, 'text')
+  const field = {weight_known: 'total', leg_known: 'leg', supply: 'supply', servo: 'servo'}[fact]
+  if (field) row.append(button('Enter it', () => $(field).focus()), skip)
+  else if (/^volts/.test(fact)) { const i = document.createElement('input'), l = el('label', undefined, 'unit'); i.type = 'number'; i.min = 0; i.max = 30; i.step = 'any'; i.inputMode = 'decimal'; i.setAttribute('aria-label', ask); const take = () => { const v = i.valueAsNumber; if (Number.isFinite(v) && v >= 0 && v <= 30) tell(v) }; i.onkeydown = e => { if (e.key === 'Enter') take() }; l.append(i, ' V'); row.append(l, button('OK', take), skip) }
+  else row.append(button(fact === 'at_once' ? 'At once' : 'Yes', () => tell(true)), button(fact === 'at_once' ? 'Later' : 'No', () => tell(false)), skip)
+  box.append(el('b', ask), ...how ? [el('p', how, 'small')] : [], row); return box
+}
+const safeServo = () => { try { return servoOf(Q.servo.ref) } catch { return null } }
+/** A published robot: whose it is, and what people say who built it. */
+function paintAbout() {
+  const p = Q.body.preset, box = $('about'); box.hidden = !p
+  if (!p) return
+  const a = (t, url) => { const l = el('a', t); l.href = url; l.rel = 'noopener'; return l }, note = el('p', p.note + ' ', 'small'); note.append(a('The project', p.project))
+  const u = el('ul'); u.append(...p.builders.map(b => { const li = el('li', `With ${b.servo}: ${b.says} `); li.append(a('Source', b.url)); return li }))
+  box.replaceChildren(el('h3', 'What builders report'), u, note)
+}
+/** What stands there, under the robot. */
+function caption() {
+  const c = $('caption')
+  if (S.mode !== 'design' || S.sample) return
+  const f = S.facts, lv = $('answer').classList.contains('wait') && !dial?.held ? null : A.level, m = facts4().mass, more = lv === 'sinks' && rest ? [rest.extra && `${pct(rest.extra)} heavier`, rest.slick && 'on a smooth floor'].filter(Boolean).join(' and ') : ''
+  if (!engine?.mj && !A.res) { c.replaceChildren(el('span', $('answer').classList.contains('none') ? 'As drawn, without physics' : 'Loading the physics, 1.5 MB…')); return }
+  const b = el('b', lv ? A.check?.verdict === 'danger' ? 'Do not connect this' : A.drops ? 'Goes down' : {sinks: 'Sinks', doubtful: 'Stands', race: 'Stands'}[lv] : '…', A.check?.verdict === 'danger' && lv ? 'sinks' : lv || 'wait')
+  c.replaceChildren(b, el('span', `${Ask.exact(m)}, ${Ask.cm(Q.leg || measure(S.robot).leg)} legs, ${f.joints} × ${f.servos.includes(', ') ? 'servos' : Q.servo.name}${more ? `. Shown ${more}` : ''}`))
+}
+function address4() {
+  if (!touched || S.mode !== 'design') return
+  try { const h = Q.body.yours ? null : Ask.askHash({...Q, body: Q.body.id, supply: Q.supply ? Q.supplyText : ''}); if (h) { own_ = h; history.replaceState(null, '', h); for (const a of document.querySelectorAll('a.keep')) a.href = a.href.split('#')[0] + h } else address() } catch (e) { console.warn(e) }
+}
+
+// ---- the dot
+
+/** While it is dragged the robot follows at once: a new weight in the running physics, a new leg length as fast as the engine can build it. */
+function dragged(leg, m) {
+  const was = Q.leg || measure(S.robot).leg, before = A.level
+  Q.total = m; Q.leg = leg; touched = true; fields()
+  A.live = Ask.zone(A.chart, leg, m); A.level = A.live
+  const p = Ask.between(A.chart, leg); if (A.res && p) A.res = {...A.res, max_kg: {holds: p.holds > p.bare ? p.holds : null, race: p.race > p.bare ? p.race : null}}
+  paint()
+  if (Math.abs(leg - was) < 1e-6 && rest) { 
+    rest.tune({more: m - S.facts.mass})
+    if (A.level !== 'sinks' && rest.sunk) rest.lift()
+    if (A.level !== before && A.res) sinks({level: A.level, joint: A.res.joint, load: A.res.load * m / A.res.mass, says: []})
+  } else { want = true; build() }
+}
+function let_go(leg, m) { Q.total = m; Q.leg = leg; A.live = null; touch_() }
+
+// ---- what would help
+
+/** Shorter legs and less weight are read from the chart, a stronger servo is tried in the standing test. Whether it walks shows only the race. */
+async function tips(here) {
+  const r = facts4(), out = [], use = (text, label, q) => out.push({text, label, use: () => { Object.assign(Q, q); if (q.servo) Q.own = true; touch_() }})
+  if (starved(r) || A.check?.verdict === 'danger') {      // other legs or servos would not help: they want amps
+    const t = `2S LiPo 2200 mAh 25C through a ${Math.ceil(A.quick?.regulator || 10)} A buck`
+    out.push(...(A.check.fix || []).slice(0, 2).map((text, i) => ({text, ...!i && Q.supplyText !== t && {label: 'Try such a supply', use() { Q.supplyText = t; Q.supply = findSupply(t); touch_() }}})))
+  } else if (r.level !== 'race') {
+    const goal = A.chart.length && ['race', 'holds'].find(k => { for (let l = Math.floor((r.at - .005) * 200) / 200; l >= A.chart[0].leg; l -= .005) { const p = Ask.between(A.chart, l); if (p[k] > p.bare && p[k] >= r.mass) { if (k === 'race' || r.level === 'sinks') use(`Legs of ${Ask.cm(l)} instead of ${Ask.cm(r.at)}: ${k === 'race' ? 'worth a race' : 'it stands'}.`, `Use ${Ask.cm(l)}`, {leg: l, total: Q.total}); return true } } return false })
+    const lim = r.max?.race || r.level === 'sinks' && r.max?.holds
+    if (lim && lim < r.mass) { const m = Math.floor(lim * 20) / 20; if (m > A.bare) use(`${Ask.exact(m)} in all instead of ${Ask.exact(r.mass)}: ${r.max.race ? 'worth a race' : 'it stands'}.`, `Use ${Ask.exact(m)}`, {total: m, leg: Q.leg}) }
+    A.tips = out.slice(); if (here()) paintTips()
+    const now = safeServo(), fits = Q.body.preset?.fits
+    if (now) {
+      const all = Object.keys(SERVOS).filter(n => moves(SERVOS[n]) > moves(now) * 1.1 && (!fits || fits.includes(SERVOS[n].class))).sort((a, b) => !!SERVOS[a].bus !== !!now.bus ? 1 : !!SERVOS[b].bus !== !!now.bus ? -1 : moves(SERVOS[a]) - moves(SERVOS[b]))
+      for (const n of all) {
+        const q = {...Q, servo: {name: n, ref: n}, strength: 1}, h = await make(q).then(r => engine.canStand(r)).catch(() => null)
+        if (!here()) return
+        if (!h || h.level !== 'ok' || h.load > HOT) continue
+        const s = SERVOS[n]
+        out.push({text: `${n} instead: standing takes ${pct(h.load)} of its strength${A.res.load < 1.5 ? `, not ${pct(A.res.load)}` : ''}.${s.class !== now.class ? ' It has another size, so other brackets.' : ''}${!!s.bus !== !!now.bus ? ' It needs a bus board.' : ''}`, label: `Use ${n}`, use: () => { Object.assign(Q, {servo: {name: n, ref: n}, own: true, strength: 1}); touch_() }})
+        break
+      }
+    }
+  }
+  A.tips = out; if (here()) { paintTips(); space(0) }
+}
+
+// ---- the fields
+
+/** A text field with a list under it. find(text) -> [{label, note, value}], choose(value or null, text). Nothing that is typed is lost: leaving the field takes it. */
+function pickField(input, list, find, choose) {
+  let items = [], at = -1, dirty = false
+  const shut = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); at = -1 }
+  const mark = i => { at = i; [...list.children].forEach((o, k) => o.setAttribute('aria-selected', k === i)); const o = list.children[i]; if (o) { input.setAttribute('aria-activedescendant', o.id); o.scrollIntoView({block: 'nearest'}) } else input.removeAttribute('aria-activedescendant') }
+  const show = () => {
+    items = find(dirty ? input.value : '')
+    list.replaceChildren(...items.map((x, i) => { const fits = list.id === 'servoList' && Q.body.preset?.fits, o = el('div', undefined, 'opt' + (fits && theClass(x.value?.ref) && !fits.includes(theClass(x.value.ref)) ? ' unfit' : '')); o.id = `${list.id}${i}`; o.setAttribute('role', 'option'); o.setAttribute('aria-selected', false); o.append(el('b', x.label), el('span', (o.classList.contains('unfit') ? 'does not fit, ' : '') + (x.note || ''))); o.onpointerdown = e => e.preventDefault(); o.onclick = () => take(x); return o }))
+    list.hidden = !items.length; input.setAttribute('aria-expanded', !!items.length); at = -1
+  }
+  const take = x => { dirty = false; shut(); choose(x ? x.value : null, x ? x.label : input.value) }
+  input.addEventListener('focus', () => { dirty = false; input.select(); show() }); input.addEventListener('click', () => { if (list.hidden) show() })
+  input.addEventListener('input', () => { dirty = true; show() })
+  input.addEventListener('blur', () => { shut(); if (dirty) take(null) })
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.hidden) show(); if (items.length) mark((at + (e.key === 'ArrowDown' ? 1 : at < 0 ? 0 : -1) + items.length) % items.length) }
+    else if (e.key === 'Enter') { e.preventDefault(); take(at >= 0 ? items[at] : null) } else if (e.key === 'Escape') { if (!list.hidden) { e.stopPropagation(); dirty = false; shut(); fields() } }
+  })
+}
+pickField($('servo'), $('servoList'), text => {
+  const all = () => Object.keys(SERVOS).sort((a, b) => moves(SERVOS[a]) - moves(SERVOS[b])).map(n => ({label: n, note: `${(moves(SERVOS[n]) / .0980665).toFixed(1)} kg cm, ${SERVOS[n].basis === 'similar' ? 'similar one measured' : SERVOS[n].basis}`, value: {name: n, ref: n}}))
+  if (!text.trim()) return all()
+  try { return findServo(text).map(h => ({label: h.name, note: h.why === 'number' ? 'just this number, as sold' : h.why === 'test' ? 'your test' : `${(moves(servoOf(h.servo)) / .0980665).toFixed(1)} kg cm, ${SERVOS[h.name]?.basis === 'similar' ? 'similar one measured' : SERVOS[h.name]?.basis || ''}`, value: Ask.pickHit(h)})) } catch { return [] }
+}, (v, text) => {
+  try { const s = v || Ask.takeServo(text); servoOf(s.ref); Object.assign(Q, {servo: {name: s.name, ref: s.ref}, own: true, strength: 1}); $('servo').value = s.name; $('servo').setAttribute('aria-invalid', false); touch_() }
+  catch (e) { $('servo').setAttribute('aria-invalid', true); $('servoSays').textContent = cap(e.message) + '.'; $('servoSays').classList.add('bad') }
+})
+const SUPPLIES = [['4 AA', 'batteries, 6 V when new'], ['4 AA NiMH', 'rechargeable'], ['6 V 5 cell NiMH 2000 mAh', 'RC pack'], ['two 18650', 'in a row, 7.4 V'], ['2S LiPo 2200 mAh 25C', '7.4 V'], ['2S LiPo 2200 mAh 25C through a 10 A buck', 'set to 5 or 6 V'], ['9 V block', ''], ['USB power bank', '5 V'], ['5 V 3 A adapter', ''], ['5 V 10 A adapter', ''], ['5 V pin of the Arduino', '']]
+pickField($('supply'), $('supplyList'), text => [...Q.supplyText ? [{label: 'I do not know yet', note: '', value: ''}] : [], ...SUPPLIES.filter(([t]) => !text.trim() || t.toLowerCase().includes(text.trim().toLowerCase())).map(([t, n]) => ({label: t, note: n, value: t}))], (v, text) => {
+  const t = (v ?? text).trim().slice(0, 120); Q.supplyText = t; Q.supply = null
+  try { Q.supply = t ? findSupply(t) : null } catch (e) { console.warn(e) }
+  $('supply').value = t; fields(); touch_()
+})
+const between = () => { if (!Q.supply) return; const k = $('between').value, a = typedNumber('regAmps'), was = Q.supply.between || {}; Q.supply = {...Q.supply, between: k === 'buck' ? {...was, kind: /^(buck|bec|boost)$/.test(was.kind) ? was.kind : 'buck', volts: was.volts ?? null, amps: a, count: was.count || 1} : {kind: k, volts: null, amps: null, count: 1}}; Q.supplyText = Q.supplyText.replace(/,? (through|via|with) (a|an|the) .*$|,? straight.*$/i, '') + (k === 'buck' ? ` through a ${a ? a + ' A ' : ''}buck` : k === 'arduino' ? ' through the Arduino' : ''); $('supply').value = Q.supplyText; Q.supply = findSupply(Q.supplyText) || Q.supply; fields(); touch_() }
+$('between').onchange = between; $('regAmps').onchange = between
+
+for (const [id, key, read] of [['total', 'total', Ask.readKg], ['leg', 'leg', Ask.readLeg]]) {
+  const take = () => {
+    const v = read($(id).value), bad = Number.isNaN(v) || key === 'leg' && v && (v < .02 || v > 1.2) || key === 'total' && v > 40
+    $(id).setAttribute('aria-invalid', bad); $('sizeSays').textContent = bad ? key === 'leg' ? 'Leg length: a number in cm, 2 to 120.' : 'Total weight: a number in kg, at most 40. "900 g" and "2 lb" work too.' : ''
+    if (bad || v === Q[key]) return
+    Q[key] = v; touch_()
+  }
+  let soon = 0
+  $(id).oninput = () => { clearTimeout(soon); soon = setTimeout(take, 450) }
+  $(id).onchange = () => { clearTimeout(soon); take(); fields() }
+  $(id).onkeydown = e => { if (e.key === 'Enter') { clearTimeout(soon); take() } }
+}
+$('liftG0').onchange = $('liftCm0').onchange = () => {
+  const g = typedNumber('liftG0'), c = typedNumber('liftCm0')
+  if (!g || !c) return
+  try { const s = Ask.tested(Q.servo.ref, g, c); Object.assign(Q, {servo: s, own: true, strength: 1}); touch_() } catch (e) { $('servoSays').textContent = cap(e.message) + '.'; $('servoSays').classList.add('bad') }
+}
+$('size').oninput = e => { S.p.size = +e.target.value; touch_() }
+$('color').oninput = e => { S.p.color = e.target.value; touch_() }
+$('name').onchange = e => { S.p.name = e.target.value.trim() || neutral(S.base).name; e.target.value = S.p.name; touch_() }
+
+// ---- planning it, or built it
+
+$('symptoms').append(...SYMPTOMS.map(({id, label}, i) => { const b = button(label, () => { Q.symptom = id; Q.told = {}; stageOf(); paintCauses(); if (innerWidth <= 760) scrollBy(0, $('causes').getBoundingClientRect().top - $('stage').offsetHeight - 6) }); b.setAttribute('role', 'radio'); b.dataset.id = id; return b }))
+function stageOf() {
+  for (const b of $('when').children) { const on = !!b.dataset.built === Q.built; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1 }
+  $('symptoms').hidden = !Q.built; [...$('symptoms').children].forEach((b, i) => { const on = b.dataset.id === Q.symptom; b.setAttribute('aria-checked', on); b.tabIndex = on || !Q.symptom && !i ? 0 : -1 })
+}
+for (const b of $('when').children) b.onclick = () => { Q.built = !!b.dataset.built; stageOf(); paintCauses() }
+
+// ---- what is it?
+
+const pictures = new Map(), ALIKE = {dog8: 'dog12', hexapod12: 'hexapod18', spotmicro: 'dog12'}      // pale, until the engine is there and can draw the right one
+function zoo() {
+  const first = [...bodies.filter(b => b.first), ...bodies.filter(b => b.preset)], more = bodies.filter(b => !b.first && !b.preset && !b.yours), open = allBodies || more.includes(Q.body), had = $('zoo').contains(document.activeElement)
+  const tile = b => { const t = el('button'), c = document.createElement('canvas'), on = b === Q.body; t.type = 'button'; t.dataset.name = b.id; t.setAttribute('role', 'radio'); t.setAttribute('aria-checked', on); t.tabIndex = on ? 0 : -1; c.width = 208; c.height = 124; t.append(c, el('span', b.name), el('small', b.preset ? 'published' : b.what)); t.setAttribute('aria-label', `${b.name}, ${b.what}`); t.onclick = () => { touched = true; pickBody(b); $('zoo').querySelector('[aria-checked=true]')?.focus({preventScroll: true}) }; const own = pictures.get(b.id), pic = own || pictures.get(ALIKE[b.id]); if (pic) c.getContext('2d').drawImage(pic, 0, 0); c.classList.toggle('guess', !own); return t }
+  const own = Q.body.yours ? [tile(Q.body)] : [], m = el('button', open ? 'Your own, as JSON' : 'More…', 'plus'); m.type = 'button'; m.dataset.name = 'more'; m.setAttribute('aria-expanded', open); m.onclick = () => { if (open) { $('edit').click(); return } allBodies = true; zoo(); $('zoo').querySelector(`[data-name=${more[0].id}]`)?.focus() }
+  $('zoo').replaceChildren(...own, ...[...first, ...open ? more : []].map(tile), m)
+  if (![...$('zoo').children].some(b => b.tabIndex === 0)) $('zoo').firstChild.tabIndex = 0
+  m.tabIndex = 0
+  if (had) $('zoo').querySelector('[aria-checked=true]')?.focus({preventScroll: true})
 }
 /** Arrow keys move inside a radio group, as everywhere else. */
-for (const id of ['zoo', 'legs']) $(id).addEventListener('keydown', e => {
-  const d = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key], all = [...$(id).children], i = all.indexOf(e.target.closest('button'))
+for (const id of ['zoo', 'legs', 'when', 'symptoms']) $(id).addEventListener('keydown', arrows)
+$('copies').addEventListener('keydown', arrows)
+function arrows(e) {
+  const d = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key], b = e.target.closest('[role=radio]'), all = b ? [...b.parentElement.querySelectorAll('[role=radio]')] : [], i = all.indexOf(b)
   if (!d || i < 0) return
-  e.preventDefault(); all[(i + d + all.length) % all.length].click(); $(id).querySelector('[aria-checked=true]')?.focus()
-})
-for (const k of ['leg', 'size', 'load']) $(k).oninput = e => { S.p[k] = +e.target.value; changed() }
-$('servo').onchange = e => { S.p.servo = e.target.value; changed() }
-$('color').oninput = e => { S.p.color = e.target.value; changed() }
-$('name').onchange = e => { S.p.name = e.target.value.trim() || neutral(S.base).name; e.target.value = S.p.name; changed() }
+  e.preventDefault(); const to = all[(i + d + all.length) % all.length], box = b.parentElement; to.focus(); to.click(); if (!to.isConnected) box.querySelector('[aria-checked=true]')?.focus()
+}
 
-/** Small pictures of the six animals, drawn once with the same renderer. */
-function portraits() {
-  const cv = $('gl'), keep = {...scene.cam}
-  Object.assign(scene.cam, {az: -.95, el: .3, zoom: 1})
-  for (const b of $('zoo').children) {
-    const f = START[b.dataset.name].facts, ps = scene.parts(f.geoms), v = standing(ps, f).frame(0), c = b.querySelector('canvas'), x = c.getContext('2d')
-    scene.draw({...v, far: 2.2 * f.size, bare: true})
-    const k = Math.min(cv.width / c.width, cv.height / c.height), w = c.width * k, h = c.height * k
-    x.drawImage(cv, (cv.width - w) / 2, (cv.height - h) / 2, w, h, 0, 0, c.width, c.height)
-    scene.drop(ps)
-  }
-  Object.assign(scene.cam, keep)
+/** Small pictures of the bodies, drawn once with the same renderer. */
+function portrait(id, f) {
+  const cv = $('gl'), keep = {...scene.cam}, c = document.createElement('canvas'), x = c.getContext('2d'), ps = scene.parts(f.geoms), v = standing(ps, f).frame(0)
+  c.width = 208; c.height = 124
+  Object.assign(scene.cam, {az: -.95, el: .3, zoom: 1}); scene.draw({...v, far: 2.2 * f.size, bare: true})
+  const k = Math.min(cv.width / c.width, cv.height / c.height), w = c.width * k, h = c.height * k
+  x.drawImage(cv, (cv.width - w) / 2, (cv.height - h) / 2, w, h, 0, 0, c.width, c.height)
+  scene.drop(ps); Object.assign(scene.cam, keep); pictures.set(id, c)
+  const t = $('zoo').querySelector(`[data-name="${id}"] canvas`); if (t) { t.width = 208; t.classList.remove('guess'); t.getContext('2d').drawImage(c, 0, 0) }
+}
+/** The bodies without stored facts can only be drawn once the engine is there. */
+async function portraits() {
+  for (const b of bodies) if (b.like && !pictures.has(b.id)) portrait(b.id, START[b.like].facts)
+  zoo()
+  await physics()
+  for (const b of bodies) if (!pictures.has(b.id)) try { portrait(b.id, await engine.build(b.robot)) } catch (e) { console.warn(b.id, e) }
 }
 
 // ------------------------------------------------------------------ JSON
 
 let before = null, typed = 0
-$('edit').onclick = () => {
-  if (S.mode === 'json') { clearTimeout(typed); $('teach').disabled = false; knobs(); numbers(); notes(S.facts.notes); mode('design'); display(); return }
-  before = {...S, p: {...S.p}}; $('code').value = pretty(S.robot); mode('json'); display(); tryCode()
+$('edit').onclick = () => { before = S.robot; asked++; $('code').value = pretty(S.robot); mode('json'); display(); tryCode(); if (innerWidth <= 760) scrollTo(0, 0) }
+$('unjson').onclick = () => {
+  clearTimeout(typed); $('teach').disabled = false; touched = true
+  if (Q.body.yours && !pictures.has('own')) portrait('own', S.facts)
+  home()
 }
 $('code').oninput = () => { clearTimeout(typed); typed = setTimeout(tryCode, 250); $('teach').disabled = true }
 async function tryCode() {
@@ -221,7 +563,7 @@ async function tryCode() {
     await physics()
     const f = await engine.build(r)
     if (S.mode !== 'json' || $('code').value !== text) return
-    if (JSON.stringify(r) !== JSON.stringify(before.robot)) Object.assign(S, {base: r, robot: r, p: neutral(r), animal: null, gait: null, result: null})
+    if (JSON.stringify(r) !== JSON.stringify(before)) mine(r, f)
     S.facts = f; numbers(); notes(f.notes); display()
     says(`This works: ${f.joints} servos, ${f.feet.length} feet on the floor.`)
   } catch (e) { if (S.mode === 'json' && $('code').value === text) says(e.name === 'Problem' ? cap(e.message) : offline(e), true) }
@@ -236,7 +578,7 @@ const step = k => [...$('steps').children].forEach((li, i) => { li.className = i
 
 let dots = [], crest = [], top = 1, latest = null, enough = false, testing = false
 async function teach({longer = false} = {}) {
-  const start = longer && S.gait ? S.gait : undefined, before = S.gait, name = S.robot.name || 'robot'
+  const start = longer && S.gait ? S.gait : undefined, name = S.robot.name || 'robot'
   leave()
   const me = job = new AbortController()
   dots = []; crest = []; latest = null; enough = testing = false; look('learn'); if (phone) scene.cam.el = .62; mode('learn'); step(0); chart()
@@ -270,8 +612,8 @@ async function teach({longer = false} = {}) {
     if (e.name !== 'AbortError') console.warn(e)
     leave()
     if (S.mode !== 'learn') return
-    S.gait = before; mode('design'); look('design'); knobs(); display(); numbers()
-    notes(e.name === 'AbortError' ? S.facts.notes : [e.name === 'Problem' ? e.message : engine ? 'The search stopped: ' + e.message : offline(e)], e.name !== 'AbortError')
+    home()
+    if (e.name !== 'AbortError') notes([e.name === 'Problem' ? e.message : engine ? 'The search stopped: ' + e.message : offline(e)], true)
   }
 }
 $('teach').onclick = () => teach()
@@ -422,7 +764,7 @@ function strip() {                            // which foot stood on the ground 
 /** The race: who runs, what they did, and what was asked for. entries stay until the robot or its load changes. */
 const T = {example: false, paused: false, servos: [], chosen: false, mine: null, holds: {}, entries: null, extra: 0, need: 1, asked: false, track: null, live: [], sent: false, back: null, of: null, order: 0, shown: false}
 const canStand = async r => holding(await engine.canStand(r))
-const what = () => S.animal || (Object.hasOwn(START, String(S.robot.name)) ? S.robot.name : 'robot'), laden = () => carry(S.robot, T.extra), all = () => [...Object.keys(SERVOS), ...T.mine ? [T.mine] : []]
+const what = () => Q.body.noun, laden = () => carry(S.robot, T.extra), all = () => [...Object.keys(SERVOS), ...T.mine ? [T.mine] : []]
 
 /** One bar for one question: how much of its strength does a servo need just to hold the robot? */
 function gauge(bar, h) { const i = bar.firstElementChild; i.style.width = clamp(h.share * 100, 2, 100) + '%'; bar.className = 'bar ' + (!h.ok ? 'bad' : h.level === 'problem' || h.share > HOT ? 'warn' : 'good') }
@@ -442,20 +784,37 @@ async function hold(r) {
   }
   checking = false
 }
-/** On the first page the robot stands on its servos. If they are too weak it goes down, and the weakest joint gets a label. */
-function sinks(h) {
-  rest.weak = h.ok && h.level === 'ok' ? null : h.joint
-  $('tags').replaceChildren(...rest.weak ? [el('span', `${jointName(h.joint)}: ${pct(h.share)}`, h.ok ? '' : 'fell')] : [])
-  if (h.ok || h.cooks) return
-  rest.fail(h.slips); rest.slips = h.slips; rest.told = null
+/** The robot stands on its servos. If they are too weak it goes down, and the weakest joint gets a label. r: limits() or holding(). */
+function sinks(r) {
+  if (!rest) return
+  const ok = r.level === 'race' || r.level === 'ok', down = r.level === 'sinks' || r.level === 'no', slips = r.slips ?? (r.says || []).some(t => /smooth floor/.test(t)), share = r.load ?? r.share
+  rest.weak = ok ? null : r.joint; rest.ok = !down
+  $('tags').replaceChildren(...rest.weak ? [el('span', `${jointName(r.joint)}: ${share < 1 ? pct(share) + (innerWidth > 760 ? ' of its strength' : '') : 'too weak'}`, down ? 'fell' : '')] : [])
+  if (down && A.drops && S.mode === 'design') { rest.drop = 1.6; $('tags').replaceChildren(); rest.weak = null }      // it stands first; the volts go down when it tries to walk
+  else if (down) rest.fail(slips)
 }
+/** Every frame of the standing robot: the label of the weakest joint, and what it carries. */
 function restFrame() {
+  if (rest.drop && rest.age > rest.drop) { const c = A.check.walk; rest.drop = 0; rest.tune({strength: c.strength}); rest.fail(false); rest.weak = A.res.joint; $('tags').replaceChildren(el('span', `${c.volts_at_servo.toFixed(1)} V at the servos`, 'fell')) }
+  $('lead').toggleAttribute('hidden', !(rest.weak && $('tags').firstElementChild))
   const t = $('tags').firstElementChild
-  if (rest.weak && t) { const [x, y] = scene.onto(rest.spot(rest.weak)); t.style.left = x + 'px'; t.style.top = y - 26 + 'px' }
-  if (S.mode !== 'design' || rest.told !== null || !rest.sunk && rest.age < 4) return
-  rest.told = true
-  $('caption').replaceChildren(el('span', !rest.sunk ? 'This one just holds. Others like it, with a little more weight or looser gears, sink.' : `It sinks${rest.slips ? ' on a smooth floor' : ''}${rest.heavy ? ', a little heavier than drawn: just as drawn it hardly holds' : ''}.`))
+  if (rest.weak && t) {                       // the words stand above the robot, a line leads to the joint
+    const [x, y] = scene.onto(rest.spot(rest.weak)), w = $('view').clientWidth, h = t.offsetWidth / 2 + 8, T0 = rest.trunk, top = scene.onto([T0[12], T0[13], T0[14] + .5 * S.facts.size])[1], X = clamp(x, h, w - h), Y = clamp(top, 30, y - 30), [line, ring] = $('lead').children
+    t.style.left = X + 'px'; t.style.top = Y + 'px'; line.setAttribute('d', `M${clamp(x, X - h + 14, X + h - 14)} ${Y}L${x} ${y - 7}`); ring.setAttribute('cx', x); ring.setAttribute('cy', y); $('lead').classList.toggle('bad', !rest.ok)
+  }
+  if (rest.ok && rest.low > 1.3 && rest.age < 11) rest.lift()      // it lies there from before, but these servos hold it: put it on its feet, as a hand would
 }
+/** What it weighs more than our own drawing, as a block of battery weight on its back: a heavy robot should look like one. */
+function cargo() {
+  const base = Q.body.like && START[Q.body.like].facts, own = base ? base.weights.trunk : trunks.get(Q.body), more = own === undefined ? 0 : S.facts.weights.trunk - own + (dial?.held && Q.total ? Q.total - S.facts.mass : 0)
+  if (!(more > .04) || !rest) return []
+  const a = Math.cbrt(more / 2000 / 1.2), [x, y, z] = deck(S.robot)
+  return [{m: BOX(), c: [.33, .37, .43], M: mul(rest.trunk, new Float32Array([a, 0, 0, 0, 0, a / 2, 0, 0, 0, 0, .3 * a, 0, x, y, z + .3 * a, 1]))}]
+}
+const trunks = new Map()
+let box_ = null
+const BOX = () => box_ ||= scene.vao(shape(6, [1, 1, 1]))
+
 /** The same for every servo there is, with the weight that is set now. */
 async function holdAll() {
   const me = ++T.order, r = laden()
@@ -503,6 +862,7 @@ function table() {
     row('Hottest servo', (n, i) => c(i) && J[i].hot !== null ? mark(pct(J[i].hot), J[i].hot > HOT ? 'bad' : '') : dash, `at most ${pct(HOT)}`)
     row('Current', (n, i) => { const p = E[i].result?.power; return c(i) && p ? p.walking.toFixed(1) + ' A' : dash })
     row('Exam', (n, i) => { const k = E[i].result?.problems?.length || 0; return !c(i) ? dash : k ? `${k} problem${k > 1 ? 's' : ''}` : 'passed' }, 'stops, bumps, faults')
+    if (T.weak || E.some(e => e.result?.copies)) row('Weak copies', (n, i) => { const k = E[i].result?.copies; return k ? mark(`${k.walked} of ${k.worlds}`, k.walked < .9 * k.worlds ? 'bad' : '') : i === best && T.weak ? 'trying…' : dash }, 'walk with 45 to 60% of the strength')
     row('Verdict', (n, i) => mark(cap(J[i].word), J[i].pass ? 'good' : 'bad'))
     row('', (n, i) => { if (!E[i].gait) return ''; const b = el('button', 'Drive'); b.type = 'button'; b.setAttribute('aria-label', `Drive the one with ${n}`); b.onclick = () => driveRacer(i); return b })
   }
@@ -526,7 +886,8 @@ function paintRace() {
   $('raceTitle').textContent = a.head; $('raceLead').textContent = a.why; $('raceTitle').className = a.pick < 0 ? 'no' : ''
   $('raceUse').hidden = a.pick < 0; $('raceUse').textContent = `Use ${n} in my robot`; $('raceUse').onclick = () => adopt(E[a.pick].servo)
   const found = (E[a.pick]?.result?.problems || []).filter(Boolean)
-  $('raceSays').replaceChildren(...found.slice(0, 3).map(t => el('span', plain(t)))); $('raceSays').append('Measured in changed worlds: slippery floors, other weights, weak motors, loose gears.')
+  const weak = E[a.pick]?.result?.copies
+  $('raceSays').replaceChildren(...found.slice(0, 3).map(t => el('span', plain(t))), ...weak ? [el('span', weak.works_down_to ? `Copies of the ${n} may have as little as ${pct(weak.works_down_to)} of the strength we count, and it still walks here.` : `With weak copies of the ${n} it does not walk. Test one before you buy more.`)] : []); $('raceSays').append('Measured in changed worlds: slippery floors, other weights, weak motors, loose gears.')
 }
 /** Something changed that the finished race does not cover. */
 function outdated() {
@@ -628,7 +989,16 @@ async function run(world) {
     if (here() && tr.mode === 'over') await go(tr.world === 'bad' ? 'good' : 'bad')
   } while (S.sample && here())
 }
-function tell() { T.shown = true; paintRace(); raceAddress() }
+function tell() { T.shown = true; paintRace(); raceAddress(); weakTest() }
+/** Afterwards, for the winner only, because it takes as long as an exam: does it still walk if its servos are weak copies? */
+async function weakTest() {
+  const e = T.entries?.[T.pick], E = T.entries
+  if (!e?.gait || T.example || T.sent || !e.result?.disturbed || e.result.copies || T.weak) return
+  const me = T.weak = new AbortController(); table()
+  try { const o = await engine.finish(withServo(laden(), e.servo), e.gait, e.result, {steer: false, signal: me.signal}); if (T.entries === E) e.result = o.result } catch (x) { if (x.name !== 'AbortError') console.warn(x) }
+  if (T.weak === me) T.weak = null
+  if (S.mode === 'race' && T.entries === E) paintRace()
+}
 async function raceAddress() { if (T.example) return; try { const h = await raceToHash({robot: laden(), need: T.need, entries: T.entries}); if (S.mode === 'race' && T.entries) { own_ = h; history.replaceState(null, '', h) } } catch (e) { console.warn(e) } }
 
 /** Every frame of the race: names over the robots, the clock, and new tries while they learn. */
@@ -652,24 +1022,25 @@ function raceFrame() {
 function driveRacer(i) {
   const e = T.entries?.[i]
   if (!e?.gait) return
-  T.back = {robot: S.robot, base: S.base, p: S.p, animal: S.animal, facts: S.facts, gait: S.gait, result: S.result, sent: S.sent}
+  T.back = {S: {robot: S.robot, base: S.base, p: S.p, animal: S.animal, facts: S.facts, gait: S.gait, result: S.result, sent: S.sent}, Q: {...Q}}
   const r = withServo(laden(), e.servo), whole = !!e.result?.disturbed
-  Object.assign(S, {robot: r, base: r, p: neutral(r), facts: T.lanes[i], gait: e.gait, result: whole ? e.result : null, sent: T.sent, took: 0}); T.shown = true
+  Object.assign(Q, {servo: {name: servoName(e.servo), ref: e.servo}, own: true, strength: 1, ...T.extra && {total: S.facts.mass + T.extra}})
+  Object.assign(S, {robot: r, facts: T.lanes[i], gait: e.gait, result: whole ? e.result : null, sent: T.sent, took: 0}); T.shown = true
   ride(whole ? {finish: true} : {exam: true}); $('toRace').hidden = false
 }
-/** The answer becomes the robot on the first page. */
-function adopt(servo) {
-  const e = T.entries.find(x => x.servo === servo), i = T.entries.indexOf(e)
-  if (!T.extra && typeof servo === 'string') { S.p.servo = servo; leave(); S.robot = derive(S.base, S.p) } else { const r = withServo(laden(), servo); leave(); Object.assign(S, {robot: r, base: r, p: neutral(r), animal: null}) }
-  S.facts = T.lanes[i]; S.gait = e.gait; S.result = e.result?.disturbed ? e.result : null; T.of = null; home()
+/** The answer becomes the servo of the first page. */
+function adopt(servo) { Object.assign(Q, {servo: {name: servoName(servo), ref: servo}, own: true, strength: 1, ...T.extra && {total: S.facts.mass + T.extra}}); T.of = null; touched = true; home() }
+/** Back to the question. */
+function home() {
+  leave(); S.sent = false; T.back = null; $('toRace').hidden = true; history.replaceState(null, '', location.pathname + location.search)
+  Object.assign(A, {res: null}); mode('design'); look('design'); far = null; knobs(); display(); changed()
 }
-function home() { leave(); S.sent = false; T.back = null; $('toRace').hidden = true; history.replaceState(null, '', location.pathname + location.search); mode('design'); look('design'); far = null; knobs(); numbers(); notes(S.facts.notes); display() }
 
 $('which').onclick = () => openRace(true)
 $('raceGo').onclick = async () => { if (await ready()) learnRace() }
 $('raceStop').onclick = () => job?.abort(new DOMException('stopped', 'AbortError'))
 $('raceBack').onclick = home
-$('toRace').onclick = () => { const b = T.back; leave(); $('toRace').hidden = true; Object.assign(S, b); T.back = null; openRace() }
+$('toRace').onclick = () => { const b = T.back; leave(); $('toRace').hidden = true; Object.assign(S, b.S); Object.assign(Q, b.Q); T.back = null; openRace() }
 $('good').onclick = () => run('good'); $('bad').onclick = () => run('bad'); $('rerun').onclick = () => run(T.track?.world || 'good')
 $('need').oninput = e => { T.asked = true; T.need = +e.target.value; paintRace() }
 $('need').onchange = () => { if (T.entries && T.shown) raceAddress() }
@@ -693,8 +1064,7 @@ $('raceLink').onclick = async () => copyLink($('raceLink'), await raceToHash({ro
 async function showRace(got, example) {
   const {robot} = got, entries = got.entries(countServos(robot))      // checked in share.js
   leave()
-  if (!example) Object.assign(S, {animal: null, base: robot, robot, p: neutral(robot), gait: null, result: null, seed: 0, sent: false})
-  Object.assign(T, {of: S.robot, extra: 0, need: got.need, asked: !example, chosen: true, servos: entries.map(e => e.servo), mine: entries.map(e => e.servo).find(s => typeof s === 'object') || null, holds: {}, entries, shown: true, sent: !example, example, paused: false, live: [], lanes: null})
+    Object.assign(T, {of: robot, extra: 0, need: got.need, asked: !example, chosen: true, servos: entries.map(e => e.servo), mine: entries.map(e => e.servo).find(s => typeof s === 'object') || null, holds: {}, entries, shown: true, sent: !example, example, paused: false, live: [], lanes: null})
   $('need').max = Math.max(3, Math.ceil(got.need), Math.ceil(1.3 * Math.max(...entries.map(e => typical(e.distances)))))
   const here = () => T.entries === entries && (example ? S.sample : S.mode === 'race')
   if (example) { S.sample = true; paintSample() } else {
@@ -703,7 +1073,7 @@ async function showRace(got, example) {
   }
   try {
     await physics()
-    if (!example) { S.facts = await engine.build(robot); knobs(); numbers(); notes(S.facts.notes) }
+    if (!example) { mine(robot, await engine.build(robot)); Object.assign(S, {seed: 0, sent: false}); T.of = robot; numbers() }
   } finally { $('raceBack').disabled = false }
   if (!here() || !await stage()) return
   $('clock').hidden = false; look('race'); run()
@@ -719,7 +1089,7 @@ async function openShared(hash) {
 /** The first page opens with a race that this page has run before, on its own dog. */
 async function sample() {
   const got = await raceFromHash(EXAMPLE)
-  if (S.mode === 'design' && S.animal === 'dog' && pristine()) await showRace(got, true)
+  if (S.mode === 'design') await showRace(got, true)
 }
 function paintSample() {
   $('sample').hidden = !S.sample; document.body.classList.toggle('sample', S.sample); $('clock').hidden = S.sample; roomT = 0
@@ -731,6 +1101,8 @@ function paintSample() {
   $('sampleHead').textContent = a.head; $('sampleWhy').textContent = a.why; $('samplePause').hidden = still; $('samplePause').textContent = 'Pause'
 }
 $('sampleAll').onclick = () => openRace()
+$('sampleEnd').onclick = () => home()
+$('seeSample').onclick = () => { asked++; if (Q.body.id !== 'dog12' || !pristine()) { Object.assign(Q, {body: bodies.find(b => b.id === 'dog12'), servo: {name: 'MG996R', ref: 'MG996R'}, own: false, strength: 1, total: null, leg: null}); Object.assign(S, {animal: 'dog', base: START.dog.robot, robot: START.dog.robot, p: neutral(START.dog.robot), facts: START.dog.facts, seed: START.dog.seed}); knobs() } touched = false; history.replaceState(null, '', location.pathname + location.search); scrollTo(0, 0); sample().catch(e => { home(); notes([offline(e)], true) }) }
 $('samplePause').onclick = e => { T.paused = !T.paused; e.target.textContent = T.paused ? 'Go on' : 'Pause' }
 
 // ---- nobody does the job: what would help?
@@ -755,18 +1127,17 @@ async function help(E, needed) {
     if (k >= 0) tip(`${N(more[k])} is stronger and can hold this robot: ${pct(holds[k].share)} of its strength.`, `Race ${N(more[k])} too`, () => { T.servos = [...T.servos.slice(T.servos.length >= MAX_LANES ? 1 : 0), more[k]].sort((a, b) => servoData(a).torque - servoData(b).torque); T.chosen = true; T.asked = true; learnRace() })
     if (!/weak|cooks|hot|stuck/.test(judged(E.find(e => e.servo === strong), T.need).code)) return      // shorter legs do not make it faster
     // another body for the strongest one that raced
-    const m = measure(S.robot), p = S.p, legs = m.leg > 0 ? [.9, .8, .7, .6, .5, .4].map(k => Math.round(p.leg * k * 20) / 20).filter(v => v >= .6 && v < p.leg) : [], loads = [.8, .6, .4, .3, .2].map(k => Math.round(p.load * k * 20) / 20).filter(v => v >= .4 && v < p.load)
-    const now = await test(withServo(laden(), strong)), less = h => fine(h) && (!now || !now.ok || h.share < now.share - .02), body = (q, extra = T.extra) => { const s = {...p, ...q}, r = derive(S.base, s); return {p: s, r, extra} }
-    const first = async list => { const H = await Promise.all(list.map(b => test(withServo(carry(b.r, b.extra), strong)))), i = H.findIndex(less); return i < 0 ? null : {...list[i], h: H[i]} }
-    const [bare, short, light] = await Promise.all([first(T.extra ? [.5, 0].map(k => body({}, Math.round(T.extra * k * 20) / 20)) : []), first(legs.map(leg => body({leg}))), first(loads.map(load => body({load})))])
-    const both = bare || short || light ? null : await first(legs.map((leg, i) => body({leg, load: loads[Math.min(i, loads.length - 1)] ?? p.load})))
+    const f = S.facts, at = measure(S.robot).leg, full = f.mass + T.extra, shorter = at > 0 ? [.9, .8, .7, .6, .5, .4].map(k => Math.round(at * k * 200) / 200) : [], lighter = [.8, .6, .4, .3, .2].map(k => Math.round((full - (f.weights.trunk + T.extra) * (1 - k)) * 100) / 100)
+    const now = await test(withServo(laden(), strong)), less = h => fine(h) && (!now || !now.ok || h.share < now.share - .02), body = q => { const n = {...Q, servo: {name: N(strong), ref: strong}, own: true, strength: 1, total: full, ...q}; return {q: n} }
+    const first = async list => { const H = await Promise.all(list.map(async b => { b.r = await make(b.q); return test(b.r) })), i = H.findIndex(less); return i < 0 ? null : {...list[i], h: H[i]} }
+    const [short, light] = await Promise.all([first(shorter.map(leg => body({leg}))), first(lighter.map(total => body({total})))])
+    const both = short || light ? null : await first(shorter.map((leg, i) => body({leg, total: lighter[Math.min(i, lighter.length - 1)]})))
     if (!here()) return
-    const use = b => async () => { const f = await engine.build(b.r).catch(() => null); if (!f || !here()) return; Object.assign(S, {p: b.p, robot: b.r, facts: f, gait: null, result: null}); Object.assign(T, {of: b.r, extra: b.extra, holds: {}, entries: null, shown: false, example: false, chosen: true, asked: true}); knobs(); if (await ready()) learnRace() }
-    const then = b => `, ${N(strong)} can hold it: ${pct(b.h.share)} of its strength.`, leg = b => cm(measure(b.r).leg), trunk = b => pct(1 - b.p.load / p.load)
-    if (bare) tip(`With ${bare.extra ? kilo(bare.extra) + ' on its back' : 'nothing on its back'}${then(bare)}`, 'Take weight off and race', use(bare))
-    if (short) tip(`With legs of ${leg(short)} instead of ${cm(m.leg)}${then(short)}`, 'Shorten the legs and race', use(short))
-    if (light) tip(`With a body and battery ${trunk(light)} lighter${then(light)}`, 'Make it lighter and race', use(light))
-    if (both) tip(`With legs of ${leg(both)} and a body and battery ${trunk(both)} lighter${then(both)}`, 'Change both and race', use(both))
+    const use = b => async () => { const g = await engine.build(b.r).catch(() => null); if (!g || !here()) return; Object.assign(Q, b.q); Object.assign(S, {robot: b.r, facts: g, gait: null, result: null}); Object.assign(T, {of: b.r, extra: 0, holds: {}, entries: null, shown: false, example: false, chosen: true, asked: true}); if (await ready()) learnRace() }
+    const then = b => `, ${N(strong)} can hold it: ${pct(b.h.share)} of its strength.`, leg = b => cm(b.q.leg)
+    if (short) tip(`With legs of ${leg(short)} instead of ${cm(at)}${then(short)}`, 'Shorten the legs and race', use(short))
+    if (light) tip(`At ${kilo(light.q.total)} in all instead of ${kilo(full)}${then(light)}`, 'Make it lighter and race', use(light))
+    if (both) tip(`With legs of ${leg(both)} and ${kilo(both.q.total)} in all${then(both)}`, 'Change both and race', use(both))
     if (!box.children.length) { box.append(el('article', 'Much shorter legs and a much lighter body do not save it either. Start from a smaller robot, or with more legs.')); box.hidden = false }
   } catch (e) { if (e.name !== 'AbortError') console.warn(e) }
 }
@@ -786,15 +1157,15 @@ function verdict() {
   $('again').textContent = S.sent ? 'Teach it from scratch' : 'Teach it again'
 }
 function problems(r) {
-  const next = SERVOS[S.p.servo] && stronger(S.p.servo), box = $('problems')
+  const next = SERVOS[Q.servo.name] && stronger(Q.servo.name), at = measure(S.robot).leg, box = $('problems')
   // servos that can hardly hold the robot up: longer legs would make that worse
   const heavy = S.facts.notes.some(t => t.startsWith('Just standing'))
   box.replaceChildren(...(r?.problems || []).map(t => {
     const a = el('article', heavy && /barely moves/.test(t) ? 'It stays up but barely moves. The servos are too weak for this body: take stronger ones, shorter legs or less weight.' : plain(t)), d = el('div'), add = (label, f) => { const b = el('button', label); b.type = 'button'; b.onclick = f; d.append(b) }
-    const fix = (label, f) => add(label, () => { leave(); f(S.p); retry() })
-    if (next && (/overheat|barely moves|No weight left|falls over/.test(t) || heavy && /tight gears|Fragile/.test(t))) fix(`Use ${next} servos`, p => { p.servo = next })
-    if (measure(S.robot).leg && (/overheat|falls over|Fragile|tight gears/.test(t) || heavy && /barely moves/.test(t))) fix('Shorten the legs', p => { p.leg = Math.max(.6, Math.round((p.leg - .15) * 20) / 20) })
-    if (!heavy && /longer legs|longer links|barely moves/.test(t) && measure(S.robot).leg) fix('Lengthen the legs', p => { p.leg = Math.min(1.6, Math.round((p.leg + .15) * 20) / 20) })
+    const fix = (label, f) => add(label, () => { leave(); f(); touched = true; retry() })
+    if (next && (/overheat|barely moves|No weight left|falls over/.test(t) || heavy && /tight gears|Fragile/.test(t))) fix(`Use ${next} servos`, () => Object.assign(Q, {servo: {name: next, ref: next}, own: true, strength: 1}))
+    if (measure(S.robot).leg && (/overheat|falls over|Fragile|tight gears/.test(t) || heavy && /barely moves/.test(t))) fix('Shorten the legs', () => { Q.leg = Math.round(at * .85 * 200) / 200 })
+    if (!heavy && /longer legs|longer links|barely moves/.test(t) && measure(S.robot).leg) fix('Lengthen the legs', () => { Q.leg = Math.round(at * 1.15 * 200) / 200 })
     if (/Fragile|tight gears|falls over|barely moves|physics disagrees/.test(t)) add('Practise longer', () => teach({longer: true}))
     if (d.children.length) a.append(d)
     return a
@@ -802,8 +1173,7 @@ function problems(r) {
 }
 /** Apply a fix and learn again at once. */
 async function retry() {
-  const r = derive(S.base, S.p)
-  try { limits(r); await physics(); S.facts = await engine.build(r); S.robot = r; S.gait = null; setParts(S.facts); knobs(); numbers(); notes(S.facts.notes); teach() } catch (e) { mode('design'); knobs(); display(); notes([e.name === 'Problem' ? e.message : offline(e)], true) }
+  try { await physics(); const r = await make(); limits(r); S.facts = await engine.build(r); S.robot = r; S.gait = null; setParts(S.facts); knobs(); numbers(); teach() } catch (e) { home(); notes([e.name === 'Problem' ? e.message : offline(e)], true) }
 }
 function rows(r) {
   const box = $('facts'), row = (k, v, more, wait) => { const d = el('div'), b = el('dd', v, wait ? 'wait' : ''); if (more) b.append(el('small', more)); d.append(el('dt', k), b); box.append(d); return b }
@@ -846,11 +1216,21 @@ async function copyLink(b, hash, says) {
   setTimeout(() => { b.textContent = 'Copy link' }, 1800)
 }
 $('link').onclick = async () => copyLink($('link'), await toHash(S.robot, S.gait), n => { $('takeSays').textContent = `The link is ${n.toLocaleString('en')} letters long, because the robot and its walk are inside. There is no server.` })
+/** #ask=dog12,MG996R,2kg,14cm: a question, nothing trained inside. */
+function openAsk(hash) {
+  const q = Ask.readAsk(hash, bodies.filter(b => !b.yours).map(b => b.id))
+  if (!q) return false
+  touched = true; own_ = hash
+  Object.assign(Q, {strength: q.strength, total: q.total, leg: q.leg, own: !!q.servo, supplyText: q.supply, supply: q.supply ? findSupply(q.supply) : null, ...q.servo && {servo: q.servo}})
+  pickBody(bodies.find(b => b.id === q.body), true)
+  return true
+}
 /** A robot from a link: written by a stranger, so share.js checks it key by key before anything uses it. */
 async function open(hash) {
   if (hash === own_) return
   let got
   try {
+    if (openAsk(hash)) return
     if (await openShared(hash)) return
     got = await fromHash(hash)
     if (!got) return
@@ -858,19 +1238,37 @@ async function open(hash) {
     await physics()
     const facts = await engine.build(got.robot), gait = got.gait(facts.joints)
     leave()
-    Object.assign(S, {animal: null, base: got.robot, robot: got.robot, p: neutral(got.robot), facts, gait, result: null, seed: 0, sent: true})
-    knobs(); numbers(); notes(facts.notes)
-    if (gait) await ride({exam: true}); else { mode('design'); look('design'); far = null; display() }
+    mine(got.robot, facts); Object.assign(S, {gait, seed: 0, sent: true})
+    if (gait) { numbers(); await ride({exam: true}) } else { mode('design'); look('design'); far = null; portrait('own', facts); knobs(); display(); changed() }
   } catch (e) {
-    if (e.name === 'Problem') { choose('dog'); notes([`That link does not work: ${e.message}. Here is a dog instead.`], true); history.replaceState(null, '', location.pathname + location.search) } else { notes([offline(e)], true); $('caption').replaceChildren(el('span', offline(e))) }      // the address keeps the link: loading the page again may work
+    if (e.name === 'Problem') { A.note = `That link does not work: ${e.message}. Here is our dog instead.`; Object.assign(Q, {own: false, supply: null, supplyText: ''}); choose('dog'); history.replaceState(null, '', location.pathname + location.search) } else { notes([offline(e)], true); $('caption').replaceChildren(el('span', offline(e))) }      // the address keeps the link: loading the page again may work
   }
 }
+// ------------------------------------------------------------------ start
+
+dial = createChart($('chart2'), {move: dragged, done: let_go, reset() { Object.assign(Q, {total: null, leg: null}); A.live = null; touch_() }})
+$('forum').onclick = async () => {
+  if (!A.says) return
+  await Promise.race([A.done, new Promise(ok => setTimeout(ok, 9000))])      // the weak copies come last
+  const r = facts4()
+  const url = Q.body.yours ? location.href.split('#')[0] + await toHash(S.robot, null) : location.href.split('#')[0] + Ask.askHash({...Q, body: Q.body.id, supply: Q.supply ? Q.supplyText : ''}), c = A.check
+  const text = Ask.forumText({r, s: A.says, copies: A.copies, power: A.quick, supply: c ? `On ${feedName()}: ${(c.why || Ask.VERDICT[c.verdict]).replace(/\.?$/, '.')}` : '', basis: Q.servo.ref ? Ask.servoLine(Q.servo.ref) : 'as in the file', tips: A.tips.map(t => t.text), url})
+  try { await navigator.clipboard.writeText(text); $('forum').textContent = 'Copied' } catch { prompt('Copy this text', text) }
+  $('proveSays').textContent = 'The text has your question as a link. Whoever opens it sees the same robot.'
+  setTimeout(() => { $('forum').textContent = 'Copy as a forum answer' }, 1800)
+}
+/** Robots that other people published, with their numbers and links. */
+const presets = (async () => { try { const r = await fetch('presets.json'); if (!r.ok) throw new Error(r.status); bodies = [...bodies, ...(await r.json()).presets.map(Ask.known)]; knobs() } catch (e) { console.warn('presets', e) } })()
+const powers = (async () => { try { setPower(await (await fetch('power.json')).json()) } catch (e) { console.warn('power', e) } })()
 addEventListener('hashchange', () => open(location.hash))
 
-look('design'); portraits(); knobs(); numbers(); notes(S.facts.notes); display()
+look('design'); knobs(); stageOf(); numbers(); display()
+if (!location.hash && Ask.FIRST) { const {res, quick} = Ask.FIRST; Object.assign(A, {first: true, res, quick, chart: res.chart, copies: res.copies, level: res.level, bare: 0, ck: chartKey()}); keep(A.ck, res.chart); keep(copyKey(), res.copies); paint() } else caption()
 requestAnimationFrame(t => { last = t; frame(t) })
-if (/^#(walk|race)/.test(location.hash)) open(location.hash)
-else if (!navigator.connection?.saveData) setTimeout(() => sample().catch(e => { $('caption').replaceChildren(el('span', offline(e))); $('hold').firstElementChild.textContent = 'The physics engine did not load yet.' }))      // 1.5 MB, for the example and for the first answer
+Promise.all([presets, powers]).then(() => {
+  portraits().catch(() => {})
+  if (/^#(walk|race|ask)/.test(location.hash)) open(location.hash); else changed()
+})
 new ResizeObserver(() => { if (S.mode === 'learn') chart() }).observe($('chart'))
 /** For tests. */
-window.lab = {S, workers, scene, get drive() { return drive }, get engine() { return engine }, get show() { return show }, T, teach, choose}
+window.lab = {S, Q, A, make, get rest() { return rest }, get dial() { return dial }, workers, scene, get drive() { return drive }, get engine() { return engine }, get show() { return show }, T, teach, choose}

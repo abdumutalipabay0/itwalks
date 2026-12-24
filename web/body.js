@@ -40,12 +40,17 @@ export function derive(base, p) {
   if (p.load !== 1) for (const s of o.body) if (!s.ghost) { if (s.mass !== undefined) s.mass = r4(s.mass * p.load); else s.density = r4((s.density ?? 600) * p.load) }
   return carry(o, p.extra)
 }
+/** The middle of its back: on top of the biggest part of the body. */
+export function deck(robot) {
+  const solid = robot.body.filter(s => !s.ghost), vol = s => isVec(s.size) ? s.size[0] * s.size[1] * s.size[2] : (s.radius || .01) ** 3, big = solid.reduce((a, b) => vol(b) > vol(a) ? b : a, solid[0])
+  const [x, y, z] = big?.at || [0, 0, 0], top = isVec(big?.size) ? big.size[2] / 2 : big?.radius || 0
+  return [x, y, z + top]
+}
 /** The robot with `kg` more on its back: a flat grey block, as heavy for its size as a battery. */
 export function carry(robot, kg) {
   if (!kg) return robot
-  const o = structuredClone(robot), solid = o.body.filter(s => !s.ghost), vol = s => isVec(s.size) ? s.size[0] * s.size[1] * s.size[2] : (s.radius || .01) ** 3, big = solid.reduce((a, b) => vol(b) > vol(a) ? b : a, solid[0]), a = Math.cbrt(kg / 2000 / 1.2)
-  const [x, y, z] = big?.at || [0, 0, 0], top = isVec(big?.size) ? big.size[2] / (big.shape === 'box' || big.shape === undefined || big.shape === 'ellipsoid' ? 2 : 1) : big?.radius || 0
-  o.body.push({shape: 'box', at: [r4(x), r4(y), r4(z + top + .3 * a)], size: [r4(2 * a), r4(a), r4(.6 * a)], mass: r4(kg), color: '#545e6e'})
+  const o = structuredClone(robot), a = Math.cbrt(kg / 2000 / 1.2), [x, y, z] = deck(o)
+  o.body.push({shape: 'box', at: [r4(x), r4(y), r4(z + .3 * a)], size: [r4(2 * a), r4(a), r4(.6 * a)], mass: r4(kg), color: '#545e6e'})
   return o
 }
 
