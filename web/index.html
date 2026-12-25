@@ -1,21 +1,27 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>itwalks: will these servos carry your walking robot?</title>
-<meta name="description" content="Say what you are building and which servo you have in mind. See how heavy a robot dog, spider or hexapod may be on those servos, what weak copies and a small battery change, and how many amps it needs. A simulation in your browser, free and open source.">
+<meta name="description" content="Say what you are building and which servo you have in mind. See how heavy a robot dog, spider or hexapod may be on those servos, what fake servos and a small battery change, and how many amps it needs. A simulation in your browser, free and open source.">
 <meta name="theme-color" content="#e9edf1">
+<meta property="og:type" content="website"><meta property="og:url" content="https://abdumutalipabay0.github.io/itwalks/"><meta property="og:title" content="Will these servos carry your robot?">
+<meta property="og:description" content="Say what you are building, on which servos and which battery. See it stand or go down in a physics simulation, in your browser. Free and open source.">
+<meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A robot dog with 12 MG996R servos: it goes down on 4 AA cells and stands on a 2S LiPo with a 6 V regulator."><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="lab.css"><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<link rel="modulepreload" href="lab.js"><link rel="modulepreload" href="ask.js"><link rel="modulepreload" href="chart.js"><link rel="modulepreload" href="start.js"><link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="race.js"><link rel="modulepreload" href="scene.js">
+<link rel="modulepreload" href="lab.js"><link rel="modulepreload" href="ask.js"><link rel="modulepreload" href="chart.js"><link rel="modulepreload" href="start.js"><link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="race.js"><link rel="modulepreload" href="scene.js"><link rel="modulepreload" href="show.js"><link rel="modulepreload" href="drive.js"><link rel="modulepreload" href="body.js"><link rel="modulepreload" href="share.js"><link rel="modulepreload" href="power.js"><link rel="modulepreload" href="diagnose.js">
 </head><body data-mode="design">
 <main id="stage">
  <div id="view"><canvas id="gl" aria-label="3D view of the robot; drag to look around, scroll to zoom"></canvas>
+  <svg id="dims" class="in-design" aria-hidden="true"><g id="dimLeg" hidden><path/><text></text></g><g id="dimMass" hidden><path/><g><circle r="7.5"/><path d="M0 0V-7.5A7.5 7.5 0 0 1 7.5 0ZM0 0V7.5A7.5 7.5 0 0 1 -7.5 0Z"/></g><text></text></g></svg>
   <svg id="lead" aria-hidden="true" hidden><path/><circle r="7"/></svg><div id="tags" aria-hidden="true"></div>
+  <div id="gauges" class="in-design" aria-hidden="true"><div id="gLoad" class="gauge"></div><div id="gVolts" class="gauge" hidden></div></div>
   <svg id="band" aria-hidden="true"><g hidden><line stroke-linecap="round" stroke="#e4572e"/><circle r="5" fill="#e4572e"/><circle r="11" fill="none" stroke="#e4572e" stroke-width="2.5"/><text font-size="13" font-weight="600" fill="#1b1f27"></text></g></svg>
   <dl id="meters" class="card on-drive"><div><dt>Speed</dt><dd id="mSpeed">0.00 m/s</dd></div><div><dt>Walked</dt><dd id="mWay">0.00 m</dd></div><div id="mAmpsBox"><dt>Current</dt><dd id="mAmps">0.0 A</dd></div><div id="mLoadBox" title="Share of its stall torque, averaged over 2 seconds. A hobby servo can hold about a third for long."><dt>Hottest servo</dt><dd id="mLoad">0%</dd></div></dl>
   <div id="feet" class="card on-drive"><b>Feet on the ground</b><canvas width="400" height="100"></canvas></div>
   <div id="clock" class="card in-race" hidden><b>0.0</b><span>of 10 s</span></div>
   <div id="replay" class="in-race" hidden><div class="seg" role="group" aria-label="Which world to race in"><button type="button" id="good" aria-pressed="true">A good floor</button><button type="button" id="bad" aria-pressed="false" title="Half the grip, 15% heavier, 20% weaker motors">A bad world</button></div><button type="button" id="rerun">Run again</button></div>
   <p id="caption"></p>
+  <button type="button" id="nudge" class="in-design" hidden></button>
   <p id="say" role="status"></p>
  </div>
  <section id="sample" class="card" aria-labelledby="sampleHead" hidden>
@@ -41,10 +47,12 @@
 
  <section id="design" class="in-design">
   <h1>Will these servos carry your robot?</h1>
+  <p id="news" role="alert" hidden></p>
   <div id="when" class="seg" role="radiogroup" aria-label="Where are you?"><button type="button" role="radio" aria-checked="true" data-built="">Planning it</button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-built="1">Built it, and it&nbsp;…</button></div>
   <div id="symptoms" role="radiogroup" aria-label="Built it, and it" hidden></div>
 
-  <div class="q"><b id="q1">What is it?</b><div id="zoo" role="radiogroup" aria-labelledby="q1"></div></div>
+  <div class="q"><b id="q1">What is it?</b><div id="zoo" role="radiogroup" aria-labelledby="q1"></div>
+   <p id="zooMore"><button type="button" class="text" id="moreBodies" aria-expanded="false" aria-controls="zoo">More bodies</button><button type="button" class="text" id="ownJson">Your own, as JSON</button></p></div>
 
   <div class="q"><label for="servo"><b>Which servo?</b></label>
    <div class="find"><input id="servo" type="text" role="combobox" aria-expanded="false" aria-controls="servoList" aria-autocomplete="list" aria-describedby="servoSays" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="MG996R, or 20kg"><div id="servoList" role="listbox" tabindex="-1" aria-label="Servos" hidden></div></div>
@@ -53,11 +61,11 @@
 
   <div class="q"><label for="supply"><b>What powers it?</b> <span>optional</span></label>
    <div class="find"><input id="supply" type="text" role="combobox" aria-expanded="false" aria-controls="supplyList" aria-autocomplete="list" aria-describedby="supplySays" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="4 AA, or 2S LiPo 2200 mAh"><div id="supplyList" role="listbox" tabindex="-1" aria-label="Supplies" hidden></div></div>
-   <div id="betweenRow" class="pair" hidden><select id="between" aria-label="Between the battery and the servos"><option value="straight">straight to the servos</option><option value="buck">through a regulator (buck, BEC)</option><option value="arduino">through the Arduino</option></select><label id="betweenAmps" hidden><input id="regAmps" type="number" inputmode="decimal" min="0.5" max="200" step="any" aria-label="Amps of the regulator"> A</label></div>
+   <div id="betweenRow" class="pair" hidden><select id="between" aria-label="Between the battery and the servos"><option value="straight">straight to the servos</option><option value="buck">through a regulator</option><option value="arduino">through the Arduino</option></select><label id="betweenAmps" hidden><input id="regAmps" type="number" inputmode="decimal" min="0.5" max="200" step="any" aria-label="Amps of the regulator"> A</label></div>
    <p class="small" id="supplySays"></p></div>
 
   <div class="q" id="sizeRow"><b id="q4">Weight and leg length</b> <span>if you know them</span>
-   <div class="two"><label><span>In all, with battery</span><span class="unit"><input id="total" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="don't know"><i>kg</i></span></label><label><span>Hip to foot, stretched</span><span class="unit"><input id="leg" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="don't know"><i>cm</i></span></label></div>
+   <div class="two"><label><span>In all, with battery</span><span class="unit"><input id="total" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="don't know"><i>kg</i></span></label><label><span id="legName">Upper + lower leg</span><span class="unit"><input id="leg" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="don't know"><i>cm</i></span></label></div>
    <p class="small bad" id="sizeSays" role="status"></p></div>
 
   <details id="moreSet"><summary>More: legs, body length, color, JSON</summary>
@@ -128,7 +136,7 @@
 
  <div id="act">
   <div id="hold" class="in-json" role="status"><p></p><div class="bar"><i></i></div></div>
-  <div id="notes" class="in-design in-json" role="status"></div>
+  <div id="notes" class="in-json" role="status"></div>
   <div class="in-json"><button id="teach" class="go">Teach it to walk</button><button id="unjson">Back to the questions</button><p class="small"><span id="teachSays"></span></p></div>
   <div class="in-learn"><button id="stop">Stop</button><button id="enough" hidden>Good enough, take the best</button></div>
   <div class="in-result"><button id="change" class="go">Change it</button><button id="again">Teach it again</button><button id="toRace" hidden>Back to the race</button></div>
@@ -138,24 +146,24 @@
 </aside>
 <section id="answer" class="in-design" aria-label="The answer">
  <div id="tell">
-  <div id="danger" role="alert"></div>
   <p id="level"></p>
   <h2 id="head" role="status"></h2>
+  <div id="danger" role="alert"></div>
   <p id="why"></p>
   <p id="ours"></p>
-  <p id="honest">Simulated. No real robot has been built from it yet.</p>
+  <p id="honest">Simulated in this pose. No real one built from this yet.</p>
  </div>
  <div id="causes" hidden></div>
  <div id="numbers">
   <figure id="plot"><figcaption><b>How heavy may it be?</b><span id="plotSays">Drag the dot</span></figcaption><div id="chart2"></div></figure>
   <div id="rest">
-   <div class="box" id="copies"><h3>If your servos are weak copies</h3><div role="radiogroup" aria-label="Strength of your servos"></div><p class="small" id="copiesSays"></p></div>
+   <div class="box" id="copies"><h3>If yours are cheap or fake ones</h3><div role="radiogroup" aria-label="Strength of your servos"></div><p class="small" id="copiesSays"></p></div>
    <div class="box" id="power" hidden><h3>Power <span>an estimate</span></h3><div></div></div>
    <div class="box" id="helps" hidden><h3>What would help</h3><div></div></div>
    <div class="box" id="about" hidden></div>
   </div>
  </div>
- <div id="prove"><button type="button" id="which" class="go">Prove it: let it learn to walk<small id="proof">Here in your browser, on several servos. A few minutes.</small></button><button type="button" id="forum">Copy as a forum answer</button><button type="button" id="seeSample" class="text">See an example race</button><p class="small" id="proveSays" role="status"></p></div>
+ <div id="prove"><button type="button" id="which" class="go">Prove it: let it learn to walk<small id="proof">A few minutes in your browser, on several servos. You get the Arduino code of the walk.</small></button><button type="button" id="forum">Copy as a forum answer</button><button type="button" id="seeSample" aria-label="See an example race"><canvas width="216" height="96" aria-hidden="true"></canvas><span>Example race</span></button><p class="small" id="proveSays" role="status"></p></div>
 </section>
 <noscript>This page needs JavaScript: the robot learns in your browser.</noscript>
 <script type="module" src="lab.js"></script>

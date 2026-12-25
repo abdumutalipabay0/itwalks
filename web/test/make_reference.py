@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Writes reference.json: what the Python tool says about the six built-in robots, so that engine.test.mjs can compare.
 
-    python web/test/make_reference.py [--threads 3] [--walks 3000] [--tool path/to/itwalks.py]
+    python web/test/make_reference.py [--threads 3] [--walks 3000] [--tool path/to/itwalks.py]      # everything: 10 to 20 minutes
+    python web/test/make_reference.py --quick                                                       # a minute or two
 
-Run it again whenever itwalks.py changes something that web/engine.js copies. It takes some minutes, one robot per thread. reference.json names the
-version it was made from (sha256 of the file), and the test says so if itwalks.py is another one by now.
+Run it again whenever itwalks.py changes something that web/engine.js copies. --quick is enough if that was only the limits, the amps before training, the
+servo search or a verdict: it keeps what was trained and examined. reference.json names the version of that part (sha256 of the file), and the test says so
+if itwalks.py is another one by now.
 """
 import argparse
 import concurrent.futures
@@ -27,6 +29,7 @@ w.mujoco.set_mju_user_warning(lambda message: None)
 TEXT = TOOL.read_bytes()                      # read once: somebody may be editing it while this runs
 RUN = textwrap.dedent(inspect.getsource(w.Sim.run))
 ROBOTS = ["biped", "crab", "dog", "hexapod", "lizard", "spider"]
+WALKS = {"biped": 5000}      # with 3000 it does not walk at all, and two gaits that fall are hard to compare
 KEYS = ("distance", "side", "seconds", "turn", "tilt", "power", "slip", "drag", "yaw", "dx", "dy", "amps", "amps_max", "down", "torque_max", "torque_rms")
 
 
@@ -106,7 +109,7 @@ TESTS = [("SG90", "450 g at 4 cm"), ("MG996R", "1,2 KG @ 5 cm"), ("MG996R", "11 
 FIND = ["mg995", "MG 996 R", "12x TowerPro mg-996r", "Dynamixel XL430-W250-T", "ds3225 25kg", "ds32", "20kg", "20 kg/cm", "20,0 kg.cm", "1.9 Nm", "196 N cm", "280 oz in", "20", "35kg", "1.8 kg", "60kg",
         "it lifted 600 g at 10 cm", "MG996R 600 g at 10 cm", "xl430 485g at 10cm", "MG996R 60 kg at 10 cm", "", "?", "SG9000", "0 kg", "banana", "mg", "sts", "9g", "1.2.3 kg at 4 cm", "DS3218@50%", "17,5 kg*cm"]
 MORE = ["dog8", "hexapod12", "sesame", "spotmicro"]      # bodies that learn nothing here; only how they stand and what they can carry
-LIMITS = [("dog", None), ("dog", "SG90"), ("dog", "XL430-W250"), ("dog", dict(name="MG996R", test="6 kg at 1 cm")), ("spider", None), ("hexapod", None), ("biped", None), ("lizard", None), *((n, None) for n in MORE)]
+LIMITS = [("dog", None), ("dog", "MG996R", .6), ("dog", "SG90"), ("dog", "XL430-W250"), ("dog", dict(name="MG996R", test="6 kg at 1 cm")), ("spider", None), ("hexapod", None), ("biped", None), ("lizard", None), *((n, None) for n in MORE)]
 
 
 class SameNumbers:
@@ -205,18 +208,11 @@ def same_numbers():
         w.Sim.run = old
 
 
-# Some gaits are so near to falling that Python itself gets other numbers when the start is a billionth of a meter higher. For these the
-# reference has three such repeats, and the browser may be as far off as they are. If the test says that a number differs, look here first.
-SHAKY = [("biped", None), ("biped", STRONG), ("dog", STRONG)]
-
-
-def exam(name, gait, servo, threads, higher=0):
+def exam(name, gait, servo, threads):
     """The whole exam in small, on another servo if one is given. name: a built-in robot, or a drawing."""
     r, keep = w.load_robot(name) if isinstance(name, str) else w.Robot(name), dict(w.EXAM)
     if servo:
         r = w.Robot({k: v for k, v in r.source.items()} | dict(servo=servo))
-    r.home = r.home.copy()
-    r.home[r.fq + 2] += higher
     w.EXAM.update(SMALL)
     try:
         with same_numbers():
@@ -225,10 +221,7 @@ def exam(name, gait, servo, threads, higher=0):
         w.EXAM.update(keep)
     for k in ("seconds_to_learn", "walks_tried"):
         res.pop(k)
-    out = dict(servo=servo, result=res, rows=w.exam_rows(res))
-    if not higher and (name, servo) in SHAKY:
-        out["again"] = [exam(name, gait, servo, threads, h)["result"] for h in (1e-9, -1e-9, 2e-9)]
-    return out
+    return dict(servo=servo, result=res, rows=w.exam_rows(res))
 
 
 def main():
@@ -236,10 +229,12 @@ def main():
     a.add_argument("--threads", type=int, default=3)
     a.add_argument("--walks", type=int, default=3000)
     a.add_argument("--tool")
+    a.add_argument("--quick", action="store_true")
     a = a.parse_args()
-    out = dict(version=w.__version__, tool=hashlib.sha256(TEXT).hexdigest(), small=SMALL, exam=w.EXAM, servos=w.SERVOS, border=w.LIMITS, quick=w.QUICK, robots={})
+    old = json.loads((HERE / "reference.json").read_text()) if a.quick else {}
+    out = dict(version=w.__version__, tool=old.get("tool") or hashlib.sha256(TEXT).hexdigest(), small=SMALL, exam=w.EXAM, servos=w.SERVOS, border=w.LIMITS, quick=w.QUICK, robots=old.get("robots", {}))
     with concurrent.futures.ProcessPoolExecutor(a.threads) as pool:
-        for name, o in zip(ROBOTS, pool.map(one, ROBOTS, [a.walks] * len(ROBOTS))):
+        for name, o in zip(ROBOTS, () if old else pool.map(one, ROBOTS, [max(a.walks, WALKS.get(n, 0)) for n in ROBOTS])):
             out["robots"][name] = o
         out["limits"] = list(pool.map(carries, LIMITS))
     out["more"] = {n: body(w.load_robot(n)) for n in MORE}
@@ -250,10 +245,26 @@ def main():
             out["find"].append([text, hits, [w.servo(h["servo"]) for h in hits]])
         except w.Problem as e:
             out["find"].append([text, None, str(e)])
-    rest(out, a.threads)
+    if old:
+        out.update({k: old[k] for k in ("steer", "search", "high")})
+    else:
+        trained(out, a.threads)
+    rest(out)
     text = json.dumps(short(out), separators=(",", ":"))
     (HERE / "reference.json").write_text(text + "\n")
     print(f"reference.json: {len(text) / 1000:.0f} KB")
+
+
+def steady(r, gait):
+    """Does a start one billionth of a meter higher leave the walk as it was? If not, no other program can be expected to get the same numbers."""
+    for rob, seconds in ((r, 10.0), (w.with_play(r, 2.0, fine=False), 5.0)):
+        sim, st = w.Sim(rob, 1), np.tile(rob.start_state(), (2, 1))
+        st[1, 3 + rob.fq] += 1e-9
+        D = sim.run(w.as_batch(gait, 2), seconds, starts=st)["distance"]
+        sim.close()
+        if abs(D[1] - D[0]) > 1e-6:
+            return False
+    return True
 
 
 def one(name, walks):
@@ -263,7 +274,10 @@ def one(name, walks):
     o = body(r)
     S = w.seeds(r, len(r.feet) < 4, 3.0)
     o["seeds"] = [dict(label=lab, mode=lay.mode, dim=lay.dim, x=x, gait={k: lay.expand(x + .1, 3.0)[k][0] for k in ("off", "sin", "cos", "freq")}) for lab, lay, x in S[:3]]
-    gait = w.train(r, walks, len(r.feet) < 4, 0, 1, log=lambda s: None)
+    for seed in range(4):                     # the first gait that repeats itself
+        gait = w.train(r, walks, len(r.feet) < 4, seed, 1, log=lambda s: None)
+        if steady(r, gait):
+            break
     gait.pop("history")
     o["gait"] = gait
     # the same walk in four settings
@@ -307,37 +321,38 @@ def one(name, walks):
     sc = w.scene_robot(r, st, [], meshes)
     o["scene"] = {k: sc[k] for k in ("nb", "root", "geoms", "color")} | dict(feet=[f["name"] for f in sc["feet"]])
     o["exams"] = [exam(name, short(gait), sv, 1) for sv in [None, *SERVOS[name]]]
-    print(name, [x["result"]["verdict"] for x in o["exams"]], f"{o['runs']['ideal']['distance'] / 10:.2f} m/s", flush=True)
+    print(name, "seed", seed, [x["result"]["verdict"] for x in o["exams"]], f"{o['runs']['ideal']['distance'] / 10:.2f} m/s", flush=True)
     return short(o)
 
 
 def carries(what):
-    """limits and quick_power of one body on one servo."""
-    name, sv = what
+    """limits and quick_power of one body on one servo, and maybe with a supply that leaves only a share of its strength."""
+    name, sv, strength = (*what, 1.0)[:3]
     src = w.load_robot(name).source
     legs = None if sv is None else [w.leg_length(src) * k for k in (.75, 1.3)]
     small, wrong = w.sized(src, sv, .1, .2)
     big, right = w.sized(src, sv, 5)
-    return short(dict(robot=name, servo=sv, legs=legs, limits=w.limits(src, sv, legs, 1), power=w.quick_power(src, sv, 1), sized=[[small, wrong, w.Robot(small).mass], [big, right, w.Robot(big).mass]]))
+    return short(dict(robot=name, servo=sv, strength=strength, legs=legs, limits=w.limits(src, sv, legs, 1, strength=strength), power=w.quick_power(src, sv, 1), sized=[[small, wrong, w.Robot(small).mass], [big, right, w.Robot(big).mass]]))
 
 
-def overlap(gait):
-    """The dog with boxes on its flanks that its thighs run into: how deep do they sink?"""
+def overlap():
+    """The dog with boxes on its flanks, marking time with its thighs rolled into them: how deep do they sink?"""
     src = json.loads(json.dumps(w.load_robot("dog").source))
     src["body"].append(dict(shape="box", size=[.1, .16, .05], at=[.06, 0, -.03], mass=.05))
     r = w.Robot(src)
+    swing = lambda n: dict(zip("012", (.1, .2 if n.endswith("L") == n.startswith("fore") else -.2, 0.0)))[n[-3]]
+    gait = dict({k: [0.0] * r.nu for k in w.WAVES}, sin=[swing(n) for n in r.names], freq=1.2, fb=[[0.0] * 6] * r.nu)
     sim = w.Sim(r, 1)
     M = sim.run(w.as_batch(gait), 10.0, record=True)
     sim.close()
-    return dict(robot=src, fell=bool(M["fell"][0]), overlaps=r.overlaps, sinks_in=w.sinks_in(r, M["states"][0]))
+    return dict(robot=src, gait=gait, fell=bool(M["fell"][0]), overlaps=r.overlaps, sinks_in=w.sinks_in(r, M["states"][0]))
 
 
-def rest(out, threads):
-    """What is not about one of the six: searches with the same random numbers, odd and wrong drawings, verdicts."""
+def trained(out, threads):
+    """Searches with the same random numbers, and the exam of a dog that is drawn higher."""
     dog = w.load_robot("dog")
     with same_numbers():
         found = [(n, k, w.train(w.load_robot(n), k, n == "biped", 3, threads, log=lambda s: None)) for n, k in (("dog", 800), ("biped", 600), ("spider", 700))]
-        g = found[0][2]
         drive = w.learn_steering(dog, short(out["robots"]["dog"]["gait"]), threads)
         drive.pop("seconds")
         two, keep = w.load_robot("biped"), dict(w.STEER)          # two legs learn it in another way; a few rounds are enough to see that it is the same
@@ -347,14 +362,18 @@ def rest(out, threads):
         legs2.pop("seconds")
     out["steer"] = [dict(robot="dog", drive=drive, rounds={}), dict(robot="biped", drive=legs2, rounds=dict(back=2, turn=1))]
     out["search"] = [dict(robot=n, budget=k, seed=3, best=[h[1] for h in x["history"]], **{q: x[q] for q in ("idea", "evals", "score", "chosen", "freq", "sin", "off", "fb")}) for n, k, x in found]
-    out["odd"] = dict(robot=ODD, body=body(w.Robot(ODD)))
     # the same dog drawn 20 cm higher: the frame of its trunk is on the floor now, and nothing may change
     high = json.loads(json.dumps(dog.source))
     for part in high["body"] + high["limbs"]:
         part["at"] = [*part.get("at", [0, 0, 0])[:2], part.get("at", [0, 0, 0])[2] + .2]
-    gait = short(out["robots"]["dog"]["gait"])
-    out["high"] = dict(robot=high, body=body(w.Robot(high)), **exam(high, gait, None, threads))
-    out["overlap"] = overlap(gait)
+    out["high"] = dict(robot=high, body=body(w.Robot(high)), **exam(high, short(out["robots"]["dog"]["gait"]), None, threads))
+
+
+def rest(out):
+    """What needs no training: odd and wrong drawings, servos, sketches, verdicts."""
+    dog, gait = w.load_robot("dog"), out["robots"]["dog"]["gait"]
+    out["odd"] = dict(robot=ODD, body=body(w.Robot(ODD)))
+    out["overlap"] = overlap()
     out["bad"] = []
     for b in BAD:
         try:
@@ -372,7 +391,7 @@ def rest(out, threads):
             out["tests"].append([name, says, None, str(e)])
     tested = dict(dog.source, servo_test="6 kg at 1 cm")
     r = w.Robot(tested)
-    out["tested"] = dict(robot=tested, body=body(r), tested=r.tested, power=w.power_plan(r, 3.1, 7.7), idle=w.live(r, g)["idle"], other=w.Robot(tested, servo_name="DS3218").stall)
+    out["tested"] = dict(robot=tested, body=body(r), tested=r.tested, power=w.power_plan(r, 3.1, 7.7), idle=w.live(r, gait)["idle"], other=w.Robot(tested, servo_name="DS3218").stall)
     out["power"] = [[sv, [w.power_plan(w.Robot(dog.source, servo_name=sv), *amps) for amps in ((.8, 2.0), (5.0, 11.0))]] for sv in [*w.SERVOS, WEAK, WEAK | dict(volts=6), WEAK | dict(volts=6, amps=.1)]]
     out["sketches"], rng = [], np.random.default_rng(8)
     for src in (ODD, dict(dog.source, servo="STS3215"), dict(dog.source, servo="XL430-W250", name="dyna"), *(dict(json.loads((TOOL.parent.parent / f"robots/{n}.json").read_text()), travel="left") for n in ("biped", "spider"))):

@@ -1,4 +1,4 @@
-/* Learns to walk in a real browser: headless Chrome, real workers, plain http without cross-origin isolation, MuJoCo from another origin as from a CDN.
+/* Asks for the limits and learns to walk in a real browser: headless Chrome, real workers, plain http without cross-origin isolation, MuJoCo from another origin as from a CDN.
 
      ITWALKS_MUJOCO=path/to/package node web/test/browser.mjs [robot] [walks] [workers]        CHROME=path/to/chrome if it is somewhere else */
 import {spawn} from 'node:child_process'
@@ -45,6 +45,14 @@ try {
     console.log(what, JSON.stringify(r.result.value)); return r.result.value
   }
   const arg = {robot, walks: +walks, workers: +workers, mujocoUrl: far + '/mujoco.js'}
+  const asked = await run('limits', async ({robot, workers, mujocoUrl}) => {            // the first question on the page, and a second one right after it
+    const {createEngine} = await import('/web/engine.js'), json = await (await fetch(`/skills/itwalks/robots/${robot}.json`)).json(), e = createEngine({mujocoUrl, workers})
+    await e.ready
+    const ask = async servo => { const t = performance.now(); let first = 0; const {level, max_kg} = await e.limits(json, {servo, onProgress: () => { first ||= performance.now() - t }}); return {servo, level, ...max_kg, first_ms: Math.round(first), all_ms: Math.round(performance.now() - t)} }
+    const older = ask('DS3218').then(() => 'answered', x => x.name), out = {cold: await ask('MG996R'), older: await older, warm: await ask('STS3215')}
+    e.close()
+    return out
+  }, arg)
   const full = await run('training', async ({robot, walks, workers, mujocoUrl}) => {
     const {createEngine, Walker, steerText} = await import('/web/engine.js'), json = await (await fetch(`/skills/itwalks/robots/${robot}.json`)).json(), t0 = performance.now(), e = createEngine({mujocoUrl, workers})
     await e.ready
@@ -72,6 +80,6 @@ try {
     clearInterval(beat); e.close()
     return {workers: e.workers, walks: gait.evals, seconds: gait.seconds, longest_freeze_ms: Math.round(gap)}
   }, arg)
-  if (full.workers === +workers && !full.isolated && full.walks >= +walks && full.verdict !== 'DOES NOT WALK' && small.workers === 0 && (!full.turn || full.turned_in_1s > 0)) { console.log('ok'); code = 0 } else console.log('NOT ok')
+  if (asked.older === 'AbortError' && asked.cold.holds > 0 && full.workers === +workers && !full.isolated && full.walks >= +walks && full.verdict !== 'DOES NOT WALK' && small.workers === 0 && (!full.turn || full.turned_in_1s > 0)) { console.log('ok'); code = 0 } else console.log('NOT ok')
 } finally { child.kill(); await new Promise(ok => child.once('exit', ok)); site.close(); cdn.close(); fs.rmSync(home, {recursive: true, force: true, maxRetries: 5}) }
 process.exit(code)

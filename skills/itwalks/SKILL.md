@@ -1,6 +1,6 @@
 ---
 name: itwalks
-description: Design a legged robot from a description and find out whether it can walk before anyone builds it. Use when someone wants a walking robot, creature or legged mechanism (dog, spider, crab, hexapod, biped, lizard), wants to know which servos a legged robot needs, how heavy it may be on them or whether they will overheat, wants a gait for an existing MJCF or URDF robot, asks how much current, battery or payload such a robot needs, wants a walking controller tested by an exam its author did not write, or wants an Arduino walking sketch with remote control. Learns the gait and the steering in one to three minutes on a laptop CPU with MuJoCo, tests them, and writes a 3D page, video, report, parts list and Arduino sketch. Not for wheels, drones, arms or full-size humanoids.
+description: Design a legged robot from a description and find out whether it can walk before anyone builds it. Use when someone wants a walking robot, creature or legged mechanism (dog, spider, crab, hexapod, biped, lizard), wants to know which servos a legged robot needs, how heavy it may be on them, whether they will overheat or whether a battery or regulator is enough, asks why a legged robot sinks, shakes or resets, wants a gait for an existing MJCF or URDF robot, asks how much current or payload such a robot needs, wants a walking controller tested by an exam its author did not write, or wants an Arduino walking sketch with remote control. Learns the gait and the steering in one to three minutes on a laptop CPU with MuJoCo, tests them, and writes a 3D page, video, report, parts list and Arduino sketch. Not for wheels, drones, arms or full-size humanoids.
 license: MIT
 ---
 
@@ -20,37 +20,63 @@ Easiest: `uv run scripts/itwalks.py ...`, which fetches Python and the packages 
 `pip install mujoco numpy pillow` in it.
 `ffmpeg` is optional: without it the video is a GIF.
 
-## Before you name a servo: `limits`
+## Before you name a servo or a battery: `limits`
 
 ```bash
-itwalks.py limits dog --servo MG996R --weight 2 --leg 0.14 --json
+itwalks.py limits dog --servo MG996R --weight 2 --leg 0.14 --power "4 AA" --json
+itwalks.py limits spider12 --servo SG90 --weight 0.45 --feet 0.085 --power "two 18650, 5 A buck" --json
 ```
 
-Seconds, no training. **Run it before you propose, confirm or reject a servo for a legged robot**, also when the question is only "is this servo strong enough?" or "how heavy may it be?".
-Do not work from a listing or from memory: many cheap servos give far less than their label, and the arm that counts is not the leg length.
+Seconds, no training. **Run it before you propose, confirm or reject a servo, a regulator or a battery for a legged robot**, also when the question is only "is this servo strong enough?",
+"how heavy may it be?", "how many amps?" or "why does it sink, shake or reset?". Do not work from a listing or from memory: many cheap servos give far less than their label, the lever that
+counts is not the leg length, and a battery that sags takes the strength away.
 
-- First word: a robot file, or the closest built-in body: `dog` (12 servos), `dog8` (two per leg), `hexapod` (18), `hexapod12`, `spider` (8 legs), `crab`, `lizard`, `biped`.
+- First word: a robot file, or the closest built-in body. **Choose by how the legs stand.** Under the body: `dog` (12 servos), `dog8` (two per leg), `biped`. Out to the side: `hexapod` (18), `hexapod12`, `spider12` (four legs, three
+  servos each), `spider8` (four legs, one servo swings and one lifts), `spider` (8 legs, 24), `crab`, `lizard`. Another number of legs: `hexapod-8legs`. Two published robots: `sesame`, `spotmicro`.
 - `--servo`: a name in any spelling, a strength (`"20kg"`), or what one servo really lifted (`"MG996R 600 g at 10 cm"`). `--weight`: everything together, in kg, battery and servos included.
-  `--leg`: all links of one leg added up, in m. Leave out what the person does not know. Then the size is ours: `ours` in the output lists it, and you have to say so.
+- The size that counts, in m. Legs out to the side: `--feet`, how far a foot stands from the servo that lifts its leg, along the floor. **Ask for this distance, it decides**: a spider that could not get up stood
+  after its feet were moved from 12.5 to 8.5 cm, with nothing else changed. Legs under the body: `--leg`, upper plus lower leg, as people measure it.
+- Leave out what the person does not know. Then the size is ours, a small body for 9 g servos and a large one for standard servos: `ours` in the output lists it, and you have to say so.
+- `--power`: what feeds the servos and what sits between, in the person's words: `"4 AA"`, `"2S LiPo 2200 mAh 25C, 5 A buck"`, `"two 18650"`, `"5 V 3 A adapter"`, `"from the Uno"`. Ask for it: of 39 forum cases
+  with a known cause 18 were power in some form, and only 3 were weak servos or long legs. Compare batteries by running it once for each. If it cannot read the text it stops, and that is not an all-clear.
 
-What comes back, and how to pass it on:
+What comes back, and how to pass it on, in this order:
 
-- `level`: `sinks` (its legs give way), `doubtful` (it stands, walking is doubtful), `race` (worth a `walk`). **It never means "it walks".** Only `walk` with its exam can say that.
-- `max_kg`: the heaviest total that holds, and the heaviest that is worth a race. `null`: too weak even for the bare servos and legs. `chart`: the same for other leg lengths; `bare` is what servos and legs weigh alone.
-- `copies`: the same limits if the servos give only 70, 50 or 30% of the number. Mention 50% when the person buys cheap copies, and suggest testing one servo first.
-- `servo_numbers`: **say where the strength comes from**: `measured`, `similar` (measured on a similar one), `listed` (only the seller says so) or `yours`, and give the link from `sources`. Never turn "listed" into a fact.
-- `power`: amps standing, walking and blocked, and a regulator, as an estimate. Pass on the range and the word "estimate".
-- `load`: how much of its strength the hardest-working servo needs just to stand. Above 50% it overheats within minutes even if it holds.
-- No robot has been built from these limits yet: it is a simulation of a body like theirs. Real robots differ in frame, stance and battery, so leave a margin.
+1. `supply.verdict`: `ok`, `tight`, `no`, or `danger`. On `danger` say `supply.dangers` before anything else: do not connect it like this. Then the first two lines of `supply.fix`; with a lithium battery one of them is
+   always the fuse, the wires and the charger. `supply.read` and `supply.unsure` are what it understood and assumed: repeat them, so that the person can correct them.
+2. `level`: `sinks` (its legs give way), `doubtful` (it stands, walking is doubtful), `race` (worth a `walk`). **It never means "it walks".** Only `walk` with its exam can say that. With a battery `supply.level` can also be
+   `drops`: it stands, and goes down when it walks. `supply.alone` is the level on a supply that keeps its volts, so you see whether the servos or the battery are to blame.
+3. `supply.stand`, `supply.walk`: volts and strength at the servos **as a range**, `[bad example, good example]` of the same supply. Give both ends or a round word, never one exact number. If `bad_example` and `good_example`
+   end differently, say that it depends on the cells. `volts: null` with `shuts_down: true` means that it switches off or limits (`gives_up` says when): nobody knows the volts then, so do not name any.
+   Without a battery, `at_5_volts` says what the same servos do on 5 V, if their numbers are for more.
+4. `max_kg`: the heaviest total that holds, and the heaviest that is worth a race. `null`: too weak even for the bare servos and legs. `chart`: the same for other leg lengths, or for feet further in and out; `bare` is what servos and legs weigh alone.
+   These limits are for a supply that keeps its volts.
+5. `copies`: the same limits if the servos are cheap or fake ones and give only 70, 50 or 30% of the number. Mention 50% when the person buys the cheapest, and suggest testing one servo first.
+6. `servo_numbers`: **say where the strength comes from**: `measured`, `similar` (measured on a similar one), `listed` (only the seller says so) or `yours`, and give the link from `sources`. Never turn "listed" into a fact.
+7. `power`: amps standing, walking and with all servos stalled. `buy`: the voltage and amps of a regulator. Pass on both ends and the word "estimate".
+8. `load`: how much of its strength the hardest-working servo needs just to stand. Above 50% it overheats within minutes even if it holds. `lever`: how far the foot stands from that servo, in m, seen from above. Compare it with
+   the real robot: a foot twice as far away needs twice the strength.
+9. `published` (Sesame, Spot Micro): what builders report. If it differs from our answer, give both.
+10. `link`: the same question on the web page, with the robot in 3D. Give it to the person; it also fits under an answer in a forum.
 
-If it says no, try shorter legs, less weight or the next stronger servo with the same command before you advise a change.
+No robot has been built from these limits yet. They fit five public cases that we knew before; with the wrong body, `dog8` for a spider, one of them came out too kind. How exact they are, and what each key means: [references/limits.md](references/limits.md). Leave a margin.
+If it says no, try feet closer or shorter legs, less weight, a better supply or the next stronger servo with the same command before you advise a change.
+
+**When to go on to `walk`** (minutes instead of seconds):
+
+- `sinks`: not yet. Change servo, legs, weight or battery first; `walk` can only say DOES NOT WALK.
+- `doubtful`: change something first. Of 25 such robots that we trained, 14 walked, none without problems. Run `walk` if the person cannot change anything, or wants to know for sure.
+- `race`: yes, before somebody buys a set of servos, asks "will it walk?", or wants a gait, a sketch or a parts list. Use a `robot.json` with their sizes, not our default body. Of 79 such robots that we trained 74 walked, but only 39 without problems.
+- Not needed for a question about standing, amps, a regulator or a battery.
+- `walk` counts on a supply that keeps the volts of the servo table. If `limits` says that the battery is too weak, a passed exam does not help. It also pulls the feet of a heavy spider or hexapod in and says so:
+  the real robot has to stand like that too.
 
 ## The loop
 
-1. **Write `robot.json`.** Start from the closest file in `robots/` (crab, dog, dog8, biped, spider, hexapod, hexapod12, lizard).
+1. **Write `robot.json`.** Start from the closest file in `robots/` (crab, dog, dog8, biped, spider, spider12, spider8, hexapod, hexapod12, lizard).
 2. **`check robot.json`**, then open the PNG it writes and look. Is it the animal that was asked for? Do the feet reach the
    floor, do left and right match? Fix the drawing now: no search can repair a wrong body. It also prints where the weight is: servos, legs,
-   trunk. The trunk's figure has to cover frame, battery and electronics; ask yourself whether it can. Then `limits robot.json`: if it does not say `race`, change servo, legs or weight first.
+   trunk. The trunk's figure has to cover frame, battery and electronics; ask yourself whether it can. Then `limits robot.json --power "..."`: if it does not say `race`, change servo, legs, weight or battery first.
 3. **`walk robot.json`** (on four cores about a minute for four legs, two to three for two or eight; more cores are faster). It prints a verdict and writes a folder.
    A gait that walks is then taught to go back, turn and step sideways, and tested with random commands.
 4. **If there are problems, change the body, not the numbers in the report.** Each problem says what to change. Go back to 2.

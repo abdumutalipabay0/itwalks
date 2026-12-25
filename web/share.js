@@ -96,15 +96,15 @@ async function unwrap(hash, key) {
 }
 const known = s => { if (s === undefined || typeof s === 'string' && !Object.keys(SERVOS).some(k => k.toLowerCase() === s.toLowerCase())) throw new Problem('the link names a servo this page does not know'); return s }
 
-/** {robot, gait} -> '#walk=...' */
-export const toHash = async (robot, gait) => '#walk=' + await wrap({v: 1, r: robot, ...gait && {g: packGait(gait)}})
-/** '#walk=...' -> {robot, gait: nu => gait or null}, or null if there is no robot in the address. Throws Problem. */
+/** {robot, gait, what powers it} -> '#walk=...' */
+export const toHash = async (robot, gait, supply = '') => '#walk=' + await wrap({v: 1, r: robot, ...gait && {g: packGait(gait)}, ...supply && {p: supply}})
+/** '#walk=...' -> {robot, gait: nu => gait or null, supply: text}, or null if there is no robot in the address. Throws Problem. */
 export async function fromHash(hash) {
   const o = await unwrap(hash, 'walk')
   if (!o) return null
   const robot = clean(o.r)
   if (typeof robot.servo === 'string') known(robot.servo)
-  return {robot, gait: nu => unpackGait(o.g, nu)}
+  return {robot, gait: nu => unpackGait(o.g, nu), supply: typeof o.p === 'string' ? o.p.slice(0, 120) : ''}
 }
 
 // ---- a finished race: the robot, its servos, and per servo the gait and how far it came. No sentences: the page writes its own.

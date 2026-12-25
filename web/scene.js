@@ -117,8 +117,8 @@ export function createScene(cv, hands = {}) {
   cv.addEventListener('wheel', e => { e.preventDefault(); near(Math.exp(e.deltaY * .001)) }, {passive: false})
 
   const X = () => { const x = norm(cross([0, 0, 1], view.z)); return [x, cross(view.z, x)] }
-  const ray = (x, y) => { const {W, H, pr, z} = view, [a, b] = X(), u = (2 * x / W - 1) / pr[0], v = (1 - 2 * y / H + pr[9]) / pr[5]; return norm([0, 1, 2].map(i => a[i] * u + b[i] * v - z[i])) }
-  const onto = p => { const {eye, W, H, pr, z} = view, [a, b] = X(), e = sub(p, eye), d = -dot(e, z); return [(1 + pr[0] * dot(e, a) / d) * W / 2, (1 - pr[5] * dot(e, b) / d + pr[9]) * H / 2, d] }
+  const ray = (x, y) => { const {W, H, pr, z} = view, [a, b] = X(), u = (2 * x / W - 1 + pr[8]) / pr[0], v = (1 - 2 * y / H + pr[9]) / pr[5]; return norm([0, 1, 2].map(i => a[i] * u + b[i] * v - z[i])) }
+  const onto = p => { const {eye, W, H, pr, z} = view, [a, b] = X(), e = sub(p, eye), d = -dot(e, z); return [(1 + pr[0] * dot(e, a) / d - pr[8]) * W / 2, (1 - pr[5] * dot(e, b) / d + pr[9]) * H / 2, d] }
 
   return {gl, cam, vao, free, shape, ray, onto, get view() { return view },
     /** Geoms of a robot (as engine.build gives them) -> parts to draw and to pick. */
@@ -145,13 +145,13 @@ export function createScene(cv, hands = {}) {
       return best && {b: best.b, p: plus(o, d, best.l)}
     },
     /** actors: [{parts, M, pale}], things: [{m, M, c, flat}], aim: what the camera looks at, far: its distance at zoom 1, span: how wide the shadows reach, bare: no floor and a transparent background,
-        room: [top, bottom] in pixels, the part of the canvas that no panel covers. */
+        room: [top, bottom, left, right] in pixels, the part of the canvas that no panel covers; the last two can be missing. */
     draw({actors, things = [], aim, far, span, bare = false, room = null}) {
       const W = cv.clientWidth, Hh = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1)
       if (!W || !Hh) return
       if (cv.width !== (W * dpr | 0) || cv.height !== (Hh * dpr | 0)) { cv.width = W * dpr | 0; cv.height = Hh * dpr | 0 }
-      const [y0, y1] = room || [0, Hh], z = far * cam.zoom * Math.max(1, Math.min(1.7, .86 * Hh / Math.max(80, y1 - y0)), 1.15 * Hh / W), eye = [aim[0] + z * Math.cos(cam.el) * Math.cos(cam.az), aim[1] + z * Math.cos(cam.el) * Math.sin(cam.az), aim[2] + z * Math.sin(cam.el)]
-      const pr = persp(.6, W / Hh, z * .02, z * 40 + 30), sun = [-.35, -.55, 1.05]; pr[9] = (y0 + y1) / Hh - 1
+      const [y0, y1, x0 = 0, x1 = W] = room || [0, Hh], z = far * cam.zoom * Math.max(1, Math.min(1.7, .86 * Hh / Math.max(80, y1 - y0)), 1.15 * Hh / Math.max(80, x1 - x0)), eye = [aim[0] + z * Math.cos(cam.el) * Math.cos(cam.az), aim[1] + z * Math.cos(cam.el) * Math.sin(cam.az), aim[2] + z * Math.sin(cam.el)]
+      const pr = persp(.6, W / Hh, z * .02, z * 40 + 30), sun = [-.35, -.55, 1.05]; pr[9] = (y0 + y1) / Hh - 1; pr[8] = 1 - (x0 + x1) / W
       const V = mul(pr, lookAt(eye, aim, [0, 0, 1])), L = mul(ortho(span, .5, 20), lookAt(plus(aim, sun, 8), aim, [0, 0, 1]))
       view = {eye, W, H: Hh, pr, z: norm(sub(eye, aim))}
       const put = (p, m, M, c) => { gl.uniformMatrix4fv(p.u.M, false, M); if (c) gl.uniform3fv(p.u.color, c); gl.bindVertexArray(m.v); gl.drawArrays(gl.TRIANGLES, 0, m.n) }

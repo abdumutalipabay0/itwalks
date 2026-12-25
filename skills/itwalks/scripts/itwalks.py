@@ -19,6 +19,7 @@ import subprocess
 import sys
 import time
 import types
+import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -2093,12 +2094,733 @@ def weights(robot):
     return dict(servos=servos, trunk=trunk, limbs=robot.mass - servos - trunk)
 
 
+# ------------------------------------------------------------------ what a battery really gives
+
+# find_supply, under_load and power_check say the same as web/power.js in the browser: when you change one, change the other. The keys of their answers are
+# explained at the top of that file. The servos are not simulated here: volts and amps have to fit together, that is all.
+# Volts per cell without load, resistance, amps, what regulators and wires take, each with its basis and source: good, middle and bad examples.
+# power.json, written by web/make_servos.py: do not edit here
+POWER = {
+    "about": "What supplies really give. Volts per cell without load: [nearly empty, in use, just charged or new]. ohms and amps per cell or per supply: [good, middle, bad] for ohms, [bad, middle, good] for amps, for some seconds. basis: measured, sheet (the maker says so) or estimate; `from` names the sources below, all opened on 25 Dec 2026. Middle values are our choice inside what the sources show. Servo numbers are not here: they are in servos.json. Read by power.js and power.py.",
+    "checked": "2026-12-25",
+    "cells": {
+        "alkaline AA": {"name": "alkaline AA", "volts": [1.2, 1.33, 1.6], "ohms": [0.12, 0.17, 0.3], "amps": [1, 2, 3], "basis": "measured", "ah": [[0.2, 2], [0.5, 1.25], [1, 0.72], [2, 0.29], [3, 0.11]], "from": ["duracell-aa", "energizer-aa", "powerstream-aa"]},
+        "alkaline AAA": {"name": "alkaline AAA", "volts": [1.2, 1.33, 1.6], "ohms": [0.15, 0.21, 0.4], "amps": [0.5, 1, 2], "basis": "measured", "ah": [[0.2, 0.61], [0.5, 0.41], [1, 0.21], [2, 0.07]], "from": ["duracell-aaa"]},
+        "nimh AA": {"name": "NiMH AA", "volts": [1.15, 1.27, 1.4], "ohms": [0.026, 0.035, 0.11], "amps": [3, 5, 10], "basis": "measured", "mah": 1900, "true_mah": 2600, "from": ["eneloop", "lloytron", "stefanv"]},
+        "nimh AAA": {"name": "NiMH AAA", "volts": [1.15, 1.27, 1.4], "ohms": [0.05, 0.08, 0.2], "amps": [1, 2, 4], "basis": "estimate", "mah": 750, "true_mah": 1000, "from": ["eneloop"]},
+        "nimh sub-C": {"name": "NiMH", "volts": [1.15, 1.25, 1.4], "ohms": [0.005, 0.008, 0.03], "amps": [15, 25, 40], "basis": "sheet", "mah": 2400, "true_mah": 5000, "from": ["sub-c"]},
+        "nicd sub-C": {"name": "NiCd", "volts": [1.15, 1.25, 1.4], "ohms": [0.005, 0.008, 0.03], "amps": [10, 20, 40], "basis": "estimate", "mah": 1500, "true_mah": 2400, "from": ["sub-c"]},
+        "9v": {"name": "9 V block", "volts": [7, 8.2, 9.6], "ohms": [4.2, 9, 15], "amps": [0.1, 0.3, 0.5], "basis": "measured", "ah": [[0.05, 0.43], [0.1, 0.31], [0.2, 0.18], [0.5, 0.018]], "from": ["panasonic-9v", "duracell-9v"]},
+        "li-ion": {"name": "18650", "volts": [3.2, 3.65, 4.2], "ohms": [0.03, 0.08, 0.25], "amps": [1.5, 5, 10], "basis": "measured", "mah": 2500, "true_mah": 3600, "from": ["18650-list", "ncr18650b", "25r", "ultrafire"]},
+        "li-ion strong": {"name": "18650 for high current", "volts": [3.2, 3.65, 4.2], "ohms": [0.018, 0.033, 0.045], "amps": [10, 20, 25], "basis": "measured", "mah": 2500, "true_mah": 3000, "from": ["25r"]},
+        "li-ion false": {"name": "18650 with a false label", "volts": [3.2, 3.65, 4.2], "ohms": [0.15, 0.25, 0.35], "amps": [1, 1.5, 2], "basis": "measured", "mah": 600, "true_mah": 3600, "from": ["ultrafire"]},
+        "lipo": {"name": "LiPo", "volts": [3.4, 3.75, 4.2], "ohms": [0.007, 0.015, 0.045], "amps": [6, 16, 30], "basis": "estimate", "per_ah": True, "mah": 2000, "from": ["lipo-heli", "lipo-oscar", "lipo-ma"]},
+        "life": {"name": "LiFe", "volts": [3, 3.22, 3.5], "ohms": [0.025, 0.05, 0.1], "amps": [5, 12, 25], "basis": "estimate", "per_ah": True, "mah": 2000, "from": ["a123"]},
+    },
+    "per_ah": "For LiPo and LiFe the resistance falls with size: ohms / Ah and amps x Ah (the honest C rating). A label below that counts, a label above it does not.",
+    "holders": {
+        "AA": {"ohms": [0.01, 0.04, 0.065], "basis": "estimate", "from": ["stefanv"], "note": "Contacts and springs, per cell."},
+        "18650": {"ohms": [0.003, 0.02, 0.05], "basis": "estimate", "from": ["holder-18650"], "note": "Per cell. The good end is measured."},
+        "9v": {"ohms": [0.05, 0.1, 0.2], "basis": "estimate", "from": []},
+        "pack": {"ohms": [0.003, 0.006, 0.02], "basis": "estimate", "from": ["awg"], "note": "Lead and plug of a whole pack."},
+    },
+    "supplies": {
+        "powerbank": {"name": "power bank", "volts": 5.1, "ohms": [0.19, 0.3, 0.5], "amps": 2.1, "true": [0.5, 1.05, 1.1], "burst": 1.1, "basis": "measured", "from": ["bank-techarmor", "bank-blitzwolf", "usb-cables"], "yield": 0.65, "note": "With its USB cable. Switches off above its limit, and by itself when the robot rests for half a minute."},
+        "charger": {"name": "USB charger", "volts": 5.1, "ohms": [0.19, 0.3, 0.6], "amps": 2, "true": [0.4, 0.75, 1.1], "burst": 1.1, "basis": "measured", "from": ["charger-2a", "adapter-2a", "usb-cables"]},
+        "adapter": {"name": "wall adapter", "volts": None, "ohms": [0.05, 0.1, 0.25], "amps": None, "true": [0.4, 0.8, 1.1], "burst": 1.1, "basis": "measured", "from": ["adapter-2a", "usb-cables"]},
+        "bench": {"name": "lab or PC supply", "volts": None, "ohms": [0.01, 0.03, 0.1], "amps": None, "true": [0.8, 1, 1], "burst": 1, "basis": "estimate", "from": []},
+        "usb": {"name": "USB port", "volts": 5, "ohms": [0.19, 0.3, 0.6], "amps": 0.5, "true": [0.8, 1, 2], "burst": 1.2, "basis": "estimate", "from": ["uno-forum", "usb-cables"]},
+        "arduino": {"name": "5 V pin of the Arduino", "volts": 5, "ohms": [0.3, 0.5, 1], "amps": 0.5, "true": [0.2, 0.9, 1], "burst": 1.2, "basis": "estimate", "from": ["uno-forum"]},
+    },
+    "between": {
+        "about": "true: share of the printed amps that lasts, [bad, middle, good]. burst: share for a tenth of a second. drop: volts that the input must be above the output.",
+        "buck": {"name": "step-down converter", "true": [0.4, 0.65, 0.9], "burst": 0.9, "drop": [0.6, 1.5, 2], "efficiency": 0.85, "basis": "measured", "from": ["lm2596", "xl4015", "xh-m404"]},
+        "bec": {"name": "BEC", "true": [0.7, 0.85, 1], "burst": 1.5, "drop": [0.6, 1.5, 2], "efficiency": 0.85, "basis": "estimate", "from": ["ubec-adafruit", "ubec-hobbywing"]},
+        "boost": {"name": "step-up converter", "true": [0.3, 0.5, 0.9], "burst": 1, "drop": [0, 0, 0], "efficiency": 0.8, "basis": "estimate", "from": []},
+        "arduino": {"name": "Arduino", "amps": 0.5, "volts": 5, "true": [0.2, 0.9, 1], "burst": 1.2, "drop": [1, 1.5, 2], "efficiency": 0, "basis": "estimate", "from": ["uno-forum"]},
+        "breadboard": {"name": "breadboard", "ohms": [0.1, 0.2, 0.6], "amps": 1, "basis": "estimate", "from": ["breadboard", "awg"], "note": "Four contacts and two thin jumper wires of 20 cm. Loose or worn contacts are far worse."},
+    },
+    "wires": {
+        "usual": {"ohms": [0.01, 0.03, 0.08], "basis": "estimate", "from": ["awg", "pca9685"], "note": "30 cm of 22 AWG, two plugs, the terminals of a servo board. The servo's own lead is not counted: it is already in its measured torque and amps."},
+        "awg": {"12": [0.0052, 41], "14": [0.0083, 32], "16": [0.0132, 22], "18": [0.0209, 16], "20": [0.0333, 11], "22": [0.0529, 7], "24": [0.0842, 3.5], "26": [0.1339, 2.2], "28": [0.2129, 1.4], "30": [0.3385, 0.86]},
+        "awg_from": ["awg"],
+        "awg_note": "Ohms per meter of one conductor, and amps in open air.",
+    },
+    "servo_volts": {
+        "about": "The most a servo may get. Not in servos.json yet; volts_max there wins.",
+        "MG996R": [6.6, "sheet", "towerpro-mg996r"],
+        "MG995": [6.6, "sheet", "towerpro-mg995"],
+        "MG90S": [6, "estimate", "towerpro-mg90s"],
+        "MG92B": [6.6, "sheet", "towerpro-mg92b"],
+        "DS3218": [6.8, "sheet", "ds3218"],
+        "DS3225": [6.8, "sheet", "ds3225"],
+        "DS3235": [7.4, "sheet", "ds3235"],
+        "STS3215": [7.4, "sheet", "st3215"],
+        "STS3215-12V": [12.6, "sheet", "st3215"],
+        "XL330-M288": [6, "sheet", "xl330"],
+        "XL430-W250": [12, "sheet", "xl430"],
+        "SG90": [6, "sheet", "sg90"],
+        "LX-16A": [8.4, "estimate", "lx-16a"],
+        "STS3250": [12, "estimate", "sts3250"],
+        "guess": [[6, 6], [6.8, 6.8], [7.6, 7.4], [12.6, 12]],
+        "guess_note": "For all others, an estimate from the volts in the table: up to 6 V: 6, up to 6.8: 6.8, a 7.4 V servo: 7.4, a 12 V servo: 12. Never more than we know: a 2S LiPo is 8.4 V when full.",
+    },
+    "shares": {
+        "stand": 0.15,
+        "walk": [0.2, 0.28],
+        "peak": [0.28, 0.39],
+        "start": 0.9,
+        "basis": "estimate",
+        "note": "Share of the all-blocked amps, when quickPower is not given. Walk and peak: six trained robots in our simulation. Stand and start (all servos told to move at once, for a tenth of a second) are guesses.",
+    },
+    "sources": {
+        "duracell-aa": {"url": "https://lygte-info.dk/review/batteries2012/Duracell%20Plus%20Power%20AA%20UK.html", "read": "Chart, one cell. At 0.3 Ah used: 1.14 V at 1 A, 0.99 V at 2 A, 0.89 V at 3 A. New: 1.30 V at 2 A. Until 1.0 V: 1.25 Ah at 0.5 A, 0.72 Ah at 1 A, 0.29 Ah at 2 A, 0.11 Ah at 3 A."},
+        "energizer-aa": {"url": "https://files.batteryjunction.com/frontend/files/EN91.pdf", "read": "Maker's sheet: 150 to 300 milliohm when new. 1.4 Ah at 0.5 A down to 0.8 V."},
+        "powerstream-aa": {"url": "https://powerstream.com/AA-tests.htm", "read": "Five alkaline brands at 2 A: 0.54 to 1.18 Ah."},
+        "duracell-aaa": {"url": "https://lygte-info.dk/review/batteries2012/Duracell%20Ultra%20Power%20AAA%20UK.html", "read": "Chart, one cell. New: 1.22 V at 2 A. Until 1.0 V: 0.61 Ah at 0.2 A, 0.41 at 0.5 A, 0.21 at 1 A, 0.07 at 2 A. 114 milliohm at 1 kHz."},
+        "eneloop": {"url": "https://lygte-info.dk/review/batteries2012/Eneloop%20AA%20BK-3MCCE%201900mAh%20(White)%202019%20UK.html", "read": "Charts, two cells. 1.29 V at 0.1 A, 1.14 V at 5 A, 1.02 V at 10 A; 26 to 33 milliohm by a 1 A step. Still 1.75 Ah at 5 A."},
+        "stefanv": {"url": "https://www.stefanv.com/electronics/sanyo_eneloop.html", "read": "Four Eneloop as a pack at 1.2 A: 0.38 to 0.47 ohm; ordinary 2500 mAh cells 0.43 to 0.50 ohm. Higher than the bare cells above, so contacts and leads probably cost 0.03 to 0.07 ohm per cell (our inference)."},
+        "lloytron": {"url": "https://lygte-info.dk/review/batteries2012/Lloytron%20AA%202700mAh%20B1025%20(Green-black)%20UK.html", "read": "Chart, two cells. Sold as 2700 mAh, gave 2.2 Ah. 1.10 V at 5 A, 0.95 V at 10 A."},
+        "panasonic-9v": {"url": "https://lygte-info.dk/review/batteries9V/Panasonic%209V%20ProPower%20UK.html", "read": "Chart, one block. New: 9.0 V at 0.1 A, 8.7 V at 0.2 A, 7.5 V at 0.5 A. Until 6 V: 0.43 Ah at 0.05 A, 0.31 at 0.1 A, 0.18 at 0.2 A, 0.018 at 0.5 A."},
+        "duracell-9v": {"url": "https://hallaweb.jlab.org/tech/Detectors/public_html/manuals/data_sheets-manuals/D-F/D/duracell/MN1604.pdf", "read": "Maker's sheet: 1.8 ohm at 1 kHz. Curves end at 0.1 A."},
+        "ncr18650b": {"url": "https://lygte-info.dk/review/batteries2012/Panasonic%20NCR18650B%203400mAh%20(Green)%20UK.html", "read": "Chart, two cells. At 1 Ah used: 3.83 V at 0.2 A, 3.51 V at 5 A, so 0.065 ohm."},
+        "18650-list": {"url": "https://lygte-info.dk/review/batteries2012/Common18650Summary%20UK.html", "read": "Chart of some 80 cells: 0.05 to 0.21 ohm, most 0.09 to 0.13."},
+        "25r": {"url": "https://lygte-info.dk/review/batteries2012/Samsung%20INR18650-25R%202500mAh%20(Green)%20UK.html", "read": "Chart, two cells. At 1 Ah used: 3.78 V at 0.2 A, 3.42 V at 10 A, 3.16 V at 20 A, so 0.031 to 0.036 ohm."},
+        "ultrafire": {"url": "https://lygte-info.dk/review/batteries2012/UltraFire%20SZ18650%209900mAh%20(Yellow)%20UK.html", "read": "Chart, three cells. Sold as 9900 mAh, gave 0.5 Ah. About 3.05 V at 3 A, dead at once at 5 A."},
+        "holder-18650": {"url": "https://intofpv.com/t-18650-battery-holder-review?pid=163638", "read": "A good holder adds 2.6 milliohm per cell."},
+        "lipo-heli": {"url": "https://www.rchelicopterfun.com/lipo-internal-resistance.html", "read": "New 5000 mAh cells 1 to 4 milliohm; a new 5100 mAh pack 1.4, which his formula turns into 30C; tiny 100 to 200 mAh cells about 150."},
+        "lipo-oscar": {"url": "https://oscarliang.com/when-retire-lipo-battery", "read": "1500 mAh cells: under 10 milliohm great, 15 to 20 a little old, over 20 retire."},
+        "lipo-ma": {"url": "https://library.modelaviation.com/article/battery-clinic-5", "read": "A 3200 mAh pack sold as 20C reached its heat limit near 60 A, which he calls fairly honest. A 1200 mAh pack is worth about 6C."},
+        "a123": {"url": "https://lygte-info.dk/review/batteries2012/A123%20ANR26650M1A%202300mAh%20(Green)%20UK.html", "read": "Chart, two cells. Flat 3.25 V at 0.5 A, 2.85 to 3.1 V at 10 A. Sheet: 10 milliohm."},
+        "sub-c": {"url": "https://asset.conrad.com/media10/add/160267/c1/-/en/000206026DS01/adatlap-206026-conrad-energy-nimh-sub-c-racing-pack-72v-2400mah-kapacitasu-tamiya-csatlakozos-akkupack.pdf", "read": "Sheet of the cell in a 7.2 V 2400 mAh pack: 5 to 7 milliohm at 1 kHz, 1.10 V average at 30 A, at most 20C."},
+        "bank-techarmor": {"url": "https://lygte-info.dk/review/Review%20USB%20battery%20box%20Tech%20Armor%20Activ%20Power%2012000%20UK.html", "read": "5.2 V empty, 4.95 V at 2.3 A, off at 2.5 A. Goes off after 30 s below 70 mA. 12000 mAh inside gave 8000 mAh at 5 V."},
+        "bank-blitzwolf": {"url": "https://lygte-info.dk/review/Review%20USB%20battery%20box%20Blitzwolf%20QC3%20power%20bank%2010000mAh%20BW-P3A%20UK.html", "read": "Port sold as 2.4 A gave 2.7 A. Off after about 30 s without load."},
+        "charger-2a": {"url": "https://lygte-info.dk/review/USBpower%202A%20charger%20UK.html", "read": "Sold as 2 A; the tester calls 0.75 A realistic."},
+        "adapter-2a": {"url": "https://lygte-info.dk/review/Power%20Mains%20adapter%205V%202A%20DC%20UK.html", "read": "Sold as 2 A: gave 2.2 A for a moment, 2 A for 14 minutes until too hot, 1.5 A for an hour."},
+        "usb-cables": {"url": "https://cs.auckland.ac.nz/~pgut001/pubs/usb_cable.html", "read": "USB cables: good ones 0.07 to 0.15 ohm, common ones 0.2 to 0.35, bad ones 0.5 and more."},
+        "uno-forum": {"url": "https://forum.arduino.cc/t/maximum-current-from-the-5v-pin/3246.md", "read": "Forum answers, not a maker's figure: no more than 500 mA from USB; 400 to 500 mA from the regulator because of heat."},
+        "awg": {"url": "https://www.powerstream.com/Wire_Size.htm", "read": "Copper: 0.053 ohm per meter for 22 AWG, 0.134 for 26, 0.213 for 28. Chassis limits 7, 2.2 and 1.4 A."},
+        "breadboard": {"url": "https://forum.digikey.com/t/breadboard-current-limitations-with-terminal-block-alternatives/38009", "read": "About 10 milliohm per contact on a new board, 0.14 ohm for his whole setup, 1 A as the limit."},
+        "pca9685": {"url": "https://learn.adafruit.com/16-channel-pwm-servo-driver/pinouts.md", "read": "Servo power goes in at the terminal block, 5 to 6 V. No amps limit is given."},
+        "lm2596": {"url": "https://protosupplies.com/product/lm2596s-adjustable-dc-dc-step-down-module/", "read": "Sold as 3 A. Tested: 1.5 A for long use, 2 A for a short time, up to 104 C. Output at most about 1.5 V below the input. 66 to 86% efficient."},
+        "xl4015": {"url": "https://protosupplies.com/product/xl4015-adjustable-dc-dc-step-down-module/", "read": "Sold as 5 A. Tested: 4.5 A at most and over 90 C, 3 A in comfort. Can die from a sudden heavy load. Needs about 1.5 V more at the input."},
+        "xh-m404": {"url": "https://protosupplies.com/product/xh-m404-adjustable-dc-dc-step-down-module/", "read": "XL4016 board, chip good for 8 A: 5 A for long use without a fan, about 8 A with one. 60 to 96% efficient."},
+        "ubec-adafruit": {"url": "https://www.adafruit.com/product/1385", "read": "3 A UBEC at 3 A: 4.7 to 5.0 V. Wants 7 V at the input for 3 A. Sold as 5 A peak."},
+        "ubec-hobbywing": {"url": "https://www.hobbywing.com/en/products/ubec-5a93", "read": "Maker: 5 A lasting, 15 A for an instant, switches off when overloaded or hot."},
+        "towerpro-mg996r": {"url": "https://towerpro.com.tw/product/mg996r/", "read": "4.8 to 6.6 V."},
+        "towerpro-mg995": {"url": "https://towerpro.com.tw/product/mg995-robot-servo-180-rotation/", "read": "4.8 to 6.6 V."},
+        "towerpro-mg90s": {"url": "https://towerpro.com.tw/product/mg90s-3/", "read": "Operating voltage: 4.8 V. Torque is given at 4.8 and 6.6 V, speed at 4.8 and 6.0 V. We take 6.0."},
+        "sg90": {"url": "https://www.rotorama.com/assets/docs/06885665af14e1ba2766bad887d15921/47744-1/sg90-manual-en.pdf", "read": "Shop's manual: 4.8 to 6 V. Says that a 2S LiPo straight to the servo destroys it."},
+        "lx-16a": {"url": "https://cdn.robotshop.com/rbm/a5e9ab51-86bc-497b-adac-003de3088fb7/9/92896585-5e83-4c7c-a663-650b81e5978b/67e9729b_lx-16a-serial-bus-servo-user-manual.pdf", "read": "6 to 8.4 V, seen in search results only: the page did not open for us."},
+        "sts3250": {"url": "https://openelab.io/products/feetech-sts3250-c001-ttl-servo", "read": "6 to 12 V, seen in search results only: the page did not open for us."},
+        "towerpro-mg92b": {"url": "https://towerpro.com.tw/product/mg92b/", "read": "5.0 to 6.6 V."},
+        "ds3218": {"url": "https://racer.lt/item/dsservo-ds3218mg-waterproof-20kg-high-speed-metal-gear-180-270-digital-servo-for-1-8-1-10-1-12-scale-rc-cars-20952.html", "read": "Shop: 4.8 to 6.8 V."},
+        "ds3225": {"url": "https://cdn.shopify.com/s/files/1/0331/9994/7908/files/DS3225datasheet.pdf", "read": "Maker's sheet: 4.8 to 6.8 V."},
+        "ds3235": {"url": "https://hajim.rochester.edu/me/sites/kelley/me240/DS3235-270_datasheet.pdf", "read": "Maker's sheet: 5 to 7.4 V."},
+        "st3215": {"url": "https://docs.waveshare.com/ST3215_Servo", "read": "12 V type: 6 to 12.6 V. 7.4 V type: 4 to 7.4 V."},
+        "xl330": {"url": "https://emanual.robotis.com/docs/en/dxl/x/xl330-m288/", "read": "3.7 to 6.0 V."},
+        "xl430": {"url": "https://emanual.robotis.com/docs/en/dxl/x/xl430-w250/", "read": "6.5 to 12.0 V."},
+    },
+}
+# end of power.json
+
+
+def rnd(v, n=2):
+    """The same rounding as in JavaScript."""
+    return math.floor(v * 10 ** n + .5) / 10 ** n
+
+
+def say(v, n=1):
+    v = rnd(v, n)
+    return str(int(v)) if v == int(v) else repr(v)
+
+
+def amp(v):
+    return say(v, 1 if v < 10 else 0)
+
+
+def first(*values):
+    return next((v for v in values if v is not None), None)
+
+
+def volts_limit(servo):
+    """The most volts a servo may get, and where that comes from: its own `volts_max`, power.json, or a guess from the volts of its numbers."""
+    if servo.get("volts_max"):
+        return dict(volts=servo["volts_max"], basis="sheet", url=None)
+    known = POWER["servo_volts"].get(servo.get("name"))
+    if isinstance(known, list) and servo.get("name") != "guess":
+        return dict(volts=known[0], basis=known[1], url=POWER["sources"][known[2]]["url"])
+    row = next((g for g in POWER["servo_volts"]["guess"] if servo["volts"] <= g[0] + 1e-9), None)
+    return dict(volts=row[1] if row else servo["volts"], basis="estimate", url=None)
+
+
+def wire_ohms(awg, meters):
+    """There and back."""
+    w = POWER["wires"]["awg"].get(str(awg))
+    return 2 * meters * w[0] if w else None
+
+
+WORDS = dict(a=1, an=1, one=1, single=1, two=2, dual=2, three=3, four=4, five=5, six=6, seven=7, eight=8, nine=9, ten=10, twelve=12, sixteen=16)
+REG = r"(?:u-?bec|s-?bec|bec|step-?down|step-?up|buck-?boost|buck|boosters?|boost|lm2596s?|xl4015|xl4016|mp1584|regulators?|(?:dc-?dc )?converters?)"
+LITHIUM = {3.6: 1, 3.7: 1, 4.2: 1, 7.2: 2, 7.4: 2, 8.4: 2, 10.8: 3, 11.1: 3, 12.6: 3, 14.4: 4, 14.8: 4, 16.8: 4, 18.5: 5, 22.2: 6}
+BOARD = r"(?:arduino|uno|nano|mega|esp32|esp8266|5 ?v pin|bread ?board|dupont|jumper wires?)"
+# "without a regulator", "do I need a buck?", "not through the Arduino": what is not there must not count as there. A 2S LiPo would look safe.
+NOT_THERE = (rf"\b(?:no|not|without|w/o|never|dont|don't|doesn't|isn't|instead of|needs?|should i (?:use|add|buy|get)) (?:(?!lipo|life|nimh|nicd|li-ion|aaa?\b|cell|18650|powerbank)[a-z'-]+ |\d+(?:\.\d+)? ?[va] ){{0,4}}?"
+             rf"(?:{REG}|{BOARD})s?\b(?: {REG}s?\b)?|\b(?:{REG}|{BOARD})s? (?:is |are |was )?(?:not|missing|later)\b"
+             # "2S LiPo, 5 V BEC for the Arduino": the servos get nothing from that one
+             rf"|(?:\b\d+(?:\.\d+)? ?[va] ){{0,2}}\b(?:{REG})s? (?:(?:is |only |just )*(?:for|to|powers|powering|feeds|feeding)) (?:only |just )?(?:the |my |an? )?"
+             r"(?:arduino|uno|nano|mega|board|logic|esp32|raspberry|pi|controller|receiver)\b(?! 5 ?v| ?(?:and|\+|&) (?:the |my |all )?servos?)")
+NUM = r"(?<!\d )(?<!\.)(\d+|" + "|".join(WORDS) + ")"
+COUNT = r"(\d+|" + "|".join(list(WORDS)[2:]) + r")(?! ?[va]\b)"               # "20 a" is not one of something
+
+
+def find(pattern, t):
+    return re.search(pattern, t, re.A)
+
+
+def number_in(t, pattern):
+    m = find(pattern, t)
+    return float(m[1]) if m else None
+
+
+def num(w):
+    return None if not w else WORDS[w] if w in WORDS else int(w)
+
+
+def group(pattern, t):
+    m = find(pattern, t)
+    return num(m[1]) if m else None
+
+
+def tidy(text):
+    t = " " + ("" if text is None else str(text)).lower() + " "
+    for a, b in ((r"[\u00a0\u2009\u202f]", " "), (r"[×✕*]", "x"), (r"[\u2018\u2019]", "'"), (r"[\u2013\u2014]", "-"), (r"(\d),(\d{3})(?=\s*mah)", r"\1\2"), (r"(\d),(\d)", r"\1.\2"),
+                 (r"(\d)\s*(?:volts?|vdc|v dc)\b", r"\1 v"), (r"(\d)\s*(?:amps?|amperes?)\b", r"\1 a"), (r"(\d)\s*ma\b", r"\1 ma"), (r"(\d)([va])\b", r"\1 \2"),
+                 (r"\b(\d+(?:\.\d+)?) ma\b", lambda m: digits(float(m[1]) / 1000) + " a"), (r"\b(\d+(?:\.\d+)?) ?ah\b", lambda m: say(float(m[1]) * 1000, 0) + " mah"),
+                 (r"\bli-?po(?:ly)?s?\b|\blithium[- ]poly(?:mer)?\b", "lipo"), (r"\bli-?fe(?:po4?)?\b", "life"), (r"\b(?:li-?ion|lithium[- ]ion|liion)s?\b", "li-ion"),
+                 (r"\bni-?mhs?\b|\beneloops?\b|\brechargeables?\b", "nimh"), (r"\bni-?ca?ds?\b", "nicd"), (r"\bdouble[- ]a\b", "aa"), (r"\btriple[- ]a\b", "aaa"),
+                 (r"\b18650s\b", "18650"), (r"\bmignon\b", "aa"), (r"\bpower ?banks?\b", "powerbank"), (r"\bstep (down|up)\b", r"step-\1"), (r"\b(\d+)x(?=[a-z\d ])", r"\1 x "),
+                 (r"(\d) ?s(\d) ?p\b", r"\1 s \2 p"), (r"\b(\d+) ?s\b", r"\1 s"), (r"\b(\d+)[- ]?cells?\b", r"\1 cell"), (r"\b(\d+(?:\.\d+)?) ?c\b", r"\1 c"), (r"\s+", " ")):
+        t = re.sub(a, b, t, flags=re.A)
+    return t
+
+
+def digits(v):
+    """A number as short as JavaScript writes it."""
+    return str(int(v)) if v == int(v) else repr(v)
+
+
+def board_in(t):
+    if find(r"(?:through|via|from|off|over|on|by|into) (?:the |my |an? )?(?:arduino|uno|nano|mega|esp32|esp8266|5 ?v (?:pin|rail))|\b5 ?v pin\b|\b(?:arduino|uno|nano|mega)(?:'s)? 5 ?v\b", t):
+        return "arduino"
+    return "breadboard" if find(r"bread ?board|dupont|jumper wires?", t) else None
+
+
+def read_between(t):
+    """What stands between battery and servos, and the text without it."""
+    B = POWER["between"]
+    m = find(rf"(?:\b{COUNT} (?:x )?)?((?:\d+(?:\.\d+)? ?[va] ){{0,2}})(?:[a-z]+ ){{0,1}}?({REG})s?\b((?: ?(?:set|to|at|with|of|for|output|out|,|\(|\)|-|=|\d+(?:\.\d+)? ?[va]\b))*)", t)
+    if m:
+        # its numbers stand right before the word ("12 a buck", "two 20 a bucks", "6 v 3 a bec") or after it ("buck 5 a", "bec set to 6 v")
+        word, near = m[3], f"{m[2]} {m[4]}"
+        volts, before = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?) ?v\b", near, re.A)], number_in(m[2], r"(\d+(?:\.\d+)?) ?v\b")
+        own = [v for v in volts if not (v == before and v in LITHIUM and "bec" not in word)]       # "2s lipo 7.4 v buck 5 a": 7.4 V is the battery's
+        chip = dict(lm2596=3, lm2596s=3, xl4015=5, xl4016=8, mp1584=3).get(word)
+        kind = "bec" if "bec" in word else "boost" if re.search("boost|step-up", word) and "buck" not in word else "buck"
+        rest = t.replace(m[0], f" {digits(before)} v , " if len(own) < len(volts) else " , ", 1)
+        return dict(kind=kind, volts=own[-1] if own else None, amps=first(number_in(near, r"(\d+(?:\.\d+)?) ?a\b"), chip), count=num(m[1]) or 1, **(dict(also=board_in(rest)) if board_in(rest) else {})), rest
+    board = board_in(t)
+    if board == "arduino":
+        return (dict(kind="arduino", volts=B["arduino"]["volts"], amps=B["arduino"]["amps"], count=1),
+                re.sub(r"\b(?:5 ?v (?:pin|rail)|(?:arduino|uno|nano|mega)(?:'s)? 5 ?v)\b", " ", t, flags=re.A))
+    if board:
+        return dict(kind="breadboard", volts=None, amps=B["breadboard"]["amps"], count=1), t
+    return dict(kind="straight", volts=None, amps=None, count=1), t
+
+
+def read_source(t):
+    """One battery or supply out of one piece of text, or None."""
+    unsure = []
+    volts, amps, mah, label = (number_in(t, rf"(\d+(?:\.\d+)?) {p}\b") for p in ("?v", "?a", "?mah", "c"))
+    in_groups = rf"\b(?:in|as) {NUM} (?:groups|packs|rows|strings)"
+    groups = first(group(in_groups, t), group(rf"\b{NUM} (?:x )?(?:packs?|groups?|sets?|holders?) (?:of|with) ", t))
+    side, row = "parallel" in t, bool(find(r"\bseries\b", t))
+
+    # small round cells: "4 aa", "aa x 4", "8 nimh aa", "four aa alkaline"
+    # lithium cells in the size of an AA have 3.7 V: four of them are 16.8 V, not 6
+    if find(r"\b14500\b", t) or find(r"\baa\b", t) and (find(r"\bli-ion\b", t) and volts != 1.5 or volts in (3.6, 3.7)):
+        cells = group(rf"\b{NUM}(?: x)? (?:x )?(?:(?!or |and |in )[a-z.\d-]+ ){{0,3}}?(?:14500|aa)\b", t)
+        if not cells or cells > 6:
+            return None
+        unsure.append("Lithium cells in AA size have 3.7 V, not 1.5 V.")
+        return pack("li-ion", "li-ion false", "14500", 1 if side and not row else cells, cells if side and not row else 1, mah, None, unsure)
+    if find(r"\baaa?\b", t) and find(r"\blithium\b", t):
+        return None                                                          # 1.5 V or 3.7 V? We do not know
+
+    m = find(rf"\b{NUM}(?: x)? (?:x )?(?:(?!or |and |[va] )[a-z.\d-]+ ){{0,2}}?(aaa|aa)\b", t)
+    after = None if m else find(r"\b(aaa|aa)(?: (?:batter(?:y|ies)|cells?|nimh|alkaline))* ?x ?(\d+)\b", t)
+    if m or after:
+        cells, size, parallel = (num(m[1]), m[2].upper(), 1) if m else (num(after[2]), after[1].upper(), 1)
+        if not cells or cells > 24 or "nicd" in t and "nimh" not in t:
+            return None
+        kind = "nimh" if "nimh" in t else "alkaline"
+        if kind == "alkaline" and "alkaline" not in t:
+            unsure.append(f"We take {size} cells as alkaline, not rechargeable.")
+        if (groups or 0) > 1 and find(in_groups, t):
+            if cells % groups:
+                return None
+            cells, parallel = cells // groups, groups
+        elif (groups or 0) > 1:
+            parallel = groups
+        if side and not row and parallel == 1:
+            if cells < 6 or cells % 4:
+                return None
+            cells, parallel = 4, cells // 4
+            unsure.append(f"We take it as {parallel} rows of 4 cells.")
+        if cells > 6 and not row and not (volts and abs(volts / cells - 1.35) < .2):
+            unsure.append(f"We take all {cells} cells in one row, {say(cells * (1.2 if kind == 'nimh' else 1.5))} V. Two rows side by side give half the volts.")
+        return pack(kind, f"{kind} {size}", size, cells, parallel, mah, None, unsure)
+    if find(r"\baaa?\b", t):
+        return None                                                          # AA, but how many?
+
+    if find(r"\b9 ?v (?:block|batter|cell|alkaline|pp3)|\bpp3\b|\b6lr61\b|\b9 v\b.*\bblocks?\b", t):
+        n = group(rf"\b{NUM} (?:x )?9 v", t) or 1
+        if n > 1 and row:
+            return None                                                      # 18 V and more: not for servos, and nobody means it
+        if n > 1 and not side:
+            unsure.append(f"We take the {n} blocks side by side.")
+        return pack("9v", "9v", "9 V", 1, n, None, None, unsure)
+
+    # lithium: cells by "2s", "3 cell", "2 x 18650", "two li-ion", or by the usual volts
+    life, poly, round_cell = (bool(find(p, t)) for p in (r"\blife\b", r"\blipo\b", r"\b(?:18650|21700|li-ion)\b"))
+    nickel = "nimh" if find(r"\bnimh\b", t) else "nicd" if find(r"\bnicd\b", t) else None
+    if nickel and not round_cell and not poly and not life:
+        cells = first(number_in(t, r"\b(\d+) (?:s|cell)\b"), rnd(volts / 1.2, 0) if volts else None)
+        if not cells or cells > 12 or volts and abs(volts / cells - 1.2) > .06:
+            return None
+        big = nickel == "nicd" or cells >= 6 or (mah or 0) > 2900 or bool(find(r"sub-?c|\brc (?:car|pack)", t))
+        if not big:
+            unsure.append("We take it as a pack of AA size cells.")
+        return pack(nickel, f"{nickel} sub-C" if big else f"{nickel} AA", "pack" if big else "AA", int(cells), group(rf"\b{NUM} (?:x )?(?:packs|\d+(?:\.\d+)? v)", t) or 1, mah, None, unsure)
+    both = find(r"\b(\d+) (?:in )?series\b.*?\b(\d+) (?:in )?parallel\b", t)                                  # "2 in series, 2 in parallel"
+    s, p = first(number_in(t, r"\b(\d+) s\b"), both and both[1], number_in(t, r"\b(\d+) cell\b")), first(number_in(t, r"\b\d+ s (\d+) p\b"), both and both[2])
+    s, p = s and int(s), p and int(p)
+    if round_cell and not (poly and s):
+        n = first(group(rf"\b{NUM} (?:x )?(?:3\.[67] v )?(?:(?!or |and |in |[va] )[a-z]+ ){{0,2}}?(?:18650|21700|li-ion)\b", t),
+                  group(r"\b(?:18650|21700|li-ion)(?: (?:batter(?:y|ies)|cells?))? ?x ?(\d+)\b", t))
+        cells, parallel = first(s, n, LITHIUM.get(volts), 3 if volts == 12 else None), first(p, 1)
+        if not cells or cells > 6:
+            return None
+        if not s and side and not row:
+            cells, parallel = 1, cells
+        elif not s and n == 2 and cells == 2 and not row and not volts:
+            unsure.append("We take the two cells in a row, 7.4 V.")
+        one = mah / p if p and mah else mah                                  # "2s2p 5000 mah" is the whole pack
+        kind = ("li-ion false" if (one or 0) > POWER["cells"]["li-ion"]["true_mah"] and "21700" not in t and "18650" in t else
+                "li-ion strong" if find(r"\b(?:25r|30q|vtc\d|hg2|he2|he4)\b|high[- ](?:drain|current)|\b(?:20|25|30|35) ?a\b", t) else "li-ion")
+        if kind == "li-ion false":
+            unsure.append(f"No 18650 holds {say(one, 0)} mAh. Cells with such labels were measured at about 500 mAh and give little current.")
+        if kind == "li-ion":
+            unsure.append("18650 cells differ a lot: good ones give 20 A, cheap ones 1.5 A.")
+        return pack("li-ion", kind, "21700" if "21700" in t else "18650" if "18650" in t else None, cells, parallel, one, None, unsure)
+    if life:
+        cells = first(s, int(rnd(volts / 3.3, 0)) if volts else None)
+        if not cells or cells > 6 or volts and abs(volts / cells - 3.25) > .1:
+            return None
+        return pack("life", "life", "pack", cells, first(p, 1), mah, label, unsure)
+    named = first(LITHIUM.get(volts), 3 if poly and volts == 12 else None)
+    if poly or s or named and not find(r"\b(?:supply|adapt[eo]r|charger|psu|bench|wall|converter)\b", t) and not amps:
+        cells = first(s, named)
+        if not cells or cells > 6 or s and named and named != s:
+            return None
+        if not poly:
+            unsure.append("We take it as a LiPo.")
+        twin = group(rf"\b{NUM} (?:x )?(?:\d+ (?:s|cell)\b|\d+(?:\.\d+)? v|lipo|packs?)", t) or 1
+        if twin > 1 and row:                                                 # two 2S packs in a row are 4S
+            return None if cells * twin > 6 else pack("lipo", "lipo", "pack", cells * twin, 1, mah, label, unsure)
+        if twin > 1 and not side:
+            unsure.append(f"We take the {twin} packs side by side.")
+        return pack("lipo", "lipo", "pack", cells, first(p, twin), mah, label, unsure)
+
+    # not a battery that we can see into
+    if find(r"\blead\b|\bcar battery\b|\bsla\b|\bdrill\b|\bsolar\b", t):
+        return None
+    if find(r"\bpowerbank\b", t):
+        return make_supply("powerbank", volts, amps, mah, unsure, bool(find(r"\bpd\b", t)))
+    if find(r"\b(?:lab|bench|pc|atx|computer) (?:power )?(?:supply|psu)\b|\bbench\b|\batx\b", t):
+        return make_supply("bench", volts, amps, None, unsure) if volts else None
+    if find(r"\b(?:usb|phone) (?:wall )?(?:charger|adapt[eo]r|plug)\b|\bcharger\b", t):
+        return make_supply("adapter" if volts and abs(volts - 5) > .3 else "charger", volts, amps, None, unsure)
+    if find(r"\b(?:supply|adapt[eo]r|psu|wall ?wart|power brick|mains|barrel)\b", t):
+        return make_supply("adapter", volts, amps, None, unsure) if volts else None
+    if find(r"\b(?:battery )?pack\b", t) and volts == 5 and amps:
+        return make_supply("powerbank", volts, amps, mah, unsure)
+    if find(r"\b(?:usb|laptop)\b", t):
+        return make_supply("usb", volts, amps, None, unsure, bool(find(r"\bpd\b", t)))
+    return None
+
+
+def pack(kind, type_, size, cells, parallel, mah, label, unsure):
+    """Everything about a pack of cells, for the good, the middle and the bad example."""
+    c, small = POWER["cells"][type_], size in ("AA", "AAA")
+    hold, per_cell = POWER["holders"]["9v" if type_ == "9v" else "AA" if small else "18650" if kind == "li-ion" else "pack"]["ohms"], small or kind == "li-ion"
+    by_size = bool(c.get("per_ah"))
+    if by_size and not mah:
+        unsure.append(f"Size of the pack not given: counted as {c['mah']} mAh.")
+    ah, known = (mah or c["mah"]) / 1000 if by_size else 1, not by_size or bool(mah)
+    ohms = [((c["ohms"][i] / ah if known else c["ohms"][i] / (ah * [2.5, 1, .5][i])) * cells + hold[i] * (cells if per_cell else 1)) / parallel for i in range(3)]
+    # a label can lie upwards, hardly downwards
+    amps = [(min(label, c["amps"][i]) if label and by_size else c["amps"][i]) * (ah if known else ah * [.5, 1, 2.5][i]) * parallel for i in range(3)]
+    if kind == "nimh" and size == "AA" and (mah or 0) > c["true_mah"]:
+        unsure.append(f"Few AA cells hold {say(mah, 0)} mAh. One sold as 2700 gave 2200.")
+    return dict(kind=kind, cells=cells, parallel=parallel, size=size, volts=[rnd(c["volts"][0] * cells), rnd(c["volts"][2] * cells)], volts_mid=rnd(c["volts"][1] * cells), ohms=rnd(ohms[1], 4),
+                ohms_range=[rnd(ohms[0], 4), rnd(ohms[2], 4)], amps_max=rnd(amps[1]), amps_range=[rnd(amps[0]), rnd(amps[2])], mah=mah or None, basis=c["basis"], type=type_), unsure
+
+
+def make_supply(kind, volts, amps, mah, unsure, pd=False):
+    s = POWER["supplies"][kind]
+    a, five = amps or s["amps"], kind in ("powerbank", "charger", "usb")
+    # a power bank or USB-C plug that is set to 9 or 12 V gives them, and burns 6 V servos
+    high = five and pd and (volts or 0) > 5.5
+    if high:
+        unsure.append(f"We take it that the servos get the {say(volts)} V of the {s['name']}.")
+    elif five and volts and abs(volts - 5) > .5:
+        unsure.append(f"A {s['name']} gives 5 V. We left out the {say(volts)} V.")
+    v = s["volts"] if five and not high else volts
+    if not v or v > 30:
+        return None
+    if not amps:
+        unsure.append(f"Amps not given: counted as {digits(a)} A." if a else "Amps not given: read them on its label.")
+    return dict(kind=kind, cells=None, parallel=1, size=None, volts=[v, v], volts_mid=v, ohms=s["ohms"][1], ohms_range=[s["ohms"][0], s["ohms"][2]], amps_max=rnd(a * s["true"][1]) if a else None,
+                amps_range=[rnd(a * s["true"][0]), rnd(a * s["true"][2])] if a else None, mah=mah or None, basis=s["basis"], type=kind, label=a), unsure
+
+
+def find_supply(text):
+    """What somebody says about their battery -> {source, between, per, others, read, unsure}, or None when it does not say enough: that is no all-clear.
+    "4 AA", "2S LiPo 2200 mAh 25C, 5 A buck", "two 18650", "9 V block", "power bank", "5 V 3 A adapter". read: what was understood; unsure: what had to be assumed."""
+    t = re.sub(NOT_THERE, " ", tidy(text), flags=re.A)
+    t = re.sub(r"\b(9|12|15|20) ?v (?:usb )?powerbank\b|\bpowerbank (?:with |at |on |set to )?(9|12|15|20) ?v\b", lambda m: f"powerbank pd {m[1] or m[2]} v", t, flags=re.A)
+    t = re.sub(r"\s+", " ", t)
+    per = group(rf"(?:per|for every|for each) {NUM} servos?\b", t)
+    parts = re.split(r"\bor\b|[,;.]? \bthen\b|;|\bvs\b|/(?= ?[a-z])", re.sub(r"(?:per|for every|for each) \w+ servos?\b", " ", t, flags=re.A), flags=re.A)
+    found, between, last, readable = [], None, None, False                    # readable: the last part said enough
+    logic = r"\b(?:for|to|powers?|powering|feeds?) (?:the |my |an? )?(?:arduino|uno|nano|mega|board|logic|esp32|raspberry|pi)\b"
+    for part in parts:
+        b, rest = read_between(part)
+        if b["kind"] != "straight":
+            between = between or b
+        # "9 v for the arduino, 4 aa for the servos": the first feeds the board, not the servos
+        bits = [x for x in re.split(r",|\+| and (?=[a-z\d])", rest, flags=re.A) if not find(logic, x)]
+        own = " ".join(bits) if any(read_source(f" {x} ") for x in bits) else rest.replace(",", " ")
+        one = read_source(re.sub(r"\s+", " ", own))
+        # "7.2 v nimh or lipo 2400 mah": volts and size are said once for both
+        if not one and last and find(r"\b(?:lipo|nimh|nicd|life|li-ion)\b", own) and not find(r"\b\d+ s\b|\d ?v\b", own):
+            one = read_source(re.sub(r"\s+", " ", f" {digits(last)} v {own}"))
+        last = first(number_in(own, r"(\d+(?:\.\d+)?) ?v\b"), last)
+        if not one and b["kind"] == "arduino":
+            one = make_supply("usb", None, .5, None, ["We take it that the Arduino gets its power by USB."])
+        readable = bool(one)
+        if one:
+            found.append((*one, b))
+    if not found:
+        return None
+    shared = None if find(r"\bthen\b", t) else between                       # "4s or 6s, two bucks": the converter belongs to both; "4 aa, then ..." does not
+    out = []
+    for source, unsure, b in found:
+        b = b if b["kind"] != "straight" else shared or b
+        if b["kind"] in ("buck", "bec", "boost"):
+            if not b["amps"]:
+                unsure.append("Amps of the regulator not given: read them on it.")
+            if not b["volts"]:
+                unsure.append("Volts behind the regulator not given: counted as set right for the servo.")
+        one = dict(source=source, between=dict(b), per=per or None, others=[], read="", unsure=unsure)
+        one["read"] = supply_text(one)
+        out.append(one)
+    if find(r"\bthen\b", t):                    # "3 AA, then a PC supply": what comes last is what the robot has now
+        if readable:
+            out.reverse()
+        else:
+            out[0]["unsure"].append('We could not read what comes after "then", so this is the supply you had before.')
+    return {**out[0], "others": out[1:]}
+
+
+def supply_text(sup):
+    s, b = sup["source"], sup["between"]
+    n, side, kind = s["cells"], s["parallel"] > 1, s["kind"]
+    many = "s" if n and n > 1 else ""
+    if kind == "alkaline":
+        name = f"{n} {s['size']} alkaline cell{many}"
+    elif kind == "nimh":
+        name = f"{n} {s['size']} NiMH cells" if s["size"] in ("AA", "AAA") else f"{say(n * 1.2)} V NiMH pack"
+    elif kind in ("nicd", "9v", "lipo", "life"):
+        name = {"nicd": f"{say(n * 1.2)} V NiCd pack", "9v": "9 V block", "lipo": f"{n}S LiPo", "life": f"{n}S LiFe"}[kind]
+    elif kind == "li-ion":
+        name = f"{n} {s['size'] or 'Li-ion'} cell{'s in a row' if n > 1 else ''}"
+    else:
+        name = POWER["supplies"][kind]["name"]
+        if kind != "arduino" and not (kind == "usb" and s["volts"][1] == 5):
+            name += f" {say(s['volts'][1], 0 if s['volts'][1] == 5.1 else 1)} V" + (f" {say(s['label'])} A" if s["label"] else "")
+    size = f" {say(s['mah'], 0)} mAh" if s["mah"] else ""
+    numbers = (f" {say(b['volts'])} V" if b["volts"] else "") + (f" {say(b['amps'])} A" if b["amps"] else "")
+    way = ({"straight": "straight to the servos", "arduino": "through the Arduino", "breadboard": "through a breadboard or thin jumper wires"}.get(b["kind"])
+           or f"through {str(b['count']) + ' x' if b['count'] > 1 else 'a'} {POWER['between'][b['kind']]['name']}{numbers}")
+    way += " and " + {"arduino": "the Arduino", "breadboard": "a breadboard or thin jumper wires"}[b["also"]] if b.get("also") else ""
+    if side and n == 1 and kind == "li-ion":
+        return f"{s['parallel']} {s['size'] or 'Li-ion'} cells{size} side by side, {way}"
+    return (f"{s['parallel']} x " if side else "") + name + size + (" side by side" if side else "") + f", {way}" + (f", one for every {sup['per']} servos" if sup["per"] else "")
+
+
+MUCH = 1.2                                      # above the limit by this much is a danger; below it it is outside the data sheet: a warning
+
+
+def meet(volts, ohms, want, g):
+    """A source with fixed volts and a resistance into servos. want: amps; g: amps per volt of all servos when blocked."""
+    if volts <= 0:
+        return 0, 0
+    v = volts - ohms * want
+    if want <= g * v:
+        return v, want                          # enough for what they ask
+    low = volts / (1 + ohms * g)                # the servos push with all they have at these volts
+    return low, g * low
+
+
+def set_to(sup, servo):
+    """Volts behind the regulator. Not said: as in the servo table, or a little less where the battery is too low for that."""
+    v, s = min(servo["volts"], volts_limit(servo)["volts"]), sup["source"]
+    return sup["between"]["volts"] or (v if sup["between"]["kind"] == "boost" or not s["cells"] else min(v, max(s["volts_mid"] - 1.6, .8 * v)))
+
+
+def solve_supply(sup, servo, count, amps, which, moment, wires):
+    """One example of the supply. which: 0 bad and nearly empty, 1 middle, 2 good and full."""
+    s, b = sup["source"], sup["between"]
+    kind, g = POWER["between"].get(b["kind"]), count * stall_amps(servo)[0] / servo["volts"]
+    want = min(amps, g * servo["volts"])
+    lead = wires and wire_ohms(wires["awg"], wires["meters"])
+    wire = (lead + .01 if lead else POWER["wires"]["usual"]["ohms"][2 - which]) + (POWER["between"]["breadboard"]["ohms"][2 - which] if "breadboard" in (b["kind"], b.get("also")) else 0)
+    open_, inner = [s["volts"][0], s["volts_mid"], s["volts"][1]][which], [s["ohms_range"][1], s["ohms"], s["ohms_range"][0]][which]
+    own = POWER["supplies"].get(s["kind"])
+    cap = math.inf if not own or not s["label"] else s["label"] * own["burst"] if moment else [s["amps_range"][0], s["amps_max"], s["amps_range"][1]][which]
+    limit, stops = None, False
+    if not kind or not kind.get("efficiency") and b["kind"] != "arduino":                 # straight, or only through wires
+        volts, flow = meet(open_, inner + wire, want, g)
+        out = flow
+        if flow > cap:
+            limit = "battery"
+            if flow > 1.1 * cap:
+                stops, flow, out, volts = True, cap, cap, min(volts, cap / g)
+    else:
+        put, drop = set_to(sup, servo), kind["drop"][2 - which]
+        most = b["amps"] * b["count"] * (kind["burst"] if moment else kind["true"][which]) if b["amps"] else math.inf
+        volts, flow = meet(put, wire, want, g)
+        if flow > most:
+            limit = "regulator"
+            if flow > 1.1 * most:
+                stops, flow, volts = True, most, min(volts, most / g)
+        # the battery side: a converter turns watts into watts, the Arduino's own regulator only burns the rest
+        usb, watts = b["kind"] == "arduino" and not s["cells"], (volts + wire * flow) * flow / (kind["efficiency"] or 1)
+        root = open_ * open_ - 4 * inner * watts
+        out = flow if b["kind"] == "arduino" else (open_ - math.sqrt(root)) / (2 * inner) if root > 0 else math.inf
+        level = math.inf if usb else 0 if out == math.inf else open_ - inner * out
+        if not usb and b["kind"] != "boost" and level < put + drop or out == math.inf:
+            if b["kind"] == "boost":
+                flow = open_ * open_ / (4 * inner) * kind["efficiency"] / put
+                volts, out, limit, stops = min(volts, flow / g), open_ / (2 * inner), "battery", True
+            else:                               # too few volts at the input: the output follows the battery down
+                v, i = meet(open_ - drop, inner + wire, want, g)
+                if v < volts:
+                    if v < .95 * volts:
+                        limit = "regulator" if open_ < put + drop else "battery"
+                    volts, flow = v, min(flow, i)
+                out = min(flow, open_ / (2 * inner))
+        if out > cap:
+            limit = "battery"
+            if out > 1.1 * cap:
+                stops, flow = True, flow * cap / out
+                volts, out = min(volts, flow / g), cap
+    volts = max(0, volts)
+    r, most = volts / servo["volts"], volts_limit(servo)["volts"] / servo["volts"]
+    strength = r if r <= 1 else 1 + .5 * (min(r, max(1, most)) - 1)                        # measured servos gained about half of what the volts promise
+    if not limit and strength < .9:
+        limit = "wires" if wire * flow > .1 * servo["volts"] and wire > inner else "battery" if inner * out > .06 * open_ else None
+    return dict(volts=volts, strength=strength, amps=flow, out=out, limit=limit, stops=stops, open=open_)
+
+
+def lasts(s, out, which):
+    """Minutes at this many amps out of the battery."""
+    c = POWER["cells"].get(s["type"])
+    if not c and not (s["kind"] == "powerbank" and s["mah"]) or not out > 0:
+        return None
+    if not c:
+        return s["mah"] * POWER["supplies"]["powerbank"]["yield"] * [.7, 1, 1.1][which] / 1000 / out * 60
+    i, spread = out / s["parallel"], [.6, 1, 1.25][which]
+    if c.get("ah"):                             # measured: how much is left of the cell at this current
+        t = c["ah"]
+        above = next((k for k, row in enumerate(t) if row[0] >= i), None)
+        k = max(0, min(len(t) - 2, len(t) - 2 if above is None else above - 1))
+        a, b = t[k], t[k + 1]
+        return min(3, a[1] * (i / a[0]) ** (math.log(b[1] / a[1]) / math.log(b[0] / a[0]))) / i * 60 * spread
+    mah = c["mah"] if s["type"] == "li-ion false" else min(s["mah"] or c["mah"], math.inf if c.get("per_ah") else c["true_mah"])
+    return .8 * mah / 1000 / i * 60 * (spread if s["mah"] else [.4, 1, 2][which])
+
+
+def under_load(sup, servo, count, amps, moment=False, wires=None):
+    """Volts at the servos when all of them together ask for so many amps, and what share of their strength is left. A motor's current follows its torque, so we
+    look for the point where volts and amps fit together. range: a bad and a good example of the same supply; print that, one number is too exact.
+    shuts_down: more is asked than it can give. Then nobody knows the volts. moment: for a tenth of a second. wires: dict(awg, meters), one way."""
+    s, groups = sup["source"], max(1, count / sup["per"]) if sup["per"] else 1            # every group has its own supply
+    bad, mid, good = (solve_supply(sup, servo, count / groups, amps / groups, k, moment, wires) for k in range(3))
+    vmax, straight = volts_limit(servo)["volts"], sup["between"]["kind"] in ("straight", "breadboard")
+    high = good["volts"] if straight else sup["between"]["volts"] or 0
+    over, much = high > 1.03 * vmax, high > MUCH * vmax
+    time = [None if mid["stops"] else lasts(s, x["out"], k) for k, x in enumerate((bad, mid, good))]
+    short = lambda m: None if m is None else rnd(m, 1) if m < 10 else rnd(m, 0)
+    limit, says = "over-voltage" if much else mid["limit"] or ("over-voltage" if over else None), []
+    most = bool(s["amps_max"] and mid["out"] > s["amps_max"] * 1.05 and s["cells"])
+    if over:
+        says.append(f"Up to {say(high)} V reach the servo. {'It is made for' if much else 'Its limit is'} {say(vmax)} V at most.")
+    if mid["stops"]:
+        says.append(f"They ask for {amp(min(amps, count * stall_amps(servo)[0]))} A. The {'regulator' if limit == 'regulator' else 'supply'} gives about {amp(mid['amps'] * groups)} A, "
+                    "then it limits or switches off and the servos reset.")
+    elif limit == "regulator":
+        says.append("The battery has too few volts for this regulator: it needs about 1.5 V more than it gives." if mid["volts"] < .97 * set_to(sup, servo) else "The regulator works at its limit and gets hot.")
+    elif limit == "battery":
+        says.append(f"Under this load the battery falls from {say(mid['open'])} to {say(max(0, mid['open'] - s['ohms'] * mid['out']))} V.")
+    elif limit == "wires":
+        says.append(f"The wires and contacts eat {say(mid['open'] - mid['volts'])} V.")
+    if most and not moment:
+        says.append(f"{amp(mid['out'] * groups)} A is more than this battery gives for long.")
+    if not mid["stops"]:
+        says.append(f"About {say(mid['volts'])} V at the servos, {say(100 * mid['strength'], 0)}% of the strength in our table.")
+    pair = lambda k: [rnd(min(bad[k], mid[k])), rnd(max(good[k], mid[k]))]
+    return dict(volts_at_servo=rnd(mid["volts"]), strength=rnd(mid["strength"]), amps=rnd(mid["amps"] * groups), battery_amps=rnd(mid["out"] * groups),
+                limit=limit or ("battery" if most and not moment else None), shuts_down=mid["stops"], minutes=short(time[1]),
+                range=dict(volts=pair("volts"), strength=pair("strength"), minutes=None if time[0] is None else [short(min(time)), short(max(time))]), says=says)
+
+
+FUSES = 3, 5, 7.5, 10, 15, 20, 25, 30, 40        # blade fuses that every car shop has
+
+
+def power_check(sup, servo, count, quick=None):
+    """Does this supply feed so many servos? quick: from quick_power. verdict: ok, tight, no, danger. fix: what helps, best first; battery safety is always among
+    the first two."""
+    stall, share = count * stall_amps(servo)[0], POWER["shares"]
+    q = quick or dict(stand=share["stand"] * stall, walk=[x * stall for x in share["walk"]], peak=[x * stall for x in share["peak"]])
+    high_peak = (q.get("peak") or q["walk"])[1]
+    stand, walk = under_load(sup, servo, count, q["stand"]), under_load(sup, servo, count, q["walk"][1])
+    start_up, all_stalled, peak = under_load(sup, servo, count, share["start"] * stall, True), under_load(sup, servo, count, math.inf), under_load(sup, servo, count, high_peak, True)
+    s, b, limit, dangers, fix = sup["source"], sup["between"], volts_limit(servo), [], []
+    lithium, regulated, straight = s["kind"] in ("lipo", "li-ion", "life"), b["kind"] in ("buck", "bec", "boost"), b["kind"] in ("straight", "breadboard")
+    high, name, sure = s["volts"][1] if straight else b["volts"] or 0, servo.get("name") or "this servo", " (our estimate)" if limit["basis"] == "estimate" else ""
+    full, vmax = stand["range"]["volts"][1], limit["volts"]
+    # before the robot stands almost nothing flows (5 to 10 mA per servo), and the servos get all volts, from a 9 V block too
+    over = high > MUCH * vmax
+    a_bit = not over and full > 1.03 * vmax
+    if over:
+        dangers.append(f"Too many volts: {say(high)} V {'when full' if straight and s['cells'] else 'from the supply' if straight else 'from the regulator'}, and {name} may get {say(vmax)} V at most{sure}. It can burn. Do not connect it like this.")
+    in_bread = "breadboard" in (b["kind"], b.get("also"))
+    if "arduino" in (b["kind"], b.get("also"), s["kind"]):
+        dangers.append(f"Servo current through the Arduino: it gives about {say(POWER['between']['arduino']['amps'])} A, the servos ask for {amp(q['walk'][1])} A and more. "
+                       "It resets, and its regulator or the USB port can break.")
+    board = POWER["between"]["breadboard"]["amps"]
+    if in_bread and q["walk"][1] > board:
+        dangers.append(f"A breadboard is good for about {say(board)} A. {amp(q['walk'][1])} A heats its contacts and can melt it.")
+    groups = max(1, count / sup["per"]) if sup["per"] else 1
+    if lithium and s["amps_max"] and walk["battery_amps"] > (1 if s["type"] == "li-ion false" else 1.2) * s["amps_max"] * groups:
+        dangers.append(f"Walking pulls {amp(walk['battery_amps'])} A out of a battery that is good for about {amp(s['amps_max'] * groups)} A. It gets hot and can swell or burn.")
+
+    down, weak = walk["shuts_down"] or peak["shuts_down"], walk["strength"] < .7 or stand["strength"] < .7
+    unlabeled = not s["cells"] and not s["label"]
+    blind = b["amps"] is None and regulated or unlabeled
+    at_once = start_up["shuts_down"] or start_up["strength"] < .5
+    close = (walk["strength"] < .85 or walk["range"]["strength"][0] < .5 or at_once or a_bit or blind or walk["minutes"] is not None and walk["minutes"] < 5 or walk["limit"] == "battery")
+    verdict = "danger" if dangers else "no" if down or weak else "tight" if close else "ok"
+
+    # what helps, best first
+    target = min(b["volts"], vmax) if not straight and b["volts"] and not over else min(vmax, servo["volts"] if servo["volts"] >= 6 else 6 if vmax > 6 else 5)
+    need, new_pack = max(3, math.ceil(min(1.5 * high_peak, stall) - 1e-9)), False
+    cells = 4 if target > 9 else 3 if target > 6.05 or need > 20 else 2
+    reg = f"a BEC or converter that gives {say(target)} V and {need} A for long{' (or two, each for half of the servos, their plus wires not joined)' if need > 10 else ''}"
+    meter = " Measure its volts before you connect a servo: new ones can be set to anything."
+    lipo = f"a {cells}S LiPo of about {max(1000, math.ceil(need * 1.2 * target / (3.6 * cells) / 10 / .5) * 500)} mAh and {reg}"
+    if over and s["kind"] == "9v":
+        new_pack = True
+        fix.append(f"Do not use a 9 V block for servos: too many volts at rest, far too few amps when they move. Use {lipo}.{meter}")
+    elif over and s["amps_max"] and not s["cells"] and s["volts"][1] * s["amps_max"] * .85 < target * high_peak:
+        fix.append(f"Use a supply that gives {say(target)} V and {need} A itself.")
+    elif over:
+        fix.append(f"Put {reg} between {'battery' if s['cells'] else 'supply'} and servos.{meter}")
+    if any("Arduino" in d for d in dangers):
+        fix.append("Give the servos their own supply. The Arduino shares only ground and signal with them.")
+    if in_bread:
+        fix.append("Solder thick wires (18 AWG or thicker) or use screw terminals for the servo power. Only signals may go through the breadboard.")
+    if not over and (down or weak or walk["limit"] == "battery" or s["kind"] in ("alkaline", "9v")):
+        if walk["limit"] == "regulator" and s["cells"] and s["volts_mid"] < (b["volts"] or servo["volts"]) + 1.6 and not walk["shuts_down"]:
+            fix.append("Use a battery with one more cell in a row, or a regulator that works with less difference between input and output.")
+        elif regulated and "regulator" in (walk["limit"], peak["limit"]):
+            fix.append(f"Use {reg}. Count on 40 to 70% of the amps printed on cheap boards.{meter}")
+        elif not (s["kind"] == "lipo" and s["cells"] >= cells) or walk["limit"] == "battery":
+            new_pack = True
+            fix.append(f"Use {lipo}.{meter}")
+    if verdict == "tight" and regulated and b["kind"] != "boost" and s["cells"] and s["volts"][0] < (b["volts"] or max(set_to(sup, servo), min(6, vmax))) + 1.5:
+        fix.append("One more cell in a row helps: a regulator wants 1.5 to 2 V more at its input than it gives, also when the battery is nearly empty.")
+    if s["kind"] == "alkaline" and not over:
+        fix.append(f"Quick help: NiMH cells in the same holder. They hold their volts far better, but start at {say(1.4 * s['cells'])} V, not {say(1.6 * s['cells'])}.")
+    if blind:
+        fix.append(f"Find out how many amps your {'supply' if unlabeled else 'regulator'} gives. You need about {need} A.{meter if regulated and not b['volts'] else ''}")
+    if verdict != "ok" and not over and start_up["limit"] and at_once:
+        fix.append("Start the servos one after another, 0.1 to 0.2 s apart, and feed the Arduino from its own supply, with ground joined, so that it does not reset.")
+    if a_bit:
+        fix.append(f"Up to {say(full)} V when full is over the {say(vmax)} V limit of {name}{sure}. It can run hot and fail early. A regulator avoids it.")
+    # the page shows two or three lines, and the battery is what can start a fire: always among them, also when it is us who say "use a LiPo"
+    if lithium or new_pack or s["type"].endswith(" sub-C"):
+        through = not straight or over or new_pack
+        amps = high_peak / groups * (target / ((3.75 * cells if new_pack else s["volts_mid"]) * .85) if through else 1)
+        fuse, type_ = next((f for f in FUSES if f >= 1.5 * amps), None), "lipo" if new_pack else s["kind"]
+        wire = next((g for g in (22, 20, 18, 16, 14, 12) if POWER["wires"]["awg"][str(g)][1] >= max(fuse or math.inf, 1.25 * high_peak / groups)), None)
+        kind = {"lipo": "LiPo", "li-ion": "Li-ion", "life": "LiFe"}.get(type_)
+        care = ("A LiPo needs care: " if new_pack else "Battery safety: ") + (f"a fuse of about {say(fuse)} A close to its plus side, power wires of {wire} AWG or thicker" if wire
+                                                                             else "split the servos into groups, each with its own fuse and thick wires")
+        care += f", stop at {'2.8' if type_ == 'life' else '3.3'} V per cell. Charge it only with a {kind} charger, and stay with it." if kind else ". A short circuit can melt its wires."
+        fix.insert(1, care + (" Join packs or cells side by side only when they are the same type and equally full." if s["parallel"] > 1 and not new_pack else ""))
+
+    share_, at, who = say(100 * walk["strength"], 0), f"about {say(walk['volts_at_servo'])} V at the servos", "regulator" if "regulator" in (walk["limit"], peak["limit"]) else "supply"
+    if over or dangers and b["kind"] != "straight":
+        why = dangers[0] + (" It is also too weak when the robot walks." if over and (down or weak) else "")
+    elif stand["shuts_down"]:
+        why = f"The {who} gives up when the robot only stands: the servos ask for {amp(q['stand'])} A."
+    elif down:
+        why = f"The {who} gives up when the robot walks: the servos ask for {amp(q['walk'][1] if walk['shuts_down'] else high_peak)} A at times."
+    elif dangers:
+        why = dangers[0]
+    elif weak and not walk["limit"]:
+        why = f"Too few volts for {name}: it needs {say(servo['volts'])} V for the strength in our table, and walking leaves {at}, {share_}%."
+    elif weak:
+        why = f"This supply is too weak: walking leaves {at}, {share_}% of their strength."
+    elif verdict == "ok":
+        why = f"Enough: {at} while it walks."
+    elif blind and walk["strength"] >= .85:
+        why = f"Enough if the {'supply' if unlabeled else 'regulator'} gives {need} A. We do not know that."
+    elif walk["strength"] < .85:
+        why = f"It is tight: walking leaves {at}, {share_}% of their strength."
+    elif at_once:
+        why = f"Enough to walk, with {at}, but not when all servos start at once."
+    elif a_bit:
+        why = f"Enough, with {at}, but {say(full)} V when full is more than {name} should get."
+    elif walk["minutes"] is not None and walk["minutes"] < 5:
+        why = f"Enough, with {at}, but only for about {say(walk['minutes'], 0)} minutes."
+    elif s["cells"]:
+        why = f"It works with a good and full battery, with {at}. A weak or empty one is not enough."
+    else:
+        why = f"Just enough, with {at}, if the supply gives what its label says. Many do not."
+    return dict(stand=stand, walk=walk, start_up=start_up, all_stalled=all_stalled, verdict=verdict, why=why, dangers=dangers, fix=fix, unsure=sup.get("unsure") or [])
+
+
 # ------------------------------------------------------------------ limits: how heavy may it be? Only standing, no training
 
 # border: standing load up to which a race is worth the time, from training 64 robots: references/limits.md. The rest is how finely to look.
-LIMITS = dict(border=.40, copies=(1.0, .7, .5, .3), legs=(.6, .8, 1.0, 1.2, 1.4, 1.6), step=1.4, fine=1.02, load_fine=1.1, rounds=12)
-# Average torque of all servos as a share of what they have, over a walk and at its hardest moment: from most of the walks that passed the exam.
-QUICK = dict(walk=(.10, .20), peak=(.18, .34), walks=0, bodies=8)
+LIMITS = dict(border=.37, copies=(1.0, .7, .5, .3), legs=(.6, .8, 1.0, 1.2, 1.4, 1.6), step=1.4, fine=1.02, load_fine=1.1, rounds=12)
+# Average torque of all servos as a share of what they have, over a walk and at its hardest moment: the middle 80% of those walks of the 64 that passed the exam.
+QUICK = dict(walk=(.14, .22), peak=(.24, .43), walks=51, bodies=8)
 
 
 def leg_limbs(source):
@@ -2121,6 +2843,159 @@ def longer_legs(source, k):
             for part, keys in [(x, ("from", "to"))] + [(y, ("at", "from", "to")) for y in sits]:
                 part.update({key: [v * k for v in part[key]] for key in keys if key in part})
     return r
+
+
+PLACES = {2: ("front", "back"), 3: ("front", "mid", "back"), 4: ("front", "second", "third", "back"), 5: ("front", "second", "third", "fourth", "back")}
+
+
+def leg_pairs(source):
+    """The pairs of legs, front to back, if all are alike: then there can be more or fewer of them. The same as legPairs in web/body.js."""
+    turns = lambda axis: "level" if isinstance(axis, list) and abs(axis[2]) < 1e-3 else axis        # each leg may lift in its own direction
+    used, like = {l["on"] for l in source["limbs"] if l.get("on")}, lambda l: [(turns(k["axis"]), "to" in k, "foot" in k) for k in l["links"]]
+    legs = [l for l in source["limbs"] if l.get("mirror") and not l.get("on")]
+    if len(legs) < 2 or any(like(l) != like(legs[0]) or any(f"{l['name']}{k}" in used for k in range(len(l["links"]))) for l in legs):
+        return []
+    return sorted(legs, key=lambda l: -l["at"][0])
+
+
+def with_legs(source, n):
+    """The same robot on n pairs of legs, evenly between the first and the last, with a longer body if they need the room. The same as `pairs` in web/body.js,
+    so that a link from the page and the command line mean the same robot."""
+    o = copy.deepcopy(source)
+    legs = leg_pairs(o)
+    m, r4 = len(legs), lambda v: rnd(v, 4)
+    if not legs or n not in PLACES:
+        raise Problem(f"{source.get('name', 'this robot')} cannot have {2 * n:g} legs: 4, 6, 8 or 10, and only for a body whose legs are all alike")
+    n = int(n)
+    if n == m:
+        return o
+    long, mix = max(1, (n - 1) / (m - 1) * .8), lambda a, b, u: [r4(v * (1 - u) + w * u) for v, w in zip(a, b)]
+    rest, made = [l for l in o["limbs"] if l not in legs], []
+    taken = {l["name"] for l in rest}
+    names = PLACES[n] if not taken & set(PLACES[n]) else [f"pair{i + 1}" for i in range(n)]
+    for i in range(n):
+        x = i / (n - 1) * (m - 1)
+        k = min(m - 2, int(x))
+        a, b, u = legs[k], legs[k + 1], x - k
+        l = copy.deepcopy(a if u < .5 else b)
+        l["name"], l["at"] = names[i], mix(a["at"], b["at"], u)
+        l["at"][0] = r4(l["at"][0] * long)
+        for q, f, g in zip(l["links"], a["links"], b["links"]):
+            q.update({key: mix(f[key], g[key], u) for key in ("to", "from", "axis") if isinstance(f.get(key), list) and isinstance(g.get(key), list)})
+        made.append(l)
+    first = min(o["limbs"].index(legs[0]), len(rest))
+    o["limbs"] = rest[:first] + made + rest[first:]
+    big = max((s for s in o["body"] if isinstance(s.get("size"), list)), key=lambda s: math.prod(s["size"]), default=None)
+    if long > 1 and big:
+        half, c = big["size"][0] / 2, big.get("at", [0])[0]
+        for s in o["body"]:
+            if s is not big and "at" in s:                   # what sits at an end stays there
+                x = s["at"][0] - c
+                s["at"][0] = r4(s["at"][0] + math.copysign((long - 1) * half, x) if abs(x) > .5 * half else c + x * long)
+        big["size"][0] = r4(big["size"][0] * long)
+    return o
+
+
+# Legs out to the side, as spiders and hexapods have them: there the length of a leg says little. What counts is how far out the foot stands from the servo that
+# lifts it: that is the lever the weight pulls on. `lifting`, `spread`, `feet_at` and `planted` do the same as in web/body.js, so that page and command line agree.
+
+def lifting(limb):
+    """A leg that stands out to the side: its first servo swings it, on a short level piece, the others lift it about one level axis. dict(swing, links: the lifting
+    ones, side: the level direction across that axis, out: how far the foot stands from the servo that lifts it, m), or None."""
+    swing, *links = limb["links"] if limb.get("mirror") and limb.get("links") else [{}]
+    axis = links[0]["axis"] if links else None
+    a = axis if isinstance(axis, list) else {"roll": (1, 0, 0), "pitch": (0, 1, 0)}.get(axis)
+    if swing.get("axis") != "yaw" or "to" in swing and abs(swing["to"][2]) > .3 * math.hypot(*swing["to"]) or not a or abs(a[2]) > .05 * math.hypot(*a) or any("to" not in k or k["axis"] != axis for k in links):
+        return None
+    n = math.hypot(a[0], a[1])
+    way = sum((k["to"][1] * a[0] - k["to"][0] * a[1]) / n for k in links)
+    k = (-1 if (way or swing.get("to", (0, 0, 0))[1]) < 0 else 1) / n
+    return dict(swing=swing, links=links, side=(-a[1] * k, a[0] * k), out=abs(way))
+
+
+def spread(source):
+    """How far out the feet stand from the servos that lift them, along the floor, m. 0 if the legs are under the body."""
+    return max((l["out"] for l in map(lifting, source["limbs"]) if l), default=0.0)
+
+
+def feet_at(source, out):
+    """The same robot with its feet so far out. The legs stay as long as they are and the body as high as it is, only the angles change, as on the bench. Where the
+    legs do not reach that far the body comes down, to half at the most, and from there on the legs get longer."""
+    was, o, r4 = spread(source), copy.deepcopy(source), lambda v: rnd(v, 4)
+    if not was or abs(out - was) < 1e-4:
+        return source
+    for l in filter(None, map(lifting, o["limbs"])):
+        links, side, y = l["links"], l["side"], l["out"] * out / was
+        at, drop = lambda k: k["to"][0] * side[0] + k["to"][1] * side[1], -sum(k["to"][2] for k in links)
+        size = lambda k: math.hypot(at(k), k["to"][2])
+
+        def grow(q):
+            for k in links if q > 1 else ():
+                k.update({f: [r4(v * q) for v in k[f]] for f in ("to", "from") if f in k})
+
+        def move(k, p, z):
+            d = p - at(k)
+            k["to"] = [r4(k["to"][0] + d * side[0]), r4(k["to"][1] + d * side[1]), r4(z)]
+        if len(links) > 2:                                   # too many joints for one answer
+            grow(y / l["out"])
+            continue
+        a, b = links[0], links[1] if len(links) > 1 else None
+        knee, share = -1 if b and at(a) * drop + a["to"][2] * l["out"] < 0 else 1, .97 if b else 1          # the knee stays on its side, and never gets straight
+        grow(math.hypot(y, .5 * drop) / (share * (size(a) + (size(b) if b else 0))))
+        A, B = size(a), size(b) if b else 0
+        low = math.sqrt(max(0, (share * (A + B)) ** 2 - y ** 2))
+        h = min(drop, low) if b else low
+        d = math.hypot(y, h)
+        if not b:
+            move(a, y, -h)
+            continue
+        t = math.atan2(-h, y) + knee * math.acos(min(1, max(-1, (A * A + d * d - B * B) / (2 * A * d))))
+        p, z = A * math.cos(t), A * math.sin(t)
+        move(a, p, z)
+        move(b, y - p, -h - z)
+    return o
+
+
+def planted(source):
+    """For the question whether it stands as somebody built it: its feet stay where they are. `_ease` pulls feet in as long as every joint keeps room for a step;
+    a swinging servo close to its end has none, and standing does not load that servo."""
+    o = copy.deepcopy(source)
+    for l in filter(None, map(lifting, o["limbs"])):
+        a, b = l["swing"].get("range", (-45, 45))
+        l["swing"]["range"] = [a, rnd(-.16 * a, 4)] if -a > b else [rnd(-.16 * b, 4), b]
+    return o
+
+
+def upper_lower(source):
+    """The longest leg as people measure it, m: upper plus lower leg, without a first piece that only goes out to the side. `leg_length` counts that piece too.
+    `measure` in web/body.js."""
+    best = 0.0
+    for l in source["limbs"]:
+        links = [k for k in l["links"] if "to" in k] if l.get("mirror") else []
+        while len(links) > 1 and links[0]["axis"] != links[-1]["axis"] and abs(links[0]["to"][2]) < .3 * math.hypot(*links[0]["to"]):
+            links = links[1:]
+        best = max(best, sum(math.hypot(*k["to"]) for k in links))
+    return best or leg_length(source)
+
+
+def fitted(source, ref):
+    """A built-in body in the size of its servos, until somebody gives a size. Nobody builds a hexapod with 19 cm legs on 9 g servos: on the small ones it comes with legs
+    and body of two thirds, on the big ones half as large again. The same as `fitted` in web/body.js, with its reasons."""
+    tiny = lambda s: servo(s or "MG996R")["mass"] < .03
+    if tiny(source.get("servo")) == tiny(ref):
+        return source
+    size, load = (.68, .45) if tiny(ref) else (1.5, 2)
+    o, r4 = copy.deepcopy(source), lambda v: rnd(v, 4)
+    grow = lambda d, *keys: d.update({k: [r4(v * size) for v in d[k]] if isinstance(d[k], list) else r4(d[k] * size) for k in keys if k in d})
+    for l in o["limbs"]:
+        grow(l, "at")
+        for k in l["links"]:
+            grow(k, "to", "from")
+    for x in o["body"]:
+        grow(x, "size", "at", "to", "from", "radius", "length", "width")
+        if not x.get("ghost"):
+            x.update(mass=r4(x["mass"] * load)) if "mass" in x else x.update(density=r4(x.get("density", PRINTED) * load))
+    return o
 
 
 def heavier_trunk(source, k):
@@ -2192,6 +3067,7 @@ class Scales:
         M = self.sim.run(None, seconds, models=W, starts=np.array(starts), policy=policy, path=True, low=-1)
         end = M["path"][:, -1]
         ok = ~M["fell"] & (end[:, 2] >= E["held"] * np.array(tall)) & (end[:, 4] > E["level"])
+        ok &= M["drag"] < .5                                 # a low trunk that lies on the floor: then the floor carries it, whatever it weighs
         return ok.reshape(-1, 2).all(1), (M["torque_rms"] / self.r.full).reshape(len(jobs), 2, -1).max(1)
 
     def limit(self, strength=1.0, near=()):
@@ -2241,15 +3117,16 @@ def sized(source, servo_name=None, total=None, leg=None):
     if not total:
         return r, None
     now = Robot(r)
-    trunk = weights(now)["trunk"]
+    trunk = Robot(heavier_trunk(r, 2)).mass - now.mass       # what gets heavier: not the decoration, and a battery drawn as decoration weighs something too
     bare = now.mass - trunk
     return heavier_trunk(r, max(total - bare, .001) / trunk), bare if total < bare else None
 
 
-def limits_say(r, out, bare):
-    """The answer in plain sentences. holds and race are limits of standing: no sentence may promise a walk."""
+def limits_say(r, out, bare, strength=1.0):
+    """The answer in plain sentences. holds and race are limits of standing: no sentence may promise a walk. strength: what a weak supply leaves the servos."""
     kg = lambda x: f"{x:.2f} kg" if x < 10 else f"{x:.1f} kg"
     n, m, cm = f"{r.nu} {out['servo']}" if out["servo"] in SERVOS else f"{r.nu} servos ({out['servo']})", out["max_kg"], f"{out['leg'] * 100:.0f} cm"
+    n += "" if strength == 1 else f", with {strength:.0%} of their torque,"
     if m["holds"] is None:
         return [f"{n} cannot hold up this robot with {cm} legs, however light its body is: servos and legs alone weigh {kg(bare)}. Shorter legs or stronger servos."]
     first = f"In simulation {n} hold this robot up to {kg(m['holds'])} in all with {cm} legs. Yours, at {kg(r.mass)}, " + dict(
@@ -2264,9 +3141,11 @@ def limits_say(r, out, bare):
     return says
 
 
-def limits(robot, servo_name=None, legs=None, threads=None, progress=None):
+def limits(robot, servo_name=None, legs=None, threads=None, progress=None, strength=1.0):
     """How heavy may this robot be on these servos? Only its standing is simulated, nothing learns. robot: a robot.json as a dict, or a Robot made of one.
-    legs: leg lengths for the chart, m. progress: called with the answer so far, the point for this robot first. The keys: references/limits.md. It never says that a robot walks."""
+    legs: leg lengths for the chart, m. progress: called with the answer so far, the point for this robot first. strength: the share of their torque that a weak
+    supply leaves the servos (limits_fed works it out); it changes `level`, `load` and `says`, not the limits. The keys: references/limits.md. It never says that a
+    robot walks."""
     source = robot.source if isinstance(robot, Robot) else robot
     if not isinstance(source, dict):
         raise Problem("limits needs a robot.json: in a MuJoCo or URDF file it is not clear what is leg, servo or trunk. Use `check` or `walk` for it")
@@ -2276,21 +3155,22 @@ def limits(robot, servo_name=None, legs=None, threads=None, progress=None):
         raise Problem("fewer than two feet reach the floor, so there is nothing that could carry it")
     L, own, kg = LIMITS, leg_length(source), lambda x: None if x is None else round(x, 3)
     sc = Scales(r, threads)
-    ok, load = sc.test([(r.mass, 1.0)])
+    ok, load = sc.test([(r.mass, strength)])
     holds, race = sc.limit()
-    k, name = int(load[0].argmax()), max(r.names, key=lambda n: [r.servos[m]["name"] for m in r.names].count(r.servos[n]["name"]))
-    level = "sinks" if not ok[0] or holds is None else "race" if race and r.mass <= race else "doubtful"
+    h, q = (holds, race) if strength == 1 else sc.limit(strength)
+    k, name = int(load[0].round(4).argmax()), max(r.names, key=lambda n: [r.servos[m]["name"] for m in r.names].count(r.servos[n]["name"]))
+    level = "sinks" if not ok[0] or h is None else "race" if q and r.mass <= q else "doubtful"
     s = r.servos[name]
     out = dict(servo=s["name"], basis=s.get("basis", "yours"), mass=kg(r.mass), leg=round(own, 4), level=level, load=round(float(load[0, k]), 3), joint=r.names[k],
                max_kg=dict(holds=kg(holds), race=kg(race)), copies=[dict(strength=1, holds=kg(holds), race=kg(race))], chart=[])
-    out["says"] = limits_say(r, out, sc.bare)
+    out["says"] = limits_say(r, dict(out, max_kg=dict(holds=kg(h), race=kg(q))), sc.bare, strength)
     here = dict(leg=round(own, 4), holds=kg(holds), race=kg(race), bare=kg(sc.bare))
     tell = lambda: progress and progress(copy.deepcopy(out))
     tell()
     near = lambda h, q, x: [v * x * y for v in (h, q) if v for y in (.85, 1.0, 1.18)]
-    for strength in L["copies"][1:]:
-        a, b = sc.limit(strength, near(holds, race, strength)) if holds else (None, None)
-        out["copies"].append(dict(strength=strength, holds=kg(a), race=kg(b)))
+    for weak in L["copies"][1:]:
+        a, b = sc.limit(weak, near(holds, race, weak)) if holds else (None, None)
+        out["copies"].append(dict(strength=weak, holds=kg(a), race=kg(b)))
     tell()
     sc.close()
     want = sorted(legs or [own * x for x in L["legs"]])
@@ -2333,6 +3213,57 @@ def quick_power(robot, servo_name=None, threads=None):
     if not ok[0]:
         notes.append("It cannot stand on these servos, so the figures for standing and walking mean little.")
     return dict(volts=v, stand=round(stand, 2), walk=walk, peak=peak, stall=round(stalled, 1), regulator=regulator, cells=cells_for(v), notes=notes)
+
+
+def holds_at(copies, share, what="holds"):
+    """The heaviest total that holds with this share of the strength (what="race": that is worth a race), from the copies of limits(): straight lines between
+    them, and below the weakest one down to nothing."""
+    at = sorted([(c["strength"], c[what] or 0.0) for c in copies] + [(0.0, 0.0)])
+    return float(np.interp(share, *zip(*at)))
+
+
+def fed_level(out, stand, walk, level=None):
+    """The level if so much of the strength is left while it stands, and while it walks. "drops": it stands, and goes down when it walks.
+    level: what the simulation says about standing with `stand`, where that was asked; else the limits of the copies tell."""
+    carries = lambda share, what="holds": share > 0 and holds_at(out["copies"], share, what) * 1.001 >= out["mass"]
+    level = level or ("sinks" if not carries(stand) else "race" if carries(stand, "race") else "doubtful")
+    if level != "sinks" and walk < .97 * stand and not carries(walk):
+        return "drops"
+    return "doubtful" if level == "race" and not carries(walk, "race") else level
+
+
+def with_supply(out, check, peak):
+    """Servos and supply together. out: limits() at the strength that is left while it stands, check: power_check, peak: under_load at the hardest moment of the walk.
+    level: sinks, drops, doubtful or race; alone: the same if the volts did not fall; bad_example and good_example: with a poor and with a very good supply of this name.
+    The page does the same sum: `judge` in web/ask.js."""
+    # below half of its strength a servo counts as off, because the chip inside stops: hexapods with 18 strong servos on 4 AA went down in the forum too. Half is our choice
+    alive = lambda strength: 0.0 if strength < .5 else min(1.0, strength)
+    left = lambda x: 0.0 if x["shuts_down"] else alive(x["strength"])                       # a supply that gives up leaves nothing: the servos reset
+    level = "sinks" if not left(check["stand"]) else fed_level(out, left(check["stand"]), left(check["walk"]), out["level"])
+    level = "drops" if peak["shuts_down"] and level != "sinks" else "doubtful" if level == "race" and check["verdict"] == "no" else level
+    ends, rank = [fed_level(out, *(alive(check[k]["range"]["strength"][i]) for k in ("stand", "walk"))) for i in (0, 1)], ["sinks", "drops", "doubtful", "race"].index
+    return dict(level=level, alone=fed_level(out, 1, 1), bad_example=min(level, ends[0], key=rank), good_example=max(level, ends[1], key=rank))
+
+
+def limits_fed(robot, supply, legs=None, threads=None, progress=None):
+    """limits() on a battery, together with quick_power(). supply: from find_supply. Amps pull the volts down, a servo loses strength with its volts, and the robot
+    sinks. Standing asks for few amps and walking for many, so one that stands can still go down. Two keys more than limits(): `power` and `supply`. `max_kg`,
+    `copies` and `chart` stay what the servos hold when the volts do not fall."""
+    r = robot if isinstance(robot, Robot) else Robot(robot)
+    power, names = quick_power(r, threads=threads), [r.servos[n]["name"] for n in r.names]
+    if not power:
+        return dict(limits(r, None, legs, threads, progress), power=None, supply=dict(read=supply["read"], unsure=supply["unsure"], verdict=None))
+    s = r.servos[r.names[names.index(max(names, key=names.count))]]
+    c, peak = power_check(supply, s, r.nu, power), under_load(supply, s, r.nu, power["peak"][1], True)
+    out = limits(r, None, legs, threads, progress, min(1.0, c["stand"]["strength"]))
+    told = lambda x, k: None if x["shuts_down"] else x["range"][k]           # when it gives up, nobody knows the volts
+    moment = lambda x: dict(amps=x["amps"], limit=x["limit"], shuts_down=x["shuts_down"], volts=told(x, "volts"), strength=told(x, "strength"), minutes=told(x, "minutes"))
+    fed = with_supply(out, c, peak)
+    out.update(level="sinks" if fed["level"] == "drops" else fed["level"], power=power, supply=dict(
+        read=supply["read"], kind=supply["source"]["kind"], unsure=c["unsure"], others=[x["read"] for x in supply["others"]], verdict=c["verdict"],
+        gives_up=c["why"] if c["walk"]["shuts_down"] or peak["shuts_down"] else None, dangers=c["dangers"], fix=c["fix"], **fed,
+        stand=moment(c["stand"]), walk=moment(c["walk"]), peak=moment(peak), start_up=moment(c["start_up"]), all_stalled=moment(c["all_stalled"])))
+    return out
 
 
 # ------------------------------------------------------------------ what comes out
@@ -3711,8 +4642,9 @@ def parts(robot, gait, res):
                 ("Controller with a second serial port: ESP32, Mega or Teensy", 1, "an Uno has only one, and it needs that for USB")]
     if kind == "dynamixel":
         buy += [("Controller: OpenRB-150", 1, "not an Uno or Mega with a DYNAMIXEL Shield: this sketch needs a second serial port")]
-    if kind == "hiwonder":
-        buy += [("Hiwonder bus servo controller board", 1, "itwalks has no sketch for this bus: the gait is in `controller.py`, the rest you write yourself")]
+    if kind not in ("pwm", "mixed", "feetech", "dynamixel"):
+        buy += [("Hiwonder bus servo controller board" if kind == "hiwonder" else "The servo maker's board or adapter for this bus", 1,
+                 "itwalks has no sketch for this bus: the gait is in `controller.py`, the rest you write yourself")]
     if imu:
         buy += [("MPU6050 motion sensor", 1, "the sketch does not start without it, and lets the servos go after a fall; mount it flat in the trunk: x forward, y left, z up")]
     if p:
@@ -3731,7 +4663,7 @@ def parts(robot, gait, res):
         buy += [("Supply for the servos", len(volts) or 1, f"{v}; no current estimate for this mix of servos: add up the stall currents on their data sheets")]
     buy += [("5 V supply for the controller", 1, "a small regulator of its own (1 A), so that a servo jerk cannot reset it"),
             ("Bluetooth serial module (HC-05)", "optional", "to steer from a phone")]
-    if kind in ("feetech", "dynamixel", "hiwonder"):
+    if kind not in ("pwm", "mixed"):
         where = [(j, "bus", f"id {i + 1}") for i, j in enumerate(robot.names)]
         order = ("Give the servos their ids one at a time, before they go into the robot: new ones all have the same id.",
                  "Chain the servos on the three-wire bus, one short chain per leg if your board has enough sockets."
@@ -3767,7 +4699,7 @@ def parts(robot, gait, res):
                   + (f" In the simulation it still walked with {res['spare_kg'] * 1000:.0f} g more on the trunk." if res.get("spare_kg") else ""), ""]
     lines += servo_test_steps(robot, res)
     lines += ["## Which servo goes where", "", "The end of the name: L is left, R is right. The number counts the joints of a limb from the trunk outwards.", "",
-              "| Joint | Servo | " + ("Bus |" if kind in ("feetech", "dynamixel") else "Board |") + " Place |", "|---|---|---|---|",
+              "| Joint | Servo | " + ("Board |" if kind in ("pwm", "mixed") else "Bus |") + " Place |", "|---|---|---|---|",
               *(f"| {j} | {sv[j]['name']} | {b} | {c} |" for j, b, c in where), "", "## Wiring", ""]
     steps = ["Battery plus to the fuse, then the switch, then the regulator input. Battery minus straight to the regulator.", *order]
     if imu:
@@ -3790,19 +4722,26 @@ def parts(robot, gait, res):
     return "\n".join(lines) + "\n"
 
 
+ON_PAGE = {"dog": "dog12", "hexapod": "hexapod18"}       # built-in bodies that have another name in the links of the page
+
+
 def load_robot(ref, terrain="flat", servo_name=None, test=None):
-    p = Path(ref)
+    p, legs = Path(ref), None
     if not p.is_file():                 # a folder called `dog` must not hide the built-in dog
-        built = HERE.parent / "robots" / f"{ref}.json"
+        ref = next((ours for ours, theirs in ON_PAGE.items() if theirs == str(ref).lower()), ref)
+        legs = re.fullmatch(r"(.+)-(\d+)legs", str(ref))
+        built = HERE.parent / "robots" / f"{legs[1] if legs else ref}.json"
         if not built.exists():
             names = sorted(q.stem for q in (HERE.parent / "robots").glob("*.json"))
-            raise Problem(f"no file {ref!r}. Built-in robots: {', '.join(names)}")
+            raise Problem(f"no file {ref!r}. Built-in robots: {', '.join(names)}; with another number of legs: spider-4legs")
         p = built
     if p.suffix == ".json":
         try:
             src = json.loads(p.read_text(encoding="utf-8-sig"))
         except json.JSONDecodeError as e:
             raise Problem(f"{p}: not valid JSON: {e}")
+        if legs:
+            src = {**with_legs(src, int(legs[2]) / 2), "name": str(ref)}
         if test:
             src.update({"servo_test": test}, **({"servo": servo_name} if servo_name else {}))
         try:
@@ -4022,43 +4961,202 @@ def servo_numbers(s):
     return out
 
 
-def cmd_limits(a):
-    base = load_robot(a.robot)
+def feet_chart(source, here, threads=None):
+    """The chart for legs that stand out to the side: the same legs, feet closer in and further out. here: dict(feet, holds, race, bare) of this robot. `feetChart` on the page."""
+    rows, kg = [here], lambda x: None if x is None else round(x, 3)
+    for side in ((1.3, 1.6), (.8, .65, .5)):
+        last = here
+        for x in side:                                       # outwards from this robot: the neighbor tells where to look
+            feet = here["feet"] * x
+            sc = Scales(Robot(planted(feet_at(source, feet))), threads)
+            a, b = sc.limit(1.0, [v * last["feet"] / feet * y for v in (last["holds"], last["race"]) if v for y in (.85, 1.0, 1.18)])
+            sc.close()
+            # never promise that a robot holds more with its feet further out
+            pick = (lambda new, old: None if None in (new, old) else min(new, old)) if x > 1 else (lambda new, old: max(new or 0, old or 0) or None)
+            last = dict(feet=round(feet, 4), holds=kg(pick(a, last["holds"])), race=kg(pick(b, last["race"])), bare=kg(sc.bare))
+            rows.append(last)
+    return sorted(rows, key=lambda c: c["feet"])
+
+
+def lever(robot, joint):
+    """How far the foot stands out from the shaft of this joint, seen from above, m: the lever that the weight pulls on. The feet may be pulled in, see `stance`."""
+    return max((float(abs(J[2, robot.names.index(joint)])) for J in robot.jac), default=0.0)
+
+
+def preset(name):
+    """What references/presets.json says about a robot that somebody else published, or None."""
+    f = HERE.parent / "references" / "presets.json"
+    return next((x for x in json.loads(f.read_text(encoding="utf-8"))["presets"] if x["id"] == name), None) if f.is_file() else None
+
+
+def to_buy(s, power, supply=None):
+    """One voltage and one current for the shop. A servo's numbers are for 4.8 V, say, and everybody feeds it 6: say what that changes. The page: `regulator` in ask.js."""
+    most, amps = volts_limit(s)["volts"], power["regulator"]
+    volts = min(most, s["volts"] if s["volts"] >= 6 else 6 if most > 6 else 5)
+    advice = next((m for m in (re.search(r"gives ([\d.]+) V and ([\d.]+) A", x) for x in (supply or {}).get("fix", [])) if m), None)
+    if advice:
+        volts, amps = float(advice[1]), float(advice[2])
+    k = volts / s["volts"]
+    more = math.floor(10 * (k - 1) + 1e-9) * 5               # half of what the volts promise, as measured servos do
+    return dict(volts=volts, amps=amps, note=f"At {volts:g} V these servos are about {more}% stronger than at {s['volts']:g} V, and stalled they pull up to {power['stall'] * k:.0f} A." if more > 0 else "")
+
+
+def ask_link(name, s, total=None, leg=None, power=None, feet=None):
+    """The same question on the page, to send to somebody: .../#ask=dog12,MG996R@70%,2kg,14cm,4+AA. name: a built-in body, s: its servo. feet: instead of a leg length
+    how far out they stand, 12cm+out. As `askHash` in web/ask.js."""
+    m = re.fullmatch(r"(.+)(-\d+legs)", name)
+    body = ON_PAGE.get(name) or (ON_PAGE.get(m[1], m[1]) + m[2] if m else name)
+    known, share = s["name"] in SERVOS, moves(s) / moves(servo(s["name"])) if s["name"] in SERVOS else 1
+    parts = [body, (s["name"] if known else f"{rnd(moves(s) / KG_CM, 1):g}kg") + (f"@{share:.0%}" if abs(share - 1) > .004 else ""), f"{rnd(total, 3):g}kg" if total else "",
+             f"{rnd(100 * feet, 1):g}cm+out" if feet else f"{rnd(100 * leg, 1):g}cm" if leg else "",
+             urllib.parse.quote(" ".join(re.sub(r"\s*,\s*", ", ", power).split()), safe="!~*'()").replace("%20", "+") if power else ""]
+    while not parts[-1]:
+        parts.pop()
+    return "https://abdumutalipabay0.github.io/itwalks/#ask=" + ",".join(parts)
+
+
+OURS = {"weight": ("The weight", "--weight (kg, everything together)"), "leg length": ("The leg length", "--leg (m, upper plus lower leg)"),
+        "feet": ("How far out the feet stand", "--feet (m, along the floor from a foot to the servo that lifts its leg)")}
+LEVELS = dict(sinks="it sinks", drops="it stands, but goes down when it walks", doubtful="it stands, but has little left for walking", race="it stands, and walking is worth a try")
+
+
+def supply_says(s):
+    """What the supply does to this robot. Volts and strength come as a range: cells of the same name differ that much."""
+    span = lambda x, wide, coarse, fine: " to ".join(dict.fromkeys(f"{round(v / k) * k:.3g}" for k in [coarse if x[1] - x[0] > wide else fine] for v in x))
+    left = lambda u: f"{span(u['volts'], 1, .5, .1)} V reach the servos, {span([100 * v for v in u['strength']], 10, 5, 1)}% of the strength we count"
+    first, worse, standing = f"Supply: {s['read']}.", s["level"] != s["alone"], s["level"] == "sinks"
+    if s["alone"] == "sinks":
+        return [first + " It makes no difference: the servos are too weak on any supply."]
+    if s["gives_up"]:
+        first += f" {s['gives_up']}"
+    elif worse:
+        first += f" On this {LEVELS[s['level']]}: {'just standing' if standing else 'when it walks'}, {left(s['stand' if standing else 'walk'])}."
+    elif not s["dangers"]:
+        first += f" When it walks, {left(s['walk'])}."
+    if s["bad_example"] == s["good_example"]:
+        return [first]
+    bad, good = (("a regulator that falls short of its label", "one that really gives its amps") if "regulator" in (s["walk"]["limit"], s["peak"]["limit"]) else
+                 ("a poor one", "a good one") if s["kind"] in POWER["supplies"] else ("weak or nearly empty cells", "good and full ones"))
+    return [first, f"Supplies with the same name differ, and here that decides. With {bad} {LEVELS[s['bad_example']]}. With {good} {LEVELS[s['good_example']]}."]
+
+
+def cm(x):
+    return f"{100 * x:.1f}".removesuffix(".0") + " cm"
+
+
+def limits_tell(out, count, volts, bare, legs):
+    """The answer of the command in plain sentences. Two limits, never one: what holds standing still is far more than what can walk. No sentence may promise a walk."""
+    kg = lambda x: f"{round(100 * x) * 10} g" if x < .995 else f"{x:.1f} kg"
+    s, m, number = out.get("supply") or {}, out["max_kg"], re.fullmatch(r"([\d.]+ kg cm) servo", out["servo"])
+    alone, size = s.get("alone", out["level"]), f"with its feet {cm(out['feet'])} out" if "feet" in out else f"with {cm(out['leg'])} legs"
+    who = (f"{count} servos of {number[1]}" if number else f"{count} {out['servo']}" if out["servo"] in SERVOS else f"{count} of these servos") + (f" at {volts:g} V" if volts and not s else "")
+    says = [*s.get("dangers", []), *(supply_says(s) if s.get("verdict") else [])]
+    if s and not s["verdict"]:
+        says.append(f"Supply: {s['read']}. The volts or amps of this servo are not known, so nobody can say what this supply does to it. That is not an all-clear.")
+    if m["holds"] is None and out["load"] < .5:                          # its servos hardly work, and still it does not stand
+        return says + [f"{size[0].upper() + size[1:]} this robot does not get off the floor, however light it is: its body sags onto the floor or close to it. Stronger servos hardly help. "
+                       + ("Put the feet closer to the body." if "feet" in out else "It needs longer legs or a flatter body.")]
+    if m["holds"] is None:
+        return says + [f"{who} are too weak for this robot. {size[0].upper() + size[1:]} they cannot even hold up the bare servos and legs, {kg(bare)}. "
+                       + ("Feet closer to the body" if "feet" in out else "Shorter legs") + " or stronger servos."]
+    if m["race"] and m["race"] > .95 * m["holds"] and out["load"] < .05:
+        return says + [f"Its legs stand like posts, so its servos carry almost nothing: in simulation {who} hold it far above its weight. That says little about walking. Only `walk` shows that."]
+    says.append(("With a supply that keeps its volts " if s.get("level", alone) != alone else "In simulation ") + f"{who} hold this robot up to about {kg(m['holds'])} in all {size}, standing still. "
+                f"At {out['mass']:.2f} kg {LEVELS[alone]}." + (" Even at its lightest there is little left for walking." if not m["race"] else "" if alone == "race" else f" For walking keep it under {kg(m['race'])}."))
+    if legs < 3:
+        says.append("On two legs balance decides, and standing says nothing about that. Only `walk` shows it.")
+    if alone == "doubtful" and out["load"] > EXAM["hot"]:
+        says.append(f"Just standing takes {out['load']:.0%} of {'what is left of ' if s else ''}their strength ({out['joint']}). Above half they overheat within minutes.")
+    five = out.get("at_5_volts")
+    if five and five["level"] != out["level"]:
+        says.append(f"On 5 V {LEVELS[five['level']]}" + (f": then they hold about {kg(five['holds'])}." if five["level"] == "sinks" else "."))
+    if "feet" in out:
+        says.append(f"Its feet stand {cm(out['feet'])} out, along the floor from the servo that lifts the leg. That is what counts, not the length of the leg: twice as far out needs twice the strength.")
+    else:
+        says.append(f"This counts on its stance: seen from above, the foot is {cm(out['lever'])} away from the hardest-working servo ({out['joint']}). Further out it needs more strength in the same proportion.")
+    return says
+
+
+def limits_ask(a):
+    """Everything that `limits --json` prints, from the arguments of the command. The keys: references/limits.md."""
+    base, own = load_robot(a.robot), Path(a.robot).is_file()
     if not isinstance(base.source, dict):
         raise Problem("limits needs a robot.json or a built-in name; for MuJoCo and URDF files use `check`")
-    if a.leg and not .01 < a.leg < 2:
-        raise Problem(f"--leg is in meters: 14 cm is 0.14, got {a.leg:g}")
-    if a.weight and not .02 < a.weight < 200:
-        raise Problem(f"--weight is the total in kilograms: 900 g is 0.9, got {a.weight:g}")
-    source, light = sized(base.source, servo_from_text(a.servo) if a.servo else None, a.weight, a.leg)
-    r = Robot(source)
-    out = limits(r, threads=a.threads)
-    if light:
-        out["says"].insert(0, f"{a.weight:g} kg in all is not possible: servos and legs alone weigh {light:.2f} kg. The answer is for that, without any body or battery.")
-    ours = [w for w, x in (("weight", a.weight), ("leg length", a.leg)) if not x] if not Path(a.robot).is_file() else []
-    if ours:
-        out["says"].append(f"The {' and '.join(ours)} {'are' if len(ours) > 1 else 'is'} ours, not yours: give --weight (kg, everything together) or --leg (m, all links of one leg) if you know them.")
-    out = dict(robot=r.name, **out, ours=ours, servo_numbers=servo_numbers(next(v for v in r.servos.values() if v["name"] == out["servo"])), power=quick_power(r, threads=a.threads))
+    for value, least, most, what in ((a.leg, .01, 2, "--leg is in meters: 14 cm is 0.14"), (a.weight, .02, 200, "--weight is the total in kilograms: 900 g is 0.9"), (a.feet, .005, 1.5, "--feet is in meters: 12 cm is 0.12")):
+        if value is not None and not least < value < most:
+            raise Problem(f"{what}, got {value:g}")
+    if a.feet and not spread(base.source):
+        raise Problem("--feet is for legs that stand out to the side: hexapods, spiders, crab, lizard. This one has its legs under the body: give --leg")
+    power = re.sub(r"(?i)(\d) ?(aaa?)s?\b", r"\1 \2", a.power or "")           # "4AA", "4 AAs"
+    supply = find_supply(power)
+    if a.power and not supply:
+        raise Problem(f"we cannot read the supply {a.power!r}, and that is not an all-clear. Name the kind, cells or volts, amps or mAh, and what sits between, like "
+                      '"4 AA", "2S LiPo 2200 mAh 25C, 6 V 10 A BEC", "two 18650, 5 A buck", "5 V 3 A adapter", "power bank"')
+    built, ref = None if own else preset(base.name), servo_from_text(a.servo) if a.servo else None
+    source = fitted(base.source, ref) if ref and not own and not built else base.source
+    # people measure upper plus lower leg; the tool counts every link. First servo and leg, then the feet, then the weight: each step changes what the next one starts from
+    every = leg_length(source) / upper_lower(source)
+    source, _ = sized(source, ref, None, a.leg and a.leg * every)
+    source, light = sized(feet_at(source, a.feet) if a.feet else source, None, a.weight)
+    feet, r = spread(source), Robot(planted(source))
+    legs, bare = [] if feet else None, r.mass - weights(r)["trunk"]      # legs out to the side get a chart of their own
+    out = limits_fed(r, supply, legs, a.threads) if supply else dict(limits(r, None, legs, a.threads), power=quick_power(r, threads=a.threads))
+    s = next(v for v in r.servos.values() if v["name"] == out["servo"])
+    out.update(leg=round(out["leg"] / every, 4), lever=round(lever(r, out["joint"]), 3), chart=[dict(c, leg=round(c["leg"] / every, 4)) for c in out["chart"]])
+    if feet:
+        out.update(feet=round(feet, 4), chart=feet_chart(source, dict(feet=round(feet, 4), **out["max_kg"], bare=round(bare, 3)), a.threads))
+    if not supply and not s.get("bus") and (s.get("volts") or 0) > 5.4:  # 5 V supplies are as common as 6 V ones
+        five = under_load(find_supply("5 V 90 A supply"), s, 1, .01)["strength"]
+        out["at_5_volts"] = dict(strength=five, level=fed_level(out, five, five), holds=round(holds_at(out["copies"], five), 3))
+    ours = [] if own or built else [k for k, x in (("weight", a.weight), ("feet", a.feet) if feet else ("leg length", a.leg)) if not x]
+    out["says"] = ([f"{a.weight:g} kg in all is not possible: servos and legs alone weigh {light:.2f} kg. The answer is for that, without any body or battery."] if light else []) + limits_tell(
+        out, r.nu, s.get("volts"), bare, len(r.feet)) + [f"{OURS[k][0]} is ours, not yours. If you know it, give {OURS[k][1]}." for k in ours]
+    out = dict(robot=r.name, servos=r.nu, **out, ours=ours, servo_numbers=servo_numbers(s))
+    if out["power"]:
+        out["buy"] = to_buy(s, out["power"], out.get("supply"))
+    if built:
+        out["published"] = {k: built[k] for k in ("project", "note", "differs", "builders")}
+    if not own:
+        out["link"] = ask_link(r.name, s, a.weight, a.leg and a.leg * every, power, a.feet)
+    return out
+
+
+def cmd_limits(a):
+    out = limits_ask(a)
     if a.json:
-        print(json.dumps(out, indent=1))
+        # small lists and entries on one line: an agent pays for every line it reads. No string holds a line break, so only the space between things goes
+        print(re.sub(r"([\[{])\n\s+([^\[\]{}]*?)\n\s*([\]}])", lambda m: m[1] + re.sub(r"\n\s*", " ", m[2]) + m[3], json.dumps(out, indent=1)))
         return 0
-    n, kg = out["servo_numbers"], lambda x: "   -   " if x is None else f"{x:4.2f} kg" if x < 100 else f"{x:4.0f} kg"
-    print(f"{r.name}: {servo_list(r)}, {out['mass']:.2f} kg in all, legs {out['leg'] * 100:.0f} cm")
+    n, x, kg = out["servo_numbers"], "feet" if "feet" in out else "leg", lambda x: "   -   " if x is None else f"{x:4.2f} kg" if x < 100 else f"{x:4.0f} kg"
+    if "published" in out:
+        print(out["published"]["note"], *(f"\n - A builder with {b['servo']}: {b['says']} {b['url']}" for b in out["published"]["builders"]), sep="", end="\n\n")
+    print(f"{out['robot']}: {out['servos']}x {out['servo']}, {out['mass']:.2f} kg in all, " + (f"feet {cm(out['feet'])} out" if x == "feet" else f"legs {cm(out['leg'])}"))
     print(f"Servo strength: {n['kg_cm']:g} kg cm ({n['moves']:g} N*m){'' if not n['volts'] else ' at %g V' % n['volts']}, {n['says']}\n")
-    for x in out["says"]:
-        print(" -", x)
-    print(f"\n{'legs':>10}{'holds':>12}{'worth a race':>15}")
+    print(*(f" - {t}" for t in out["says"]), sep="\n")
+    print(f"\n{'feet out' if x == 'feet' else 'legs':>10}{'holds':>12}{'worth a try':>15}")
     for c in out["chart"]:
-        print(f"{c['leg'] * 100:7.0f} cm{kg(c['holds']):>12}{kg(c['race']):>15}{'   this robot' if c['leg'] == out['leg'] else ''}")
-    print(f"\n{'if weak':>10}{'holds':>12}{'worth a race':>15}")
+        print(f"{c[x] * 100:7.0f} cm{kg(c['holds']):>12}{kg(c['race']):>15}{'   this robot' if c[x] == out[x] else ''}")
+    print(f"\nIf the servos are cheap or fake ones, with less strength:\n{'strength':>10}{'holds':>12}{'worth a try':>15}")
     for c in out["copies"]:
         print(f"{c['strength']:10.0%}{kg(c['holds']):>12}{kg(c['race']):>15}")
-    p = out["power"]
+    p, s = out["power"], out.get("supply")
     if p:
-        print(f"\nPower at {p['volts']:g} V: about {p['stand']:.1f} A standing, {amps_text(p['walk'])} walking, {amps_text(p['peak'])} at the hardest moment, {p['stall']:g} A with all servos blocked. "
-              f"Regulator: at least {p['regulator']:g} A. Battery: {p['cells']} lithium cells in series.")
-        for x in p["notes"]:
-            print(" -", x)
+        print(f"\nCurrent: about {p['stand']:.1f} A standing, {amps_text(p['walk'])} walking, {amps_text(p['peak'])} at the hardest moment, {p['stall']:g} A with all servos stalled at {p['volts']:g} V.")
+        print(f"Regulator: {out['buy']['volts']:g} V, at least {out['buy']['amps']:g} A, for {p['cells']} or more lithium cells in a row. {out['buy']['note']}")
+        print(*(f" - {t}" for t in p["notes"]), sep="\n")
+    if s and s["verdict"]:
+        print(f"\nSupply: {s['read']}: {dict(ok='should do', tight='tight', no='too weak', danger='DO NOT CONNECT THIS')[s['verdict']]}")
+        for k, what in (("stand", "standing"), ("walk", "walking"), ("peak", "at the hardest moment"), ("start_up", "all servos start at once")):
+            u = s[k]
+            if k == "peak" and s["walk"]["shuts_down"]:
+                continue                                                 # a converter may hold a tenth of a second longer: no comfort if it gives up while it walks
+            left = "it gives up, the servos reset" if u["shuts_down"] else "{:.1f} to {:.1f} V at the servos, {:.0%} to {:.0%} of their strength".format(*u["volts"], *u["strength"])
+            print(f"{what:>26}{u['amps']:7.1f} A   {left}")
+        for title, lines in (("What helps, best first:", s["fix"]), ("What we assumed:", s["unsure"]), ("Also named, ask for each by itself:", s["others"])):
+            if lines:
+                print(title, *(f"\n - {t}" for t in lines), sep="")
+    if "link" in out:
+        print(f"\nThe same question on the page, with the robot in 3D: {out['link']}")
     print("\nOnly standing was simulated, and no robot has been built from this yet. Whether it walks: `walk`.")
     return 0
 
@@ -4228,7 +5326,8 @@ def main(argv=None):
                            ("race", cmd_race, "put several walks side by side in one 3D page")):
         q = sub.add_parser(name, help=text)
         q.set_defaults(fn=fn)
-        q.add_argument("-o", "--out", help="where to write")
+        if name != "limits":                                 # it writes nothing
+            q.add_argument("-o", "--out", help="where to write")
         if name == "race":
             q.add_argument("runs", nargs="+", help="output folders of `walk`")
             q.add_argument("--title")
@@ -4244,7 +5343,9 @@ def main(argv=None):
         if name == "limits":
             q.add_argument("--servo", help='a name from the table, a strength like "20kg", or your own test like "MG996R 600 g at 10 cm"')
             q.add_argument("--weight", type=float, metavar="KG", help="what the whole robot weighs, battery and servos included")
-            q.add_argument("--leg", type=float, metavar="M", help="length of one leg in meters: all its links added up")
+            q.add_argument("--leg", type=float, metavar="M", help="length of one leg in meters: upper plus lower leg")
+            q.add_argument("--feet", type=float, metavar="M", help="for legs out to the side (hexapod, spider): how far a foot stands from the servo that lifts its leg, along the floor, in meters")
+            q.add_argument("--power", metavar="WHAT", help='what feeds the servos and what sits between: "4 AA", "2S LiPo 2200 mAh 25C, 5 A buck", "two 18650", "5 V 3 A adapter"')
             q.add_argument("--json", action="store_true", help="print everything as JSON")
             q.add_argument("--threads", type=int)
             continue

@@ -5,13 +5,17 @@ import test from 'node:test'
 import zlib from 'node:zlib'
 import {pathToFileURL} from 'node:url'
 import {createEngine, SERVOS, Walker, withServo, servo} from './engine.js'
-import {derive, neutral, carry, pairChoices, countServos, pretty, stronger, legPairs} from './body.js'
+import {derive, neutral, carry, pairChoices, countServos, pretty, stronger, legPairs, measure, sprawls, spread, feetAt, planted, fitted} from './body.js'
 import {fromHash, toHash, limits, raceToHash, raceFromHash} from './share.js'
 import {answer, judged, passes, holding, jointName, pickServos, lifted, ownServo, typical, unlucky, servoName, EXAMPLE} from './race.js'
 import {START} from './start.js'
 import fs from 'node:fs'
 import * as Ask from './ask.js'
 import {steps} from './chart.js'
+import {resting} from './show.js'
+import {setPower, findSupply, powerCheck, underLoad, voltsLimit} from './power.js'
+
+setPower(JSON.parse(fs.readFileSync(new URL('power.json', import.meta.url), 'utf8')))
 
 const all = Object.entries(START), link = o => '#walk=z' + zlib.deflateRawSync(Buffer.from(typeof o === 'string' ? o : JSON.stringify(o))).toString('base64url')
 
@@ -140,17 +144,19 @@ const mg = Ask.takeServo('mg996r'), ids = [...Ask.BODIES.map(b => b.id), 'sesame
 test('the bodies of the front page are the robot files of the skill', () => {
   const file = n => JSON.parse(fs.readFileSync(new URL(`../skills/itwalks/robots/${n}.json`, import.meta.url), 'utf8')), same = {dog12: 'dog', hexapod18: 'hexapod'}
   for (const b of Ask.BODIES) assert.deepEqual(b.robot, file(same[b.id] || b.id), b.id)
+  const four = Ask.BODIES.find(b => b.id === 'spider12').robot, {about, name, ...rest} = four, {about: _, name: __, ...eight} = file('spider'); assert.equal(countServos(four), 12); assert.deepEqual({...rest, limbs: 0}, {...eight, limbs: 0}, 'the spider with half of its legs'); assert.deepEqual(Ask.BODIES.filter(b => b.legs === 4).map(b => [countServos(b.robot), b.robot.limbs.length]), [[12, 2], [8, 2]])
   assert.equal(new Set(ids).size, ids.length)
 })
 
 test('weights and lengths, as people write them', () => {
-  for (const [t, v] of [['2', 2], ['2kg', 2], ['1,5 kg', 1.5], ['900 g', .9], ['900', .9], ['2 lb', .907], ['', null], ['  ', null]]) { const k = Ask.readKg(t); assert.ok(v === null ? k === null : Math.abs(k - v) < 1e-3, `${t}: ${k}`) }
-  for (const [t, v] of [['14', .14], ['14cm', .14], ['140 mm', .14], ['140', .14], ['5 in', .127], ['5"', .127], ['0.14 m', .14], ['', null]]) { const k = Ask.readLeg(t); assert.ok(v === null ? k === null : Math.abs(k - v) < 1e-6, `${t}: ${k}`) }
+  for (const [t, v] of [['2', 2], ['2kg', 2], ['1,5 kg', 1.5], ['900 g', .9], ['900', .9], ['2 lb', .907], ['1.5-2.0 KG', 2], ['3,5Kg-4 Kg (max)', 4], ['500g to 700g', .7], ['', null], ['  ', null]]) { const k = Ask.readKg(t); assert.ok(v === null ? k === null : Math.abs(k - v) < 1e-3, `${t}: ${k}`) }
+  for (const [t, v] of [['14', .14], ['14cm', .14], ['140 mm', .14], ['140', .14], ['5 in', .127], ['5"', .127], ['0.14 m', .14], ['8 + 12.2', .202], ['80mm + 122 mm', .202], ['2 x 7 cm', .14], ['13,13', .26], ['12,5', .125], ['7,25', .0725], ['3" + 4"', .1778], ['', null]]) { const k = Ask.readLeg(t); assert.ok(v === null ? k === null : Math.abs(k - v) < 1e-6, `${t}: ${k}`) }
   for (const t of ['heavy', '0', '-', '9999 kg']) assert.ok(Number.isNaN(Ask.readKg(t)), t)
   assert.ok(Number.isNaN(Ask.readLeg('long')))
 })
 
 test('a typed servo: the exact one, else your number, else the nearest name', () => {
+  for (const t of ['9-gram servos', '9g servos', 'micro servo', '9g']) assert.equal(Ask.takeServo(t).name, 'SG90', t)
   assert.equal(Ask.takeServo('mg 996 r').name, 'MG996R'); assert.equal(Ask.takeServo('20kg').why, 'number'); assert.ok(Math.abs(Ask.takeServo('20 kg cm').ref.torque - 1.961) < .001)
   assert.deepEqual(Ask.takeServo('MG996R 600 g at 10 cm').ref, {name: 'MG996R', test: '600 g at 10 cm'}); assert.throws(() => Ask.takeServo('banana'), {name: 'Problem'}); assert.throws(() => Ask.takeServo(' '), {name: 'Problem'})
   for (const n of Object.keys(SERVOS)) for (const k of [1, .7, .5, .3]) { const s = servo(Ask.weaker(n, k)), full = servo(n); assert.ok(Math.abs(Math.min(s.lift ?? s.torque, s.torque) / Math.min(full.lift ?? full.torque, full.torque) - k) < .01, `${n} ${k}`); assert.equal(s.mass, full.mass) }
@@ -158,17 +164,65 @@ test('a typed servo: the exact one, else your number, else the nearest name', ()
 })
 
 test('the short link goes there and back, for every body and servo', () => {
-  for (const body of ids) for (const n of [...Object.keys(SERVOS), '20kg', '9.4kg']) for (const [strength, total, leg, supply] of [[1, null, null, ''], [.7, 2, .14, ''], [.5, null, .2, ''], [1, 1.35, null, '4 AA'], [1, null, null, '2S LiPo 2200 mAh 25C through a 10 A buck']]) {
+  for (const body of ids) for (const n of [...Object.keys(SERVOS), '20kg', '9.4kg']) for (const [strength, total, leg, supply] of [[1, null, null, ''], [.7, 2, .14, ''], [.5, null, .2, ''], [1, 1.35, null, '4 AA'], [1, null, null, '2S LiPo 2200 mAh 25C through a 10 A buck'], [1, 1, .1, 'two 18650, 5 V 3 A buck']]) {
     const h = Ask.askHash({body, servo: Ask.takeServo(n), strength, total, leg, supply}), q = Ask.readAsk(h, ids)
-    assert.ok(q.servo, h); assert.equal(Ask.askHash(q), h); assert.deepEqual([q.body, q.strength, q.total, q.leg, q.supply], [body, strength, total, leg, supply], h); assert.ok(!/\s/.test(h))
+    const far = Ask.askHash({body, servo: Ask.takeServo(n), strength, total, leg, out: true, supply}), f = Ask.readAsk(far, ids); assert.deepEqual([f.leg, f.out, f.supply], [leg, !!leg, supply], far); assert.equal(Ask.askHash(f), far); assert.equal(q.out, false)
+    assert.ok(q.servo, h); assert.equal(q.legs, null); assert.equal(Ask.askHash(q), h); assert.deepEqual([q.body, q.strength, q.total, q.leg, q.supply], [body, strength, total, leg, supply], h); assert.ok(!/\s/.test(h))
   }
-  assert.equal(Ask.askHash({body: 'dog12', servo: mg, strength: 1, total: 2, leg: .14, supply: ''}), '#ask=dog12,MG996R,2kg,14cm')
+  assert.equal(Ask.askHash({body: 'dog12', servo: mg, strength: 1, total: 2, leg: .14, supply: ''}), '#ask=dog12,MG996R,2kg,14cm'); assert.equal(Ask.askHash({body: 'dog12', servo: mg, strength: 1, supply: '4 AA'}), '#ask=dog12,MG996R,,,4+AA')
+  for (const b of Ask.BODIES) for (const n of pairChoices(b.robot)) { const id = Ask.bodyName(b, n), q = Ask.readAsk(`#ask=${id},SG90,,,4+AA`, ids); assert.deepEqual([q.body, q.legs, q.supply], [b.id, legPairs(b.robot).length === n ? null : 2 * n, '4 AA'], id) }
+  assert.deepEqual(['#ask=spider 4 legs,SG90', '#ask=Spider-4legs,SG90'].map(h => Ask.readAsk(h, ids)).map(q => [q.body, q.legs]), [['spider', 4], ['spider', 4]])
+  assert.deepEqual(['#ask=biped-6servos,MG996R', '#ask=biped 6 servos', '#ask=dog 8 servos', '#ask=dog12 14 servos', '#ask=dog12', '#ask=spider-4legs-10servos'].map(h => Ask.readAsk(h, ids)).map(q => [q.body, q.legs, q.count]), [['biped', null, 6], ['biped', null, 6], ['dog8', null, null], ['dog12', null, 14], ['dog12', null, null], ['spider', 4, 10]])
+  for (const n of [4, 6, 14]) { const q = Ask.readAsk(`#ask=${Ask.bodyName(Ask.BODIES.find(b => b.id === 'biped'), null, n)},MG996R`, ids); assert.deepEqual([q.body, q.count], ['biped', n]) }
+  const half = Ask.forCount(QUICK, .5); assert.deepEqual([half.stall, half.regulator, half.walk[1]], [9.6, 9, 4.71]); assert.equal(Ask.forCount(QUICK, 1), QUICK)
 })
 
 test('a link written by hand, and a broken one', () => {
   const q = Ask.readAsk('#ask=Dog, mg996 , 14cm, 900g', ids); assert.deepEqual([q.body, q.servo.name, q.leg, q.total], ['dog12', 'MG996R', .14, .9]); assert.equal(Ask.readAsk('#ask=dog8', ids).servo, null); assert.equal(Ask.readAsk('#walk=z', ids), null); assert.equal(Ask.readAsk('', ids), null)
-  assert.equal(Ask.readAsk('#ask=dog12,MG996R,,,4+AA', ids).supply, '4 AA')
+  assert.equal(Ask.readAsk('#ask=dog12,MG996R,,,4+AA', ids).supply, '4 AA'); assert.deepEqual((({leg, out, total}) => [leg, out, total])(Ask.readAsk('#ask=hexapod, 20kg, 12 cm out, 5kg', ids)), [.12, true, 5])
   for (const h of ['#ask', '#ask=', '#ask=cat', '#ask=dog12,banana', '#ask=dog12,MG996R@900%', '#ask=dog12,MG996R,7', '#ask=dog12,MG996R,0kg', '#ask=dog12,<img src=x>', '#ask=' + 'a'.repeat(400), '#ask=%E0%A4%A']) assert.throws(() => Ask.readAsk(h, ids), {name: 'Problem'}, h)
+})
+
+/** Made-up limits: 3.8 kg on good volts, half of that on half of the strength. */
+const COPIES = [[1, 3.8, 2.2], [.7, 2.8, 1.4], [.5, 2, 1], [.3, 1.2, null]].map(([strength, holds, race]) => ({strength, holds, race}))
+
+test('legs out to the side: what counts is how far out the feet stand, and only the angles change', () => {
+  const by = id => Ask.BODIES.find(b => b.id === id).robot, drop = r => -r.limbs.find(l => l.mirror).links.slice(1).reduce((s, k) => s + k.to[2], 0)
+  assert.deepEqual(Ask.BODIES.filter(b => sprawls(b.robot)).map(b => b.id), ['hexapod18', 'hexapod12', 'spider12', 'spider8', 'spider', 'crab', 'lizard'])
+  for (const p of JSON.parse(fs.readFileSync(new URL('presets.json', import.meta.url), 'utf8')).presets) assert.equal(sprawls(p.robot), false, p.id)
+  assert.deepEqual(['dog12', 'dog8', 'hexapod18'].map(id => measure(by(id))).map(m => [m.leg, m.all, m.out].map(v => +v.toFixed(3))), [[.186, .216, 0], [.186, .186, 0], [.19, .22, .085]], 'a dog has an upper and a lower leg; the piece that goes out to the side is not counted')
+  for (const b of Ask.BODIES.filter(b => sprawls(b.robot))) {
+    const r = b.robot, own = spread(r), was = JSON.stringify(r); assert.equal(feetAt(r, own), r)
+    for (const k of [.2, .5, .8, 1.3, 1.6, 2.5]) { const q = feetAt(r, k * own), m = measure(q); assert.ok(Math.abs(spread(q) - k * own) < 3e-4, `${b.id} ${k}`); assert.ok(k > 1.4 || Math.abs(m.leg - measure(r).leg) < 3e-4, `${b.id} ${k}: as long as before`); assert.ok(drop(q) > .45 * drop(r), `${b.id} ${k}: off the floor`); assert.deepEqual(q.body, r.body); const back = feetAt(q, own); assert.ok(k > 1.4 || r.limbs[0].links.length < 3 || Math.abs(drop(back) - drop(r)) < 1e-3, `${b.id} ${k}: and back`) }
+    assert.equal(JSON.stringify(r), was, 'the original stays'); const q = planted(r); assert.deepEqual({...q, limbs: 0}, {...r, limbs: 0}); assert.deepEqual(q.limbs.map(l => l.links.map(k => k.to)), r.limbs.map(l => l.links.map(k => k.to)))
+  }
+  // more legs for the spider: each still lifts straight up in its own direction
+  for (const n of [2, 3, 4]) { const s = by('spider12'), q = derive(s, {...neutral(s), pairs: n}); assert.equal(countServos(q), 6 * n); for (const l of q.limbs) for (const k of l.links.slice(1)) assert.ok(Math.abs(k.axis[0] * k.to[0] + k.axis[1] * k.to[1]) < 2e-4, JSON.stringify(k)) }
+  assert.equal(planted(by('dog12')), by('dog12')); assert.equal(feetAt(by('dog12'), .1), by('dog12'))
+})
+
+test('nobody gave a size: the body comes in the size of its servos', () => {
+  const by = id => Ask.BODIES.find(b => b.id === id).robot, long = r => measure(r).leg
+  for (const b of Ask.BODIES) assert.equal(fitted(b.robot, b.robot.servo), b.robot, b.id)
+  const small = fitted(by('hexapod18'), 'MG90S'), big = fitted(by('spider12'), 'MG996R'); assert.equal(fitted(by('hexapod18'), 'SG90'), small, 'the same question, the same object'); assert.equal(fitted(by('dog12'), 'STS3215'), by('dog12')); assert.equal(fitted(by('dog12'), Ask.takeServo('20kg').ref), by('dog12'))
+  assert.ok(Math.abs(spread(small) - .058) < .001); assert.ok(Math.abs(long(small) / long(by('hexapod18')) - .68) < .01); assert.ok(Math.abs(spread(big) - 1.5 * spread(by('spider12'))) < .001); assert.deepEqual([small.name, small.servo, countServos(small)], [by('hexapod18').name, by('hexapod18').servo, 18]); assert.ok(sprawls(small) && sprawls(big))
+})
+
+test('the feet stay where they are for the test of standing, and further out they carry less', {skip: !process.env.ITWALKS_MUJOCO}, async () => {
+  const e = createEngine({mujocoUrl: pathToFileURL(path.join(path.resolve(process.env.ITWALKS_MUJOCO), 'mujoco.js')).href, workers: 0}); await e.ready
+  const ask = async (id, name, out, mass) => { const r = planted((await e.sized(feetAt(withServo(Ask.BODIES.find(b => b.id === id).robot, Ask.takeServo(name).ref), out), {mass})).robot), f = await e.build(r), l = await e.limits(r, {legs: [measure(r).all]}); assert.equal(f.eased, 0, `${id} ${name} ${out}: the engine has moved its feet`); return l }
+  // two robots of builders who measured this distance: a spider that could not get up and then could, with nothing changed but its feet, and one with eight servos
+  const [far, near, legs] = [await ask('spider12', 'SG90', .125, .45), await ask('spider12', 'SG90', .085, .45), await ask('spider8', 'S3003', .127, .91)]
+  assert.equal(far.level, 'sinks'); assert.notEqual(near.level, 'sinks'); assert.ok(near.max_kg.holds > 1.5 * far.max_kg.holds); assert.equal(legs.level, 'sinks')
+  // the page draws its chart with the engine's own search
+  const [holds, race] = await e.limit(await e.robot(planted(feetAt(withServo(Ask.BODIES.find(b => b.id === 'hexapod18').robot, 'MG996R'), .12))), 1, [], undefined, 0, 1); assert.ok(holds > race && race > .8 && holds < 3.5, `${holds} ${race}`); assert.equal(typeof e.jobs, 'number')
+  e.close()
+})
+
+test('what one servo must lift, before somebody buys twelve', () => {
+  const m = Ask.passMark(COPIES, 1.39, .775); assert.deepEqual([m.stand, m.walk].map(g => g > 100 && g < 800 && g % 10 === 0), [true, true]); assert.ok(m.walk > 1.5 * m.stand)
+  for (const mass of [.5, 1.39, 2.1]) { const m = Ask.passMark(COPIES, mass, 1), k = m.walk / 1e4 * 9.81; assert.ok(Math.abs(Ask.holdsAt(COPIES, k, 'race') - mass) < .05, `${mass}: ${JSON.stringify(m)}`) }
+  assert.equal(Ask.passMark(COPIES, 3, .775).walk, null); assert.equal(Ask.passMark(COPIES, 5, .775).stand, null); assert.equal(Ask.passMark([], 1, 1), null)
 })
 
 const chart = [{leg: .1, holds: 4, race: 3, bare: .8}, {leg: .2, holds: 2, race: 1.5, bare: .9}, {leg: .3, holds: 1.2, race: null, bare: 1}, {leg: .4, holds: null, race: null, bare: 1.1}]
@@ -178,15 +232,90 @@ test('the chart: zones and round steps', () => {
   assert.deepEqual(steps(0, 4, 4), [0, 1, 2, 3, 4]); assert.ok(steps(13, 35, 6).every(v => v % 5 === 0))
 })
 
+/** What the page knows about a robot. */
+const QUICK = {volts: 4.8, stand: 2, walk: [4.1, 9.41], peak: [5.13, 11.12], stall: 19.2, regulator: 17, cells: 2}
+function reading(o = {}) {
+  const {supply, servo: name = 'MG996R', mass = 1.39, load = .26, ...more} = o, max = o.max === undefined ? {holds: 3.8, race: 2.2} : o.max, copies = max.holds ? COPIES : COPIES.map(c => ({...c, holds: null, race: null}))
+  const res = {mass, load, max_kg: max, copies, level: !max.holds || mass > max.holds ? 'sinks' : !max.race || mass > max.race ? 'doubtful' : 'race'}, sup = supply ? findSupply(supply) : null, s = servo(name), check = sup && powerCheck(sup, s, 12, QUICK)
+  if (check) check.peak = underLoad(sup, s, 12, QUICK.peak[1], {moment: true})
+  return {body: Ask.BODIES[0], count: 12, servo: name, strength: 1, total: null, leg: null, mass, at: .22, feet: 4, load, max, check, quick: QUICK, sup, ...Ask.judge({...res, level: check ? undefined : res.level}, check), res, ...more}
+}
+const say_ = o => Ask.sentence(reading(o))
+
 test('the sentence: honest about whose size it is, and never sure that it walks', () => {
-  const body = Ask.BODIES[0], base = {body, count: 12, servo: 'MG996R', strength: 1, total: null, leg: null, mass: 1.39, at: .22, feet: 4, load: .3, level: 'race', max: {holds: 2.62, race: 1.9}, feed: null}, say = o => Ask.sentence({...base, ...o})
-  assert.equal(say({}).head, '12 MG996R hold this dog up to about 2.6 kg, standing still.'); assert.match(say({}).more, /For walking keep it under 1.9 kg/); assert.match(say({feet: 2}).more, /balance decides/); assert.match(say({}).ours, /Our size, not yours: 22 cm legs, 1.39 kg/); assert.match(say({total: 1.5}).ours, /leg length is ours/); assert.match(say({leg: .2}).ours, /weight is ours/); assert.equal(say({total: 2, leg: .2}).ours, '')
-  assert.equal(say({total: 3, mass: 3, level: 'sinks'}).head, 'At 3 kg this dog sinks.'); assert.match(say({total: 2.4, mass: 2.4, level: 'doubtful', load: .45}).head, /stands, but has little left/); assert.match(say({total: 2.4, mass: 2.4, level: 'doubtful', load: .6}).head, /until its servos get hot/)
-  assert.match(say({max: {holds: null, race: null}, level: 'sinks'}).head, /12 MG996R are too weak for this dog/); assert.match(say({servo: '20 kg cm servo'}).head, /^12 servos of 20 kg cm hold/)
-  assert.match(say({level: 'sinks', feed: {name: '4 AA', volts: 2.8, strength: .5, alone: 'race'}}).head, /On 4 AA this dog sinks/)
-  for (const level of ['race', 'doubtful', 'sinks']) for (const total of [null, 2]) for (const race of [1.9, null]) for (const feed of [null, {name: '4 AA', volts: 3, strength: .5, alone: 'race'}]) { const s = say({level, total, max: {holds: 2.6, race}, feed}), t = s.head + s.more; assert.ok(!/\bit walks|will walk|\u2014|NaN|undefined|null/.test(t), t) }
-  const text = Ask.forumText({r: base, s: say({}), copies: [{strength: 1, holds: 2.6}, {strength: .5, holds: 1.2}, {strength: .3, holds: null}], power: {stand: 3, walk: [4, 5.4], stall: 19, regulator: 10, volts: 4.8}, basis: Ask.servoLine('MG996R'), url: 'https://x/#ask=dog12,MG996R'})
-  assert.match(text, /nobody has built a robot from it/); assert.match(text, /Our size, not yours/); assert.match(text, /too weak at 30%/); assert.ok(text.split('\n').length <= 7 && !/undefined|NaN|\u2014/.test(text), text)
+  const plain = say_(); assert.equal(plain.head, '12 MG996R hold this dog up to about 3.8 kg, standing still.'); assert.match(plain.more, /For walking keep it under 2.2 kg/); assert.equal(plain.badge, 'Stands, worth a try'); assert.match(plain.ours, /Our size, not yours: 22 cm legs, 1.39 kg/)
+  assert.match(say_({feet: 2}).more, /balance decides/); assert.equal(say_({feet: 2}).badge, 'Stands'); assert.match(say_({total: 1.5}).ours, /leg length is ours/); assert.match(say_({leg: .2}).ours, /weight is ours/); assert.equal(say_({total: 2, leg: .2}).ours, '')
+  assert.equal(say_({total: 5, mass: 5}).head, 'At 5 kg this dog sinks.'); assert.match(say_({total: 2.4, mass: 2.4, load: .45}).head, /stands, but has little left/); assert.match(say_({total: 2.4, mass: 2.4, load: .6}).head, /its servos overheat/); assert.equal(say_({total: 2.4, mass: 2.4, load: .6}).badge, 'Stands, but overheats')
+  const wide = o => say_({body: Ask.BODIES.find(b => b.id === 'hexapod18'), count: 18, out: true, at: .125, ...o}); assert.match(wide().ours, /^Our size, not yours: feet 12.5 cm out from the servos that lift them, 1.39 kg\.$/); assert.match(wide({total: 1.39}).ours, /^How far out the feet stand is ours/); assert.match(wide({total: 5, mass: 5, leg: .125}).more, /hold up to about 3.8 kg with its feet 12.5 cm out, standing still/)
+  assert.match(wide({leg: .3, at: .3, load: .1, max: {holds: null, race: null}}).head, /^With its feet 30 cm out this hexapod does not get off the floor/); assert.match(say_({gets_up: false}).more, /cannot get up by itself/); assert.ok(!/get up/.test(say_({gets_up: null}).more + say_({gets_up: false, total: 5, mass: 5}).more))
+  assert.equal(plain.honest, 'Of 40 simulated robots with this much strength left 37 learned to walk. No real one built from this yet.'); assert.match(say_({total: 2.4, mass: 2.4, load: .45}).honest, /^Of 25 simulated robots with so little strength left 14 learned/); for (const o of [{feet: 2}, {total: 5, mass: 5}, {supply: '4 AA'}]) assert.match(say_(o).honest, /^Simulated in this pose\. No real one/)
+  const border = fs.readFileSync(new URL('engine.js', import.meta.url), 'utf8').match(/LIMITS = \{border: ([\d.]+)/)[1]; assert.match(fs.readFileSync(new URL('ask.js', import.meta.url), 'utf8'), new RegExp(`TRAINED = \\{border: ${border},`), 'another border needs another count'); const told = fs.readFileSync(new URL('../skills/itwalks/references/limits.md', import.meta.url), 'utf8'); assert.match(told, new RegExp(`${Ask.TRAINED.below.of} fresh robots at or below the border\\. ${Ask.TRAINED.below.of - Ask.TRAINED.below.walked} of them failed`))
+  const posts = o => say_({load: .01, max: {holds: 7.9, race: 7.8}, ...o}); for (const o of [{total: 1}, {total: 1, supply: '4 AA'}, {total: 1, supply: '2S LiPo 2200 mAh'}]) assert.ok(!/7\.[89]/.test(posts(o).more + posts(o).head + posts(o).brief), 'the weight that legs like posts can bear is no payload'); assert.match(posts({total: 1}).more, /legs stand like posts/)
+  assert.equal(say_({volts: 6}).head, '12 MG996R at 6 V hold this dog up to about 3.8 kg, standing still.'); assert.equal(say_({volts: 6}).brief, '12 MG996R hold about 3.8 kg'); assert.ok(!/ at 6 V/.test(say_({volts: 6, supply: '4 AA'}).more), 'with a supply its volts count')
+  const five = (mass, share) => say_({mass, total: mass, volts: 6.8, five: Ask.atFive(reading({mass}).res, share)}).more; assert.match(five(3.4, .74), /On 5 V it sinks: then they hold about 2.9 kg\./); assert.match(five(1.6, .74), /On 5 V little is left for walking\./); assert.ok(!/On 5 V/.test(five(1, .74) + five(3, .99)))
+  assert.match(say_({max: {holds: null, race: null}, load: .97}).head, /12 MG996R are too weak for this dog/); assert.match(Ask.sentence({...reading(), servo: '20 kg cm servo'}).head, /^12 servos of 20 kg cm hold/); assert.match(say_({unread: true}).more, /not an all-clear/)
+})
+
+test('one state, one name, and the reason in a few words', () => {
+  const aa = say_({supply: '4 AA'}); assert.deepEqual([aa.badge, aa.head, aa.level], ['Goes down when it walks', 'On 4 AA this dog goes down when it walks.', 'sinks']); assert.match(aa.brief, /^4 AA: roughly 1 to 2 V, they need 4.8$/); assert.match(aa.more, /Walking pulls up to 9 A/); assert.match(say_({supply: '4 AA NiMH'}).more, /Fresh, very good cells may just keep it up/, 'the good end of the range decides otherwise, so it is said')
+  assert.equal(Ask.left({strength: .45}), 0); assert.equal(Ask.left({strength: .9, shuts_down: true}), 0); assert.equal(Ask.left({strength: 1.1}), 1); assert.equal(Ask.sentence({...reading({supply: '4 AA'}), count: 18, ...Ask.judge({mass: 1.7, load: .1, level: 'race', max_kg: {holds: 10, race: 5}, copies: COPIES.map(c => ({...c, holds: 10 * c.strength, race: 5 * c.strength}))}, reading({supply: '4 AA'}).check)}).badge, 'Goes down when it walks', 'strong servos do not help when they are off: questions 52 and 68')
+  assert.match(say_({leg: .05, at: .05, load: .1, max: {holds: null, race: null}, least: .12}).head, /^With 5 cm legs this dog does not get off the floor/)
+  const good = say_({supply: '2S LiPo 2000 mAh through a 6 V 17 A BEC'}); assert.equal(good.badge, 'Stands, worth a try'); assert.match(good.head, /^On a 2S LiPo and a 6 V 17 A regulator this dog stands/); assert.match(good.more, /roughly 3.5 to 6 V while it walks, and that is enough/)
+  const lucky = {...reading({supply: '2S LiPo 2000 mAh through a 6 V 17 A BEC'}), worst: 'drops'}, l = Ask.sentence(lucky); assert.equal(Ask.depends(lucky), true); assert.deepEqual([l.badge, l.level, l.head], ['Stands, if the supply is good', 'doubtful', 'On a 2S LiPo and a 6 V 17 A regulator this dog stands, if the battery is good and full.'], 'a green lamp does not hang on lucky cells'); assert.match(l.brief, /they need 4.8$/)
+  const small = say_({supply: '2S LiPo 2200 mAh through a 10 A buck'}); assert.equal(small.badge, 'Goes down when it walks'); assert.match(small.brief, /the regulator gives up at about 6 A/); assert.ok(!/ V are left/.test(small.more), 'nobody knows the volts when it gives up')
+  const burn = say_({supply: '2S LiPo 2200 mAh'}); assert.deepEqual([burn.badge, burn.head], ['Do not connect this', '8.4 V is too much for MG996R.']); assert.match(say_({supply: '5 V pin of the Arduino'}).head, /must not run through the Arduino/)
+  for (const supply of [undefined, '4 AA', '4 AA NiMH', '9 V block', 'two 18650', '2S LiPo 2200 mAh', '2S LiPo 2200 mAh through a 5 A buck', '2S LiPo 2200 mAh through a 30 A buck', 'USB power bank', '5 V 3 A adapter', '6 V 20 A supply', '5 V pin of the Arduino', '4 AA on a breadboard']) for (const mass of [.9, 1.39, 2.4, 5]) for (const total of [null, mass]) for (const load of [.1, .6]) for (const feet of [2, 4]) {
+    const s = say_({supply, mass, total, load, feet}), all = [s.badge, s.head, s.more, s.brief, s.ours].join(' '), what = `${supply} ${mass} ${total}: ${all}`
+    assert.ok(!/(?<!when |while )\bit walks\b|will walk|\u2014|NaN|undefined|null|\[object|\d\.\d\d V|  /.test(all), what); assert.ok(Object.values(Ask.STATE).includes(s.badge), what); assert.ok(s.brief && s.brief.length < 64, what); assert.equal(/sinks|goes down/i.test(s.badge), /sinks|goes down when it walks|too weak|off the floor/.test(s.head), what)
+  }
+})
+
+test('volts and amps never look more exact than they are', () => {
+  const u = (a, b, v = (a + b) / 2, shuts_down = false) => ({range: {volts: [a, b]}, volts_at_servo: v, shuts_down})
+  assert.deepEqual([u(.67, 2.05), u(3.47, 5.91), u(4.7, 4.76, 4.71), u(.1, .5), u(1, 5, 3, true), u(9.8, 11.8)].map(x => Ask.volts(x)), ['roughly 1 to 2 V', 'roughly 3.5 to 6 V', 'about 4.7 V', 'less than 1 V', '', 'roughly 10 to 12 V'])
+  assert.deepEqual([.32, 1.23, 4.1, 9.41, 11.12].map(Ask.amps), ['0.3 A', '1 A', '4 A', '9 A', '11 A']); assert.equal(Ask.span([4.1, 9.41]), '4 to 9 A')
+  const c = reading({supply: '4 AA'}).check; assert.match(c.why, /about 1.2 V at the servos, 25%/, 'the text of power.js has changed: is rough() still needed?'); assert.equal(Ask.rough(c.why, c.walk), 'This supply is too weak: walking leaves roughly 1 to 2 V at the servos.')
+  assert.equal(Ask.rough('about 1.2 V reach the servos, 25% of the strength in our table.', c.walk), 'roughly 1 to 2 V reach the servos.')
+})
+
+test('the supply: its name, one voltage for one advice, and a button that keeps its promise', () => {
+  const N = t => Ask.supplyName(findSupply(t)); assert.deepEqual(['4 AA', '4 AA NiMH', '9 V block', 'two 18650', '2S LiPo 2200 mAh 25C', '2S LiPo, 10 A buck', '2S LiPo, two 20 A bucks', 'USB power bank', '5 V 3 A adapter', '5 V pin of the Arduino', '4 AA on a breadboard', '6 V 5 cell NiMH 2000 mAh', '4 AA per 3 servos'].map(N),
+    ['4 AA', '4 NiMH AA', 'a 9 V block', 'two 18650', 'a 2S LiPo', 'a 2S LiPo and a 10 A regulator', 'a 2S LiPo and two 20 A regulators', 'a power bank', 'a 5 V 3 A adapter', 'the 5 V pin of the Arduino', '4 AA through a breadboard', '5 NiMH AA', '4 AA, one for every 3 servos'])
+  for (const name of Object.keys(SERVOS)) for (const supply of ['4 AA', '9 V block', 'two 18650', '2S LiPo 2200 mAh 25C', '2S LiPo 2200 mAh, 5 A buck', '3S LiPo', 'USB power bank', '5 V 3 A adapter', '5 V pin of the Arduino']) {
+    const s = servo(name), all = 12 * Math.max(s.amps || 0, s.torque * s.speed / s.volts / (s.amps ? .85 : .55)), q = {volts: s.volts, stand: .21 * all, walk: [.21 * all, .49 * all], peak: [.27 * all, .58 * all], stall: all, regulator: Math.ceil(.87 * all)}, sup = findSupply(supply), c = powerCheck(sup, s, 12, q), text = Ask.better(c, supply, findSupply), box = Ask.regulator(s, voltsLimit(s), q, c), what = `${name} ${supply}: ${text} | ${box.value} | ${c.fix[0]}`
+    if (text) { const [v, a] = [findSupply(text).between.volts ?? findSupply(text).source.volts[1], findSupply(text).between.amps ?? findSupply(text).source.label]; assert.equal(box.value, `${v} V, at least ${a} A`, what) } else assert.ok(/ok|tight/.test(c.verdict) || !c.fix.some(x => /gives [\d.]+ V and/.test(x)), what)
+    assert.ok(!/undefined|NaN/.test(box.value + box.note), what)
+    const buy = Ask.shopping(powerCheck(findSupply('4 AA'), s, 12, q), findSupply), d = powerCheck(findSupply(buy.text), s, 12, q); assert.match(buy.care, /fuse .*LiPo charger/); assert.ok(/ok|tight/.test(d.verdict), `${name} on ${buy.text}: ${d.why}`)
+  }
+  assert.equal(Ask.better(reading({supply: '4 AA'}).check, '4 AA', findSupply), '2S LiPo 2000 mAh through a 6 V 17 A BEC'); assert.equal(Ask.regulator(servo('MG996R'), voltsLimit(servo('MG996R')), QUICK, null).value, '6 V, at least 17 A')
+  const [head, fine] = Ask.parts(reading({supply: '4 AA'}).check.fix[0]); assert.match(head, /^Use a 2S LiPo .*\.$/); assert.match(fine, /^Measure its volts/); assert.deepEqual(Ask.parts('Short.'), ['Short.', ''])
+  const t = Ask.powerTable(QUICK, reading({supply: '4 AA'}).check); assert.deepEqual(t.map(x => [x.what, x.amps, x.volts]), [['Standing', 'about 2 A', '1.5 to 5.5 V'], ['Walking', '4 to 9 A', '1 to 2 V'], ['All at once', '19 A', '1 to 2 V']]); assert.ok(Ask.powerTable(QUICK, reading({supply: '5 V 1 A adapter'}).check).every(x => x.volts === 'gives up' && x.bad))
+})
+
+test('servos and supply together: the chart falls with the volts, and says the same as the sentence', () => {
+  const full = [{leg: .15, holds: 5, race: 3, bare: .8}, {leg: .22, holds: 3.8, race: 2.2, bare: .88}, {leg: .3, holds: 2, race: null, bare: .95}]
+  assert.equal(Ask.onSupply(full, COPIES, null), full)
+  for (const supply of ['4 AA', '4 AA NiMH', '2S LiPo 2200 mAh through a 5 A buck', '2S LiPo 2000 mAh through a 6 V 17 A BEC', 'USB power bank']) for (const mass of [.95, 1.39, 2.4, 3.5, 4.5]) { const r = reading({supply, mass}), weak = Ask.onSupply(full, COPIES, r.check); assert.equal(Ask.zone(weak, .22, mass), r.id === 'doubtful' && r.check.verdict === 'no' ? Ask.zone(weak, .22, mass) : r.id, `${supply} ${mass}`); assert.ok(weak.every((p, i) => (p.holds ?? 0) <= full[i].holds && p.steady === full[i].holds)) }
+  assert.deepEqual(Object.keys(Ask.between(Ask.onSupply(full, COPIES, reading({supply: '4 AA'}).check), .2)).sort(), ['bare', 'holds', 'leg', 'race', 'stand', 'steady'])
+})
+
+test('the robot in the scene: down on 4 AA, up again by its own strength when the volts are back', {skip: !process.env.ITWALKS_MUJOCO}, async () => {
+  const e = createEngine({mujocoUrl: pathToFileURL(path.join(path.resolve(process.env.ITWALKS_MUJOCO), 'mujoco.js')).href, workers: 0}); await e.ready
+  const run = (r, s) => { for (let i = 0; i < 50 * s; i++) r.frame(.02) }, high = r => r.pose[2] / r.high, up = r => { const q = r.pose; return 1 - 2 * (q[4] ** 2 + q[5] ** 2) }
+  for (const id of ['dog12', 'dog8', 'hexapod18', 'spider12', 'crab']) {
+    const r = resting(e.mj, [], await e.build(Ask.BODIES.find(b => b.id === id).robot), false); run(r, 1); assert.ok(high(r) > .9, `${id} stands: ${high(r)}`)
+    r.tune({strength: .1}); r.walk(); run(r, 2); r.fail(false); run(r, 2); assert.ok(high(r) < .9, `${id} goes down: ${high(r)}`)
+    r.tune({strength: 1}); let least = 1; for (let i = 0; i < 30; i++) { run(r, .1); least = Math.min(least, up(r)) } assert.ok(high(r) > .9 && least > .85, `${id} gets up without a somersault: ${high(r)}, ${least}`); r.end()
+  }
+  const r = resting(e.mj, [], await e.build(START.biped.robot), false); r.tune({strength: .05}); run(r, 2); r.tune({strength: 1}); run(r, 2); r.lift(); run(r, 2); assert.ok(high(r) > .95 && up(r) > .98, 'a hand puts it back on its feet'); r.end(); e.close()
+})
+
+test('an answer for a forum: short, plain, with the link', () => {
+  for (const supply of [undefined, '4 AA', '2S LiPo 2200 mAh', '2S LiPo 2000 mAh through a 6 V 17 A BEC']) {
+    const r = reading({supply}), text = Ask.forumText({r, s: Ask.sentence(r), copies: COPIES, power: QUICK, basis: Ask.servoLine('MG996R'), tips: r.check?.fix.slice(0, 2) || [], url: 'https://x/#ask=dog12,MG996R'}), lines = text.split('\n')
+    assert.match(lines[0], supply === '4 AA' ? /^Dog, 12 x MG996R on 4 AA, 22 cm legs, 1.39 kg in all \(itwalks' own size, not yours\)\.$/ : /^Dog, 12 x MG996R/); assert.equal(lines.at(-1), 'https://x/#ask=dog12,MG996R'); assert.match(text, /This is a simulation .*No real one built from this yet/); assert.match(text, /1.2 kg at 30% strength/); assert.ok(lines.length <= 8 && !/undefined|NaN|\u2014|\[object/.test(text), text)
+  }
+  const r = reading({out: true, at: .085, body: Ask.BODIES.find(b => b.id === 'spider12'), servo: 'SG90'}); assert.match(Ask.forumText({r, s: Ask.sentence(r), copies: COPIES, power: QUICK, basis: 'listed', url: ''}), /^Spider, 12 x SG90, feet 8.5 cm out from the servos that lift them, 1.39 kg in all \(itwalks' own size, not yours\)\.\n/)
 })
 
 test('the stored first answer is what the engine says', {skip: !process.env.ITWALKS_MUJOCO}, async () => {

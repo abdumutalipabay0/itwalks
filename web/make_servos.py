@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Writes the servo table into everything that carries a copy of it. The only source is skills/itwalks/references/servos.json.
+"""Writes the servo table and the battery numbers into everything that carries a copy of them. The only sources are skills/itwalks/references/servos.json
+and web/power.json.
 
-    python web/make_servos.py            after every change of servos.json
+    python web/make_servos.py            after every change of one of the two
     python web/make_servos.py --check    writes nothing, says what is out of date (the tests do this too)
 
 itwalks.py and engine.js have to work as single files, so they hold the numbers between two marker lines. web/servos.json is a plain copy for the
-page, and references/servos.md gets its table from here.
+page, and references/servos.md gets its table from here. The page reads power.json itself; itwalks.py carries all of it.
 """
 import json
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "skills/itwalks/references/servos.json"
+SOURCE, POWER = ROOT / "skills/itwalks/references/servos.json", ROOT / "web/power.json"
 KG_CM = .0980665
-START, END = "servos.json, written by web/make_servos.py: do not edit here", "end of servos.json"
 
 
 def entry(s):
@@ -53,10 +53,22 @@ def markdown(servos):
     return "\n".join(rows)
 
 
-def between(text, new, mark):
+def literal(v, deep=0):
+    """JSON as Python source: a line for every entry down to the second level, so that a change is easy to see."""
+    if isinstance(v, dict) and v and deep < 2 and any(isinstance(x, (dict, list)) for x in v.values()):
+        pad = "    " * (deep + 1)
+        return "{\n" + "".join(f"{pad}{json.dumps(k)}: {literal(x, deep + 1)},\n" for k, x in v.items()) + "    " * deep + "}"
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{json.dumps(k)}: {literal(x, 2)}" for k, x in v.items()) + "}"
+    if isinstance(v, list):
+        return "[" + ", ".join(literal(x, 2) for x in v) + "]"
+    return {None: "None", True: "True", False: "False"}[v] if v is None or isinstance(v, bool) else json.dumps(v, ensure_ascii=False)
+
+
+def between(text, new, mark, source="servos.json"):
     """Replaces what stands between the two marker lines."""
     lines = text.split("\n")
-    a, b = (next(i for i, l in enumerate(lines) if l.startswith(mark) and word in l) for word in (START, END))
+    a, b = (next(i for i, l in enumerate(lines) if l.startswith(mark) and word in l) for word in (f"{source}, written by web/make_servos.py: do not edit here", f"end of {source}"))
     return "\n".join(lines[:a + 1] + new.rstrip("\n").split("\n") + lines[b:])
 
 
@@ -66,7 +78,10 @@ def files():
     table = {s["name"]: entry(s) for s in servos}
     yield ROOT / "web/servos.json", raw
     for name, mark, new in (("skills/itwalks/scripts/itwalks.py", "#", python(table)), ("web/engine.js", "//", javascript(table)), ("skills/itwalks/references/servos.md", "<!--", markdown(servos))):
-        yield ROOT / name, between((ROOT / name).read_text(encoding="utf-8"), new, mark)
+        text = between((ROOT / name).read_text(encoding="utf-8"), new, mark)
+        if name.endswith("itwalks.py"):
+            text = between(text, "POWER = " + literal(json.loads(POWER.read_text(encoding="utf-8"))), "#", "power.json")
+        yield ROOT / name, text
 
 
 def main():

@@ -99,7 +99,15 @@ function tidy(text) {
 }
 const pick = (t, re) => { const m = t.match(re); return m ? +m[1] : null }
 const num = w => w === undefined || w === null ? null : WORDS[w] ?? (Number.isFinite(+w) ? +w : null)
-const NUM = '(?<!\\d )(?<!\\.)(\\d+|' + Object.keys(WORDS).join('|') + ')', COUNT = '(\\d+|' + Object.keys(WORDS).slice(2).join('|') + ')(?! ?[va]\\b)'      // "20 a" is not one of something
+const NUM = '(\\d+|' + Object.keys(WORDS).join('|') + ')', COUNT = '(\\d+|' + Object.keys(WORDS).slice(2).join('|') + ')(?! ?[va]\\b)'      // "20 a" is not one of something
+
+/** The first match of a pattern that begins with NUM, where that number stands alone: not the 7 of "3.7", not the 2 of "5 2 s". Said without looking behind,
+    which Safari learned only in 2023: there the whole page would fail to load. */
+function counted(t, pattern) {
+  const re = new RegExp(`\\b${pattern}`, 'g')
+  for (let m; (m = re.exec(t)); re.lastIndex = m.index + 1) if (!/(?:\d |\.)$/.test(t.slice(0, m.index))) return m
+  return null
+}
 
 /** "without a regulator", "do I need a buck?", "not through the Arduino": what is not there must not count as there. A 2S LiPo would look safe. */
 const NOT_THERE = new RegExp(`\\b(?:no|not|without|w/o|never|dont|don't|doesn't|isn't|instead of|needs?|should i (?:use|add|buy|get)) (?:(?!lipo|life|nimh|nicd|li-ion|aaa?\\b|cell|18650|powerbank)[a-z'-]+ |\\d+(?:\\.\\d+)? ?[va] ){0,4}?(?:${REG}|${BOARD})s?\\b(?: ${REG}s?\\b)?|\\b(?:${REG}|${BOARD})s? (?:is |are |was )?(?:not|missing|later)\\b`
@@ -130,21 +138,21 @@ function readBetween(t) {
 /** One battery or supply out of one piece of text, or null. */
 function readSource(t) {
   const unsure = [], volts = pick(t, /(\d+(?:\.\d+)?) ?v\b/), amps = pick(t, /(\d+(?:\.\d+)?) ?a\b/), mah = pick(t, /(\d+(?:\.\d+)?) ?mah\b/), label = pick(t, /(\d+(?:\.\d+)?) c\b/)
-  const groups = num((t.match(new RegExp(`\\b(?:in|as) ${NUM} (?:groups|packs|rows|strings)`)) ?? [])[1]) ?? num((t.match(new RegExp(`\\b${NUM} (?:x )?(?:packs?|groups?|sets?|holders?) (?:of|with) `)) ?? [])[1])
+  const groups = num((t.match(new RegExp(`\\b(?:in|as) ${NUM} (?:groups|packs|rows|strings)`)) ?? [])[1]) ?? num((counted(t, `${NUM} (?:x )?(?:packs?|groups?|sets?|holders?) (?:of|with) `) ?? [])[1])
   const side = /parallel/.test(t), row = /\bseries\b/.test(t)
   let m
 
   // small round cells: "4 aa", "aa x 4", "8 nimh aa", "four aa alkaline"
   // lithium cells in the size of an AA have 3.7 V: four of them are 16.8 V, not 6
   if (/\b14500\b/.test(t) || /\baa\b/.test(t) && (/\bli-ion\b/.test(t) && volts !== 1.5 || volts === 3.6 || volts === 3.7)) {
-    const cells = num((t.match(new RegExp(`\\b${NUM}(?: x)? (?:x )?(?:(?!or |and |in )[a-z.\\d-]+ ){0,3}?(?:14500|aa)\\b`)) ?? [])[1])
+    const cells = num((counted(t, `${NUM}(?: x)? (?:x )?(?:(?!or |and |in )[a-z.\\d-]+ ){0,3}?(?:14500|aa)\\b`) ?? [])[1])
     if (!cells || cells > 6) return null
     unsure.push('Lithium cells in AA size have 3.7 V, not 1.5 V.')
     return pack('li-ion', 'li-ion false', '14500', side && !row ? 1 : cells, side && !row ? cells : 1, mah, null, unsure)
   }
   if (/\baaa?\b/.test(t) && /\blithium\b/.test(t)) return null                                         // 1.5 V or 3.7 V? We do not know
 
-  if ((m = t.match(new RegExp(`\\b${NUM}(?: x)? (?:x )?(?:(?!or |and |[va] )[a-z.\\d-]+ ){0,2}?(aaa|aa)\\b`))) || (m = t.match(/\b()(aaa|aa)(?: (?:batter(?:y|ies)|cells?|nimh|alkaline))* ?x ?(\d+)\b/))) {
+  if ((m = counted(t, `${NUM}(?: x)? (?:x )?(?:(?!or |and |[va] )[a-z.\\d-]+ ){0,2}?(aaa|aa)\\b`)) || (m = t.match(/\b()(aaa|aa)(?: (?:batter(?:y|ies)|cells?|nimh|alkaline))* ?x ?(\d+)\b/))) {
     let cells = num(m[1] || m[3]), parallel = 1
     if (!cells || cells > 24) return null
     const kind = /nimh/.test(t) ? 'nimh' : /nicd/.test(t) ? null : 'alkaline', size = m[2].toUpperCase()
@@ -159,7 +167,7 @@ function readSource(t) {
   if (/\baaa?\b/.test(t)) return null                                                                    // AA, but how many?
 
   if (/\b9 ?v (?:block|batter|cell|alkaline|pp3)|\bpp3\b|\b6lr61\b|\b9 v\b.*\bblocks?\b/.test(t)) {
-    const n = num((t.match(new RegExp(`\\b${NUM} (?:x )?9 v`)) ?? [])[1]) ?? 1
+    const n = num((counted(t, `${NUM} (?:x )?9 v`) ?? [])[1]) ?? 1
     if (n > 1 && row) return null                                                                         // 18 V and more: not for servos, and nobody means it
     if (n > 1 && !side) unsure.push(`We take the ${n} blocks side by side.`)
     return pack('9v', '9v', '9 V', 1, n, null, null, unsure)
@@ -172,12 +180,12 @@ function readSource(t) {
     if (!cells || cells > 12 || volts && Math.abs(volts / cells - 1.2) > .06) return null
     const big = nickel === 'nicd' || cells >= 6 || mah > 2900 || /sub-?c|\brc (?:car|pack)/.test(t)
     if (!big) unsure.push('We take it as a pack of AA size cells.')
-    return pack(nickel, big ? `${nickel} sub-C` : `${nickel} AA`, big ? 'pack' : 'AA', cells, num((t.match(new RegExp(`\\b${NUM} (?:x )?(?:packs|\\d+(?:\\.\\d+)? v)`)) ?? [])[1]) ?? 1, mah, null, unsure)
+    return pack(nickel, big ? `${nickel} sub-C` : `${nickel} AA`, big ? 'pack' : 'AA', cells, num((counted(t, `${NUM} (?:x )?(?:packs|\\d+(?:\\.\\d+)? v)`) ?? [])[1]) ?? 1, mah, null, unsure)
   }
   const both = t.match(/\b(\d+) (?:in )?series\b.*?\b(\d+) (?:in )?parallel\b/)                                // "2 in series, 2 in parallel"
   const s = pick(t, /\b(\d+) s\b/) ?? (both && +both[1]) ?? pick(t, /\b(\d+) cell\b/), p = pick(t, /\b\d+ s (\d+) p\b/) ?? (both && +both[2])
   if (round && !(poly && s)) {
-    const n = num((t.match(new RegExp(`\\b${NUM} (?:x )?(?:3\\.[67] v )?(?:(?!or |and |in |[va] )[a-z]+ ){0,2}?(?:18650|21700|li-ion)\\b`)) ?? [])[1]) ?? pick(t, /\b(?:18650|21700|li-ion)(?: (?:batter(?:y|ies)|cells?))? ?x ?(\d+)\b/)
+    const n = num((counted(t, `${NUM} (?:x )?(?:3\\.[67] v )?(?:(?!or |and |in |[va] )[a-z]+ ){0,2}?(?:18650|21700|li-ion)\\b`) ?? [])[1]) ?? pick(t, /\b(?:18650|21700|li-ion)(?: (?:batter(?:y|ies)|cells?))? ?x ?(\d+)\b/)
     let cells = s ?? n ?? (volts ? LITHIUM(volts) ?? (volts === 12 ? 3 : null) : null), parallel = p ?? 1
     if (!cells || cells > 6) return null
     if (!s && side && !row) { parallel = cells; cells = 1 }
@@ -198,7 +206,7 @@ function readSource(t) {
     const cells = s ?? named
     if (!cells || cells > 6 || s && volts && named && named !== s) return null
     if (!poly) unsure.push('We take it as a LiPo.')
-    const twin = num((t.match(new RegExp(`\\b${NUM} (?:x )?(?:\\d+ (?:s|cell)\\b|\\d+(?:\\.\\d+)? v|lipo|packs?)`)) ?? [])[1])
+    const twin = num((counted(t, `${NUM} (?:x )?(?:\\d+ (?:s|cell)\\b|\\d+(?:\\.\\d+)? v|lipo|packs?)`) ?? [])[1])
     if (twin > 1 && row) return cells * twin > 6 ? null : pack('lipo', 'lipo', 'pack', cells * twin, 1, mah, label, unsure)      // two 2S packs in a row are 4S
     if (twin > 1 && !side) unsure.push(`We take the ${twin} packs side by side.`)
     return pack('lipo', 'lipo', 'pack', cells, p ?? (twin > 1 ? twin : 1), mah, label, unsure)

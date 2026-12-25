@@ -43,8 +43,8 @@
        copies: [{strength: 1 | .7 | .5 | .3, holds, race}]                              // the same for weak copies
        chart: [{leg, holds, race, bare}]}    // sorted by leg; bare: servos and legs alone, nothing lighter can exist
      onProgress gets {phase: 'limits', part, done: 0..1, result}. `result` is the same object with what is known so far. part 'robot' comes first:
-     everything about this robot, with one copy and one point of the chart. Then 'copies' and 'chart', one by one and mixed. A newer call to limits cancels
-     the older one: that one throws an AbortError.
+     everything about this robot, with one copy and one point of the chart. Then 'copies' and 'chart', one by one and mixed; with a strength below 1 all
+     copies first. A newer call to limits cancels the older one: that one throws an AbortError.
    await engine.quickPower(robot, servo)     // amps before any training: an estimate from walks of trained robots. servo: optional
      -> {volts, stand, walk: [low, high], peak: [low, high], stall, regulator, cells, notes: [text]}, amps of all servos together; null without known volts
    await engine.sized(robot, {servo, mass, leg})      // the robot as somebody describes it: this servo everywhere, this total weight (kg, goes into the trunk), this
@@ -531,6 +531,13 @@ export function buildTree(robot) {
 const BUMPS = [480, 240]                       // one height every 2.5 cm
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+/** Of one solid, m3. */
+function volume({type, size: [a, b, c], fromto: f}) {
+  if (type === 'box') return 8 * a * b * c
+  const ball = 4 / 3 * PI * a * a * a
+  return type === 'sphere' ? ball : type === 'ellipsoid' ? ball / a / a * b * c : PI * a * a * (f ? Math.hypot(f[3] - f[0], f[4] - f[1], f[5] - f[2]) : 2 * b) + (type === 'capsule' ? ball : 0)
+}
+
 /** The tree as MuJoCo XML, with servos modelled as hobby servos: full torque at 8 degrees of error, falling to 0 at the no-load speed.
     play: degrees of free travel between every motor and its link. feet: add the sensors the search needs. balls: something to throw at it. hard: the exam's floor, four times as stiff as MuJoCo's own, with round friction.
     bumps: their height; `Runner` fills them in. The sparse Jacobian gives the same numbers; with loose gears and many legs it takes 20 to 30% less time. */
@@ -660,9 +667,10 @@ export class Robot {
     // `height` is that of the trunk. Its frame may lie on the floor or above its back: then `lift` is what is missing to the middle of the trunk
     const trunk = this.solid.filter(g => m.geom_bodyid[g] === 1), mid = trunk.length ? (min(trunk.map(g => lowest(m, d, g))) + max(trunk.map(g => 2 * d.geom_xpos[3 * g + 2] - lowest(m, d, g)))) / 2 : d.subtree_com[5]
     this.lift = .6 * mid < q[2] && q[2] < 1.6 * mid ? 0 : mid - q[2]
-    this.findFeet(); this.bend()
-    this.drawn = this.home.slice()            // before the feet are pulled in: that depends on the weight
-    this.ease(); this.pose(this.home)
+    this.findFeet(); this.bend(); this.pose(this.home); this.findFeet()
+    this.closer = this.poses()                // from here the feet may be pulled in: that depends on the weight
+    const s = this.stands()
+    this.home = s.home.slice(); this.eased = s.eased; this.pose(this.home)
     this.height = d.xpos[5] + this.lift; this.leans = d.subtree_com[4] - this.home[1]; this.baseY = d.xpos[4]
     const gx = a => this.solid.map(g => d.geom_xpos[3 * g + a])
     this.size = Math.max(ptp(gx(0)), ptp(gx(1)), max(this.solid.map(g => d.geom_xpos[3 * g + 2] + m.geom_rbound[g])), .05)
@@ -673,7 +681,7 @@ export class Robot {
     this.P0 = {xpos: Array.from(d.xpos), xquat: Array.from(d.xquat)}
   }
 
-  delete() { for (const o of [...this.jac3, this.data, this.model, ...this.scales ? [this.scales.data, this.scales.model] : []]) o.delete() }
+  delete() { for (const o of [...this.jac3, this.data, this.model]) o.delete() }
   pose(q) { this.data.qpos.set(q); this.mj.mj_forward(this.model, this.data) }
   toLocal(b, p) { const R = this.data.xmat, x = this.data.xpos, d = [0, 1, 2].map(i => p[i] - x[3 * b + i]); return [0, 1, 2].map(k => sum([0, 1, 2].map(i => R[9 * b + 3 * i + k] * d[i]))) }
   toWorld(b, v) { const R = this.data.xmat, x = this.data.xpos; return [0, 1, 2].map(i => x[3 * b + i] + sum([0, 1, 2].map(k => R[9 * b + 3 * i + k] * v[k]))) }
@@ -757,35 +765,23 @@ export class Robot {
     this.home = best; this.bent = true
   }
 
-  /** Standing is a load without a pause. If a servo needs more than `above` of its stall torque just to stand on a floor that does not help, pull the
-      feet in towards their hips, trunk as high as before, until the worst one needs `aim`, by at most 40% of the way. */
-  ease(above = .28, aim = .25) {
-    const {mj, model: m, data: d, nu} = this, N = range(nu), xyz = [0, 1, 2]
-    this.pose(this.home); this.findFeet()
-    const F = range(this.feet.length), n = F.length
-    if (n < 4) return
+  /** The poses it may stand in, as a function of k. 0: as it is now. k: every foot k x 2.5% of the way closer to its hip, trunk as high as before; null if a foot
+      cannot follow or a joint has no room left to step. The weight plays no part in this, so each pose is worked out once, when somebody asks for it. */
+  poses() {
+    const {mj, model: m, data: d, nu, feet, home: q0} = this, N = range(nu), F = range(feet.length), poses = [], q = q0.slice()
     const some = this.jac.map(J => N.map(j => J.some(r => Math.abs(r[j]) > 1e-6))), own = some.map(a => a.map((v, j) => v && F.filter(i => some[i][j]).length === 1))      // a joint in the spine moves several feet: leave it alone
-    if (!own.every(a => a.includes(true))) return
-    const local = this.feet.map(({b, p}) => this.toLocal(b, p)), P0 = this.feet.map(f => f.p), toHip = own.map((a, i) => { const j = a.indexOf(true) + 1; return [d.xanchor[3 * j] - P0[i][0], d.xanchor[3 * j + 1] - P0[i][1], 0] })
-    /** The weight on the feet as evenly as balance allows, straight up, and what that asks of the worst servo. */
-    const share = () => {
-      const at = F.map(i => this.toWorld(this.feet[i].b, local[i])), J = F.map(i => this.jacobian(this.feet[i].b, at[i])[0][2])
-      const A = [F.map(() => 1), at.map(p => p[0] - d.subtree_com[3]), at.map(p => p[1] - d.subtree_com[4])], {w, V} = eigh(A.map(a => A.map(b => dot(a, b)))), top = max(w), up = F.map(() => 0)
-      for (let k = 0; k < 3; k++) if (w[k] > 1e-6 * top) for (const i of F) up[i] += this.model.body_subtreemass[1] * 9.81 * V[0][k] / w[k] * sum(xyz.map(a => V[a][k] * A[a][i]))
-      return max(N.map(j => Math.abs(sum(F.map(i => up[i] * J[i][j]))) / this.full[j]))
-    }
-    const first = share()
-    if (first <= above) return
-    const q = this.home.slice(), used = N.filter(j => own.some(a => a[j]))
-    let best = [first, this.home, 0]
-    for (let k = 1; k <= 16; k++) {
-      const goal = P0.map((p, i) => p.map((v, a) => v + k * .025 * toHip[i][a]))
+    const local = feet.map(({b, p}) => this.toLocal(b, p)), used = N.filter(j => own.some(a => a[j])), can = F.length >= 4 && own.every(a => a.includes(true))
+    const toHip = own.map((a, i) => { const j = a.indexOf(true) + 1; return [d.xanchor[3 * j] - feet[i].p[0], d.xanchor[3 * j + 1] - feet[i].p[1], 0] })
+    /** What `stands` needs of the pose that MuJoCo has just worked out: feet, how each joint lifts them, the middle of the weight. */
+    const now = () => { const at = F.map(i => this.toWorld(feet[i].b, local[i])); return {at, up: at.map((p, i) => this.jacobian(feet[i].b, p)[0][2]), com: Array.from(d.subtree_com.subarray(3, 6))} }
+    const pull = k => {
+      const goal = feet.map(({p}, i) => p.map((v, a) => v + k * .025 * toHip[i][a]))
       let worst
       for (let it = 0; it < 40; it++) {
         d.qpos.set(q); mj.mj_kinematics(m, d); mj.mj_comPos(m, d)
         worst = 0
         for (const i of F) {
-          const at = this.toWorld(this.feet[i].b, local[i]), e = goal[i].map((v, a) => v - at[a]), J = this.jacobian(this.feet[i].b, at)[0].map(r => r.map((v, j) => own[i][j] ? v : 0))
+          const at = this.toWorld(feet[i].b, local[i]), e = goal[i].map((v, a) => v - at[a]), J = this.jacobian(feet[i].b, at)[0].map(r => r.map((v, j) => own[i][j] ? v : 0))
           worst = Math.max(worst, ...e.map(Math.abs))
           const x = solve(J.map((a, r) => J.map((b, c) => dot(a, b) + (r === c ? 1e-6 : 0))), e.map(v => [v]))
           for (const j of N) q[7 + j] += J[0][j] * x[0][0] + J[1][j] * x[1][0] + J[2][j] * x[2][0]
@@ -793,15 +789,43 @@ export class Robot {
         for (const j of N) q[7 + j] = clip(q[7 + j], this.lo[j], this.hi[j])
         if (worst < 1e-4) break
       }
-      if (worst > .002 || used.some(j => Math.min(q[7 + j] - this.lo[j], this.hi[j] - q[7 + j]) < .15 * (this.hi[j] - this.lo[j]))) break      // out of reach, or no room left to step
-      const x = share()
-      if (x < best[0]) best = [x, q.slice(), k * .025]
+      if (worst > .002 || used.some(j => Math.min(q[7 + j] - this.lo[j], this.hi[j] - q[7 + j]) < .15 * (this.hi[j] - this.lo[j]))) return null      // out of reach, or no room left to step
+      const P = now(), home = q.slice()
+      this.pose(home)
+      home[2] += .001 - min(this.solid.map(g => lowest(m, d, g)))
+      return {...P, home}
+    }
+    poses.push({...now(), home: q0})
+    return k => {
+      const n = poses.length
+      while (poses.length <= k) poses.push(can && poses.at(-1) ? pull(poses.length) : null)
+      if (poses.length > n) this.pose(this.home)
+      return poses[k]
+    }
+  }
+
+  /** How it stands with `more` kg in the trunk at `at`, on servos of this strength. Standing is a load without a pause: if a servo needs more than `above` of its
+      stall torque just to stand on a floor that does not help, the feet go closer to the hips until the worst one needs `aim`, by at most 40% of the way.
+      Returns {home, eased: 0 to .4, share: what the worst servo needs then}. */
+  stands(more = 0, at = [0, 0, 0], strength = 1, above = .28, aim = .25) {
+    const old = this.model.body_subtreemass[1], kg = old + more, w = this.toWorld(1, at), xyz = [0, 1, 2]
+    /** The weight on the feet as evenly as balance allows, straight up, and what that asks of the worst servo. */
+    const share = ({at, up: J, com}) => {
+      const [x, y] = [0, 1].map(a => (old * com[a] + more * w[a]) / kg), A = [at.map(() => 1), at.map(p => p[0] - x), at.map(p => p[1] - y)], {w: W, V} = eigh(A.map(a => A.map(b => dot(a, b)))), top = max(W), up = at.map(() => 0)
+      for (let k = 0; k < 3; k++) if (W[k] > 1e-6 * top) for (let i = 0; i < up.length; i++) up[i] += kg * 9.81 * V[0][k] / W[k] * sum(xyz.map(a => V[a][k] * A[a][i]))
+      return max(this.full.map((f, j) => Math.abs(sum(up.map((v, i) => v * J[i][j]))) / (f * strength)))
+    }
+    const first = share(this.closer(0))
+    let best = [first, 0]
+    if (first > above) for (let k = 1; k <= 16; k++) {
+      const P = this.closer(k)
+      if (!P) break
+      const x = share(P)
+      if (x < best[0]) best = [x, k]
       if (x <= aim) break
     }
-    if (best[0] > .95 * first) return
-    this.home = best[1].slice(); this.eased = best[2]
-    this.pose(this.home)
-    this.home[2] += .001 - min(this.solid.map(g => lowest(m, d, g)))
+    if (best[0] > .95 * first) best = [first, 0]
+    return {home: this.closer(best[1]).home, eased: best[1] * .025, share: best[0]}
   }
 
   /** Find each joint's left-right twin about the vertical plane through the travel direction. */
@@ -827,20 +851,13 @@ export class Robot {
   /** What a robot of this total weight weighs more in the trunk, and how it stands: the heavier and the weaker its servos, the closer the feet. Never lighter
       than servos and legs. */
   scaled(total, strength = 1) {
-    const {mj, nu} = this, S = this.scales ||= (() => {
-      const kg = weights(this), m = this.model, b = m.body_mass[1], on = range(nu).filter(j => this.parent[this.jbody[j]] === 1).map(j => [+this.servos[this.names[j]].mass, this.jbody[j]]), own = sum(on.map(o => o[0]))
-      const model = compile(mj, mjcf(this.tree, {excludes: this.excludes}).replace('memory="4M"', 'memory="1M"')), keep = {mass: model.body_mass.slice(), inertia: model.body_inertia.slice(), ipos: model.body_ipos.slice()}
-      return {bare: this.mass - kg.trunk, trunk: kg.trunk, at: [0, 1, 2].map(k => b - own > 1e-6 ? (b * m.body_ipos[3 + k] - sum(on.map(([x, i]) => x * m.body_pos[3 * i + k]))) / (b - own) : m.body_ipos[3 + k]), model, data: new mj.MjData(model), keep, known: new Map()}
+    const S = this.scales ||= (() => {
+      const kg = weights(this), m = this.model, b = m.body_mass[1], on = range(this.nu).filter(j => this.parent[this.jbody[j]] === 1).map(j => [+this.servos[this.names[j]].mass, this.jbody[j]]), own = sum(on.map(o => o[0]))
+      return {bare: this.mass - kg.trunk, trunk: kg.trunk, at: [0, 1, 2].map(k => b - own > 1e-6 ? (b * m.body_ipos[3 + k] - sum(on.map(([x, i]) => x * m.body_pos[3 * i + k]))) / (b - own) : m.body_ipos[3 + k]), known: new Map(), held: new Map()}
     })()
     if (total === undefined) return S
     const key = round(total, 6) + ' ' + strength
-    if (!S.known.has(key)) {
-      const more = Math.max(total, S.bare + 1e-4) - this.mass, m = S.model, me = Object.assign(Object.create(this), {model: m, data: S.data, home: this.drawn.slice(), eased: 0, full: this.full.map(v => v * strength)})
-      m.body_mass.set(S.keep.mass); m.body_inertia.set(S.keep.inertia); m.body_ipos.set(S.keep.ipos)
-      weigh(mj, m, S.data, {more, at: S.at})
-      me.ease()
-      S.known.set(key, {mass: this.mass + more, more, at: S.at, home: me.home, eased: me.eased})
-    }
+    if (!S.known.has(key)) { const more = Math.max(total, S.bare + 1e-4) - this.mass; S.known.set(key, {mass: this.mass + more, more, at: S.at, ...this.stands(more, S.at, strength)}) }
     return S.known.get(key)
   }
 
@@ -1344,13 +1361,17 @@ class Pool {
     stop(signal)
     if (!walks.length) return Promise.resolve([])
     return new Promise((ok, no) => {
-      const quit = () => { this.queue = this.queue.filter(p => p.job !== job); no(signal.reason ?? new DOMException('stopped', 'AbortError')) }
+      const quit = () => {                    // also what the workers have already: the next question must not wait for it
+        this.queue = this.queue.filter(p => p.job !== job)
+        for (const me of this.team) for (const [key, part] of me.busy) if (part.job === job) me.w.postMessage({type: 'drop', key})
+        no(signal.reason ?? new DOMException('stopped', 'AbortError'))
+      }
       const end = f => v => { signal?.removeEventListener('abort', quit); f(v) }
       const job = {id, kit, walks, outs: Array(walks.length), left: walks.length, ok: end(ok), no: end(no)}
       signal?.addEventListener('abort', quit, {once: true})
-      // the long ones first, so that nobody waits for a last straggler; a few at a time, so that the page can watch
-      const cost = walks.map(w => -w.seconds * ({loose: 1.6, firm: 1.4, hard: 2, bumps: 3, practice: 3, fine: 8, play1: 8, play2: 8}[w.model] || 1)), at = order(cost), size = clip(Math.floor(walks.length / (6 * Math.max(1, this.team.length))), 1, 8)
-      for (let i = 0; i < at.length; i += size) this.queue.push({job, at: at.slice(i, i + size)})
+      // the long ones first and a few at a time, in the end one by one, so that nobody waits for a last straggler
+      const cost = walks.map(w => -w.seconds * ({loose: 1.6, firm: 1.4, hard: 2, bumps: 3, practice: 3, fine: 8, play1: 8, play2: 8}[w.model] || 1)), at = order(cost)
+      for (let i = 0, size; i < at.length; i += size) { size = clip(Math.floor((at.length - i) / (4 * Math.max(1, this.team.length))), 1, 8); this.queue.push({job, at: at.slice(i, i + size)}) }
       if (this.team.length) this.feed(); else this.alone()
     })
   }
@@ -1364,9 +1385,9 @@ class Pool {
     return part
   }
   feed() {
-    // two parts each: the second waits in the worker's mailbox, so it never idles between them
+    // two parts each: the second waits in the worker's mailbox, so it never idles between them. Not when little is left: a slow core would sit on it
     for (let deep = 1; deep <= 2; deep++) for (const me of this.team) {
-      if (!this.queue.length) return
+      if (!this.queue.length || deep > 1 && this.queue.length < 2 * this.team.length) return
       if (me.busy.size >= deep) continue
       const part = this.next(), {id, kit, walks} = part.job, key = this.key
       if (!me.kits.has(id)) {
@@ -1750,14 +1771,17 @@ class Engine {
   }
 
   /** The exam's test of standing in one world, without its random weights: this total weight, servos at this strength, a floor without grip or one with grip.
-      Did it hold, and the average torque of every servo as a share of what it has left. low: stop when the trunk is below this share of its height. */
+      Did it hold, and the average torque of every servo as a share of what it has left. A low trunk that lies on the floor does not count: then the floor
+      carries it, whatever it weighs. low: stop when the trunk is below this share of its height. */
   async holds(r, total, strength, friction, signal, low = -1) {
     stop(signal)                              // the robot may be gone by now
-    const E = EXAM, {home, more, at} = r.scaled(total, strength), shift = new Float64Array(3 + r.nu)
+    const E = EXAM, {held} = r.scaled(), key = [total, strength, friction].join(' '), had = held.get(key), {home, more, at} = r.scaled(total, strength), shift = new Float64Array(3 + r.nu)
+    if (had && (had.ok || had.low <= low)) return had      // nobody has to see the same run twice
     shift[2] = home[2] - r.home[2]
     for (let j = 0; j < r.nu; j++) shift[3 + j] = home[7 + j] - r.home[7 + j]
     const [m] = await this.sim(r, [{model: 'hard', script: home.slice(7), seconds: 4, shift, world: {friction, motor: new Float64Array(r.nu).fill(strength), trunk: {more, at}}, path: true, low}], signal)
-    return {ok: !m.fell && m.path.at(-3) >= E.held * (home[2] + r.lift) && m.path.at(-1) > E.level, load: r.full.map((f, j) => m.torque_rms[j] / f)}
+    held.set(key, {ok: !m.fell && m.path.at(-3) >= E.held * (home[2] + r.lift) && m.path.at(-1) > E.level && m.drag < .5, load: r.full.map((f, j) => m.torque_rms[j] / f), low})
+    return held.get(key)
   }
   /** On both floors: it must hold on each, and the larger load counts. */
   async holdsBoth(r, total, strength, signal) {
@@ -1766,40 +1790,57 @@ class Engine {
   }
 
   /** [heaviest total weight that holds, heaviest that is worth a race] at this strength, kg; null if even the bare servos and legs are too much. near:
-      weights to look at first. Each round adds a few weights where the answer still lies between two that are far apart. */
-  async limit(r, strength, near, signal) {
-    const L = LIMITS, {bare} = r.scaled(), seen = new Map(), fresh = a => [...new Set(a.map(x => round(Math.max(x, bare + 1e-4), 6)))].filter(x => !seen.has(x)).sort((a, b) => a - b)
-    const between = (a, b, n) => range(n).map(i => a * (b / a) ** ((i + 1) / (n + 1)))
-    let todo = fresh(near), up, cool, over
-    if (!todo.length) todo = fresh(range(9).map(k => bare * L.step ** k))
-    for (let i = 0; i < L.rounds && todo.length; i++) {
-      // light ones first. What is heavier than one that sinks cannot change the answer: skip it. A trunk at 70% of its height does not come up again
-      const runs = todo.flatMap(x => [[x, EXAM.no_grip], [x, EXAM.grip]])
-      let sunk = Infinity
-      await Promise.all(range(Math.max(1, this.workers)).map(async () => {
-        while (runs.length && runs[0][0] < sunk) {
-          const [x, mu] = runs.shift(), {ok, load} = await this.holds(r, x, strength, mu, signal, .7), [was, most] = seen.get(x) || [true, 0]
-          seen.set(x, [was && ok, Math.max(most, max(load))])
-          if (!ok) sunk = Math.min(sunk, x)
+      weights to look at first; guess: where the race probably ends; most: so many runs at once. Each round adds a few weights where the answer still lies
+      between two that are far apart. Python tries all of them on both floors. Here the runs that cannot change the answer are left out: what is heavier than
+      one that sinks, what is lighter than one that is cool, and the floor with grip for all but the heaviest that held without. */
+  async limit(r, strength, near, signal, guess = 0, most = Math.max(1, this.workers)) {
+    const L = LIMITS, {bare} = r.scaled(), floors = [EXAM.no_grip, EXAM.grip], seen = new Map(), sorted = a => [...a].sort((a, b) => a - b), load = x => Math.max(...seen.get(x).map(q => q ? q.load : 0))
+    const fresh = a => sorted(new Set(a.map(x => round(Math.max(x, bare + 1e-4), 6)))).filter(x => !seen.has(x)), between = (a, b, n) => range(n).map(i => a * (b / a) ** ((i + 1) / (n + 1)))
+    let todo = fresh(near), at, sinks, cool, up, over
+    if (!todo.length) { todo = fresh(range(9).map(k => bare * L.step ** k)); guess = todo.findLast(x => 1.15 * r.scaled(x, strength).share <= L.border) ?? 0 }      // in the simulation the load is about 15% more than on paper
+    const sort = () => {                      // what is known by now. cool: the heaviest that is; over: the next one
+      at = sorted(seen.keys()); sinks = at.find(x => seen.get(x).some(q => q && !q.ok)); up = at.filter(x => sinks === undefined || x < sinks)
+      cool = up.findLast(x => seen.get(x)[0] && seen.get(x)[1] && load(x) <= L.border); over = cool && at.find(x => x > cool)
+    }
+    /** Runs what is still missing, the most telling first. all: also both floors for `over`. */
+    const look = async all => {
+      const flying = new Map()
+      const next = () => {
+        sort()
+        const open = up.filter(x => !(x <= cool)), low = open.filter(x => x <= guess * 1.00001), top = open.findLast(x => seen.get(x)[0]?.ok), missing = (x, f) => !seen.get(x)[f] && !flying.has(x + ' ' + f)
+        const want = x => [0, 1].filter(f => missing(x, f) && (!f || (seen.get(x)[0] ? load(x) <= L.border : low.includes(x)) || all && x === over)).map(f => [x, f])
+        const jobs = [...low.slice(-1), ...open.filter(x => !low.includes(x))].flatMap(want)
+        if (top && missing(top, 1) && !open.some(x => x > top && seen.get(x)[1])) jobs.push([top, 1])
+        return jobs[0] || low.slice(0, -1).reverse().flatMap(want)[0]
+      }
+      for (;;) {
+        for (let job; flying.size < most && (job = next());) {
+          const [x, f] = job, key = x + ' ' + f
+          flying.set(key, this.holds(r, x, strength, floors[f], signal, .7).then(q => { seen.get(x)[f] = {ok: q.ok, load: max(q.load)}; flying.delete(key) }))
         }
-      }))
-      const at = [...seen.keys()].sort((a, b) => a - b), sinks = at.find(x => !seen.get(x)[0])
-      up = at.filter(x => seen.get(x)[0] && (sinks === undefined || x < sinks)); cool = up.filter(x => seen.get(x)[1] <= L.border)
-      over = cool.length ? at.find(x => x > cool.at(-1)) : undefined
+        if (!flying.size) return
+        await Promise.race(flying.values())
+      }
+    }
+    for (let i = 0;;) {
+      for (const x of todo) seen.set(x, [])
+      await look(!todo.length); sort()
       const next = []
       if (!up.length) {                       // too heavy: look below, down to the bare servos and legs
         if (at[0] <= bare + 2e-4) return [null, null]
         next.push(bare, ...between(bare, at[0], 3))
       } else if (sinks === undefined) next.push(...[1, 2, 3].map(k => at.at(-1) * L.step ** k))
       else if (sinks / up.at(-1) > L.fine) next.push(...between(up.at(-1), sinks, 3))
-      if (up.length && !cool.length && up[0] > bare + 2e-4) next.push(bare, ...between(bare, up[0], 2))
-      else if (over !== undefined && over / cool.at(-1) > L.load_fine) next.push(...between(cool.at(-1), over, 2))
-      todo = fresh(next)
+      if (up.length && !cool && up[0] > bare + 2e-4) next.push(bare, ...between(bare, up[0], 2))
+      else if (over !== undefined && over / cool > L.load_fine) next.push(...between(cool, over, 2))
+      todo = ++i < L.rounds ? fresh(next) : []
+      const last = over !== undefined && over !== sinks ? seen.get(over) : null
+      if (!todo.length && !(last && !last[1])) break
+      guess = last ? cool + (over - cool) * (L.border - load(cool)) / (load(over) - load(cool)) : cool ? cool * L.border / load(cool) : up.length ? up[0] * L.border / load(up[0]) : 0
     }
-    if (!cool.length) return [up.length ? up.at(-1) : null, null]
-    if (over === undefined || !seen.get(over)[0]) return [up.at(-1), cool.at(-1)]      // it sinks before the load gets too high
-    const [a, b] = [cool.at(-1), over].map(x => seen.get(x)[1])
-    return [up.at(-1), cool.at(-1) + (over - cool.at(-1)) * (L.border - a) / (b - a)]
+    if (!cool) return [up.length ? up.at(-1) : null, null]
+    if (over === undefined || over === sinks) return [up.at(-1), cool]      // it sinks before the load gets too high
+    return [up.at(-1), cool + (over - cool) * (L.border - load(cool)) / (load(over) - load(cool))]
   }
 
   /** How heavy may this robot be on these servos? Only its standing is simulated, nothing learns. It never says that a robot walks. See the top. */
@@ -1815,27 +1856,31 @@ class Engine {
       stop(me.signal)
       if (r.feet.length < 2) throw new Problem('fewer than two feet reach the floor, so there is nothing that could carry it')
       const own = legLength(source), {bare} = r.scaled(), count = n => r.names.filter(k => r.servos[k].name === n).length, s = r.names.map(n => r.servos[n]).reduce((a, b) => count(b.name) > count(a.name) ? b : a)
-      const [it, [holds, race], weak] = await Promise.all([this.holdsBoth(r, r.mass, strength, me.signal), this.limit(r, 1, [], me.signal), strength === 1 ? null : this.limit(r, strength, [], me.signal)])
+      const near = (a, b, x) => [a, b].filter(Boolean).flatMap(v => [.85, 1, 1.18].map(y => v * x * y)), few = Math.ceil(this.workers / 3) || 1      // several searches at once: a few runs each
+      const full = strength === 1, find = s => this.limit(r, s, [], me.signal, 0, Math.ceil(this.workers / (full ? 1 : 2)) || 1)
+      const [it, [holds, race], weak] = await Promise.all([this.holdsBoth(r, r.mass, strength, me.signal), find(1), full ? null : find(strength)])
       const [h, q] = weak || [holds, race], k = argmax(it.load.map(v => round(v, 4))), out = {servo: s.name, basis: s.basis || 'yours', mass: kg(r.mass), leg: round(own, 4), level: !it.ok || h === null ? 'sinks' : q !== null && r.mass <= q ? 'race' : 'doubtful',
         load: round(it.load[k], 3), joint: r.names[k], says: [], max_kg: {holds: kg(holds), race: kg(race)}, copies: [{strength: 1, holds: kg(holds), race: kg(race)}], chart: []}
       out.says = limitsSay(r, {...out, max_kg: {holds: kg(h), race: kg(q)}}, bare, strength)
       const want = [...legs || L.legs.map(x => own * x)].sort((a, b) => a - b), here = {leg: round(own, 4), holds: kg(holds), race: kg(race), bare: kg(bare)}, mine = !legs || want.some(x => Math.abs(x / own - 1) <= .001)
-      const sides = [want.filter(x => x > own * 1.001), want.filter(x => x < own * .999).reverse()], all = 1 + L.copies.length - 1 + sides[0].length + sides[1].length, near = (a, b, x) => [a, b].filter(Boolean).flatMap(v => [.85, 1, 1.18].map(y => v * x * y))
+      const sides = [want.filter(x => x > own * 1.001), want.filter(x => x < own * .999).reverse()], all = 1 + L.copies.length - 1 + sides[0].length + sides[1].length
       let done = 0
       const tell = part => onProgress?.({phase: 'limits', part, done: ++done / all, result: structuredClone(out)})
       tell('robot')
       if (mine) out.chart.push(here)
       // copies, longer and shorter legs do not need each other. Outwards from this robot: the neighbor tells where to look
-      const weaker = L.copies.slice(1).map(async (strength, i) => {
-        const [a, b] = holds === null ? [null, null] : await this.limit(r, strength, near(holds, race, strength), me.signal)
+      const weaker = L.copies.slice(1).map(async strength => {
+        const [a, b] = holds === null ? [null, null] : await this.limit(r, strength, near(holds, race, strength), me.signal, race * strength, few)
         out.copies.push({strength, holds: kg(a), race: kg(b)}); out.copies.sort((x, y) => y.strength - x.strength); tell('copies')
-      }), outwards = sides.map(async side => {
+      })
+      if (!full) await Promise.all(weaker)      // what a weak supply does to it while it walks can be read from the weak copies: they are wanted first
+      const outwards = sides.map(async side => {
         let last = own, h = holds, q = race
         for (const x of side) {
           const other = new Robot(this.mj, longerLegs(source, x / own))      // only for this point: not kept, or a dragged slider would fill the memory
           other.id = this.count = (this.count || 0) + 1
           let a, b, light
-          try { [a, b] = await this.limit(other, 1, near(h, q, last / x), me.signal); light = other.scaled().bare } finally { other.delete() }
+          try { [a, b] = await this.limit(other, 1, near(h, q, last / x), me.signal, q * last / x, few); light = other.scaled().bare } finally { other.delete() }
           // the pose changes in steps, so a longer leg can come out a little stronger than a shorter one. Never promise that
           const pick = (new_, old) => x > own ? (new_ === null || old === null ? null : Math.min(new_, old)) : Math.max(new_ || 0, old || 0) || null
           h = pick(a, h); q = pick(b, q); last = x
@@ -1869,7 +1914,7 @@ class Engine {
     let o = sv ? withServo(source, sv) : typeof source === 'string' ? JSON.parse(source) : structuredClone(source)
     if (leg) o = longerLegs(o, leg / legLength(o))
     if (!mass) return {robot: o, bare: null}
-    const r = await this.robot(o), {bare, trunk} = r.scaled()
+    const r = await this.robot(o), trunk = sum(r.tree.root.geoms.filter(g => g.solid).map(g => g.mass ?? g.density * volume(g))), bare = r.mass - trunk      // only what gets heavier: not the decoration
     return {robot: heavierTrunk(o, Math.max(mass - bare, .001) / trunk), bare: mass < bare ? bare : null}
   }
 
@@ -2338,14 +2383,14 @@ export function withServo(source, sv) {
 
 // ------------------------------------------------------------------ limits: the same body with other legs and another weight
 
-// border: standing load up to which a race is worth the time, from training 64 robots: validation/LIMITS.md. The rest is how finely to look
-export const LIMITS = {border: .4, copies: [1, .7, .5, .3], legs: [.6, .8, 1, 1.2, 1.4, 1.6], step: 1.4, fine: 1.02, load_fine: 1.1, rounds: 12}
-// Average torque of all servos as a share of what they have, over a walk and at its hardest moment: from most of the walks that passed the exam
-export const QUICK = {walk: [.1, .2], peak: [.18, .34], walks: 0, bodies: 8}
+// border: standing load up to which a race is worth the time, from training 64 robots: references/limits.md. The rest is how finely to look
+export const LIMITS = {border: .37, copies: [1, .7, .5, .3], legs: [.6, .8, 1, 1.2, 1.4, 1.6], step: 1.4, fine: 1.02, load_fine: 1.1, rounds: 12}
+// Average torque of all servos as a share of what they have, over a walk and at its hardest moment: the middle 80% of those walks of the 64 that passed the exam
+export const QUICK = {walk: [.14, .22], peak: [.24, .43], walks: 51, bodies: 8}
 
 /** The answer in plain sentences. holds and race are limits of standing: no sentence may promise a walk. */
 function limitsSay(r, out, bare, strength) {
-  const kg = x => x < 10 ? `${fixed(x, 2)} kg` : `${fixed(x, 1)} kg`, m = out.max_kg, cm = `${fixed(out.leg * 100, 0)} cm`, what = `${r.nu} ${out.servo}`, weak = strength === 1 ? '' : `, with ${percent(strength)} of their torque,`
+  const kg = x => x < 10 ? `${fixed(x, 2)} kg` : `${fixed(x, 1)} kg`, m = out.max_kg, cm = `${fixed(out.leg * 100, 0)} cm`, what = has(SERVOS, out.servo) ? `${r.nu} ${out.servo}` : `${r.nu} servos (${out.servo})`, weak = strength === 1 ? '' : `, with ${percent(strength)} of their torque,`
   if (m.holds === null) return [`${what}${weak} cannot hold up this robot with ${cm} legs, however light its body is: servos and legs alone weigh ${kg(bare)}. Shorter legs or stronger servos.`]
   const says = [`In simulation ${what}${weak} hold this robot up to ${kg(m.holds)} in all with ${cm} legs. Yours, at ${kg(r.mass)}, ${{sinks: 'is too heavy: its legs give way.', doubtful: 'stands, but has little left for walking.', race: 'has enough left to make a race worthwhile.'}[out.level]}`]
   if (out.level === 'doubtful' && out.load > EXAM.hot) says.push(`Just standing, its hardest-working servo (${out.joint}) needs ${percent(out.load)} of its strength. More than half makes a servo overheat within minutes.`)
