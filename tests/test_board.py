@@ -343,6 +343,12 @@ class Lists(unittest.TestCase):
             self.assertRegex(text, r"has to give the servos 5 V and at least [\d.]+ A")
             self.assertIn("walk robot.xml --servo MG90S --servo-test", text)
         self.assertIn("MPU6050", w.parts(r, gait_for(r), res, "pins"))
+        lifts = lambda x: re.search(r"\| MG90S \| (4 cm \| \d+ g \| \d+ g) \|", x)[1]
+        for n in r.names[1::2]:                                     # as --servos writes a servo behind a gear
+            r.servos[n] = dict(r.servos[n], name="MG90S 2:1", gear=[2, .9], torque=r.servos[n]["torque"] * 1.8)
+        geared = w.parts(r, still(r), res, "pins")
+        self.assertIn("| MG90S servo | 8 |", geared)                # that is what one buys, and what one tests on the table
+        self.assertEqual(lifts(geared), lifts(text))
 
     def test_the_table_names_the_pins_of_the_sketch(self):
         r = w.load_robot("dog8")

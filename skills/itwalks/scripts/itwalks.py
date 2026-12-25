@@ -5395,20 +5395,26 @@ and a servo can be worse than its label in more ways than these. A robot that fa
 '''
 
 
+def bought(s):
+    """The name that a servo has in the shop: without the gear that --servos put behind it."""
+    return re.sub(r" [\d.]+:1$", "", s["name"]) if s.get("gear") else s["name"]
+
+
 def servo_test_steps(robot, res):
     """The ten-minute test of one servo, with the weights for this robot, for parts.md."""
     kinds = {}
     for n in robot.names:
-        kinds.setdefault(robot.servos[n]["name"], []).append(n)
+        kinds.setdefault(bought(robot.servos[n]), []).append(n)
     rows, example = [], ""
     for name, joints in kinds.items():
         s = robot.servos[joints[0]]
-        listed = moves(SERVOS.get(name) or dict(torque=s.get("listed", s["torque"])))       # the weights to try do not depend on the test
+        k = math.prod(s.get("gear") or [1])                                                 # it is tested without its gear
+        listed = moves(SERVOS.get(name) or dict(torque=s.get("listed", s["torque"]) / k))   # the weights to try do not depend on the test
         arm = next((c for c in (4, 5, 6, 8, 10, 12, 15, 20, 25) if listed / 9.81 / c * 1e5 <= 1600), 25)      # a weight that a kitchen scale and a string can take
         grams = lambda torque: f"{int(float(f'{torque / 9.81 / arm * 1e5:.2g}'))} g"
-        load = max((res.get("load", {}).get(j, 0) * s["torque"] for j in joints), default=0)
+        load = max((res.get("load", {}).get(j, 0) * s["torque"] / k for j in joints), default=0)
         down = (res.get("copies") or {}).get("works_down_to") or 1                    # weaker than this it fell or got too hot in the exam
-        rows.append(f"| {name} | {arm} cm | {grams(listed)} | {grams(down * moves(s))} | {grams(load) if load else 'see `report.md`'} |")
+        rows.append(f"| {name} | {arm} cm | {grams(listed)} | {grams(down * moves(s) / k)} | {grams(load) if load else 'see `report.md`'} |")
         example = example or f"{grams(.7 * listed)} at {arm} cm"
     deg = abs(joint_ways(robot)[0][0])
     return ["## Test one servo first (ten minutes)", "",
@@ -5434,7 +5440,7 @@ def parts(robot, gait, res, board="pca9685", no_sketch=""):
     n, p, imu, ours, mid = robot.nu, res.get("power"), bool(np.any(gait["fb"])), isinstance(robot.source, dict), np.degrees(middles(robot))
     count, spare = {}, 1 if n <= 8 else 2
     for s in sv.values():
-        count[s["name"]] = count.get(s["name"], 0) + 1
+        count[bought(s)] = count.get(bought(s), 0) + 1
     kinds = {s.get("bus", "pwm") for s in sv.values()}
     kind = kinds.pop() if len(kinds) == 1 else "mixed"
     volts = sorted({s["volts"] for s in sv.values() if s.get("volts")})
