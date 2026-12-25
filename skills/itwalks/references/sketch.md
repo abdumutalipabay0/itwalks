@@ -32,7 +32,7 @@ The output says why. The usual reasons:
 
 ## Setup, robot in the air
 
-`c` puts all joints to their middle, one leg after another. Screw the horns on so that it looks like the view "Build" in `robot.html`. Then:
+`c` puts all joints to their middle, one leg after another. The middle is the middle of the joint's range, not always the pose of the drawing. Screw the horns on so that it looks like the view "Build" in `robot.html`. Then:
 
 | Letter | Does |
 |---|---|
@@ -60,7 +60,7 @@ Once a setup is saved the robot stands up leg by leg when it gets power, and wai
 | `o` | servos off |
 | `g` | get up |
 
-It stops 5 s after the last letter, and on a low battery if that is wired. It lets go after a fall if it has a motion sensor. If a power dip left servos limp: `o`, then `g`.
+It stops 5 s after the last letter, and on a low battery if that is wired (`parts.md` says how; the limit in the sketch is that of the battery named with `--power`). It lets go after a fall if it has a motion sensor. If a power dip left servos limp: `o`, then `g`.
 
 ## From the phone: `--phone`, and with a button: `--button PIN`
 

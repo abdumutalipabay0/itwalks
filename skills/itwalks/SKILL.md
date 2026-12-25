@@ -1,6 +1,6 @@
 ---
 name: itwalks
-description: Teaches a small legged robot with servos (robot dog, quadruped, hexapod, spider, crab, lizard, biped) to walk in a MuJoCo simulation, examines it, and writes a 3D page, a video, the program for its board and a parts list. Use it when somebody wants a walking robot designed, simulated, tested or programmed, from one sentence or from their own MuJoCo or URDF file; wants a gait, a walking controller or an Arduino walking sketch; asks whether their legged robot will walk; or has built one that falls, sinks or shakes. Not for wheels, drones, robot arms or full-size humanoids.
+description: Teaches a small legged robot with servos (robot dog, quadruped, hexapod, spider, crab, lizard, biped) to walk in a MuJoCo simulation, examines it, and writes a 3D page, a video, the program for its board and a parts list. Use it when somebody wants a walking robot designed, simulated, tested or programmed, from one message or from their own MuJoCo or URDF file; wants a gait, a walking controller or an Arduino walking sketch; asks whether their legged robot will walk; or has built one that falls, sinks or shakes. Not for wheels, drones, robot arms or full-size humanoids.
 license: MIT
 ---
 
@@ -8,7 +8,7 @@ license: MIT
 
 You draw the robot. itwalks teaches it to walk, examines it in 100 worlds with weak servos, loose gears and slippery floors, and leaves what the person needs to see and build it.
 
-**Do not write a gait search or a servo simulator of your own.** Agents spent 5 to 40 minutes on that; `walk` needs one to five, also for a `robot.xml` that you drew.
+**Do not write a gait search or a servo simulator of your own.** Agents spent 5 to 40 minutes on that; `walk` needs 35 seconds to 14 minutes (two legs longest), also for a `robot.xml` that you drew.
 
 ```bash
 uv run scripts/itwalks.py --help          # path relative to this file; uv fetches Python and the packages
@@ -21,7 +21,7 @@ Without uv: Python 3.11 or newer with `mujoco numpy pillow`. Below, `itwalks.py`
 ```bash
 itwalks.py servo MG90S                                         # 1 s: what it really lifts, and who measured that
 itwalks.py check robot.xml --servo MG90S                       # 1 s: a picture, feet, weight, legs that cut into each other
-itwalks.py walk robot.xml --servo MG90S --power "4 AA NiMH"    # 1 to 5 min: gait, exam, a folder with all of it
+itwalks.py walk robot.xml --servo MG90S --power "4 AA NiMH"    # gait, exam, a folder with everything
 ```
 
 1. **Body first.** A `robot.xml`, a URDF, or our short [robot.json](references/robot-json.md), quickest to draft.

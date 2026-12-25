@@ -4,8 +4,8 @@ The order of work, from [SKILL.md](../SKILL.md): `check`, `walk` with the batter
 
 | Command | Takes | Leaves |
 |---|---|---|
-| `check robot.xml --servo MG90S` | 1 s | a picture, feet, weight, legs that cut into each other |
-| `walk robot.xml --servo MG90S --power "4 AA NiMH"` | one to three minutes on four cores or more; on two threads of a busy laptop 2.5 minutes with 8 servos, 5 with 18 | a folder, `NAME-walk` or what `-o` says; a file called `robot.xml` gets the name of its folder |
+| `check robot.xml --servo MG90S` | 1 s | a picture, feet, weight, legs that cut into each other, the pose for the horns if it is not the drawn one; `-o` takes a folder or a FILE.png |
+| `walk robot.xml --servo MG90S --power "4 AA NiMH"` | 35 seconds (`--walks 2000 --no-steer --no-video`) to 14 minutes on two threads of a busy laptop, most often two to six. Two legs take longest: more tries, and about six minutes of steering. It says when it begins with the steering, and every half minute how far it is | a folder, `NAME-walk` or what `-o` says; a file called `robot.xml` is called as in its `model="..."`, else like its folder |
 | `exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o robot-exam` | 10 to 40 s | the verdict in the first line, a page and a video in `robot-exam` |
 | `motors robot.json` | about five minutes for four legs, longer for others | the weakest servo that walks |
 
@@ -16,6 +16,7 @@ Do not sleep for a fixed time: run them in the foreground, or in the background 
 - `robot.json` ([robot-json.md](robot-json.md)): the servos' weight is added for you. Terrain, `motors`, `limits` and other servos work best with it.
 - `robot.xml` (MuJoCo) or a URDF, yours or somebody's. **The weight stays as in the file**: servos, battery and boards have to be in it. The standing pose is the keyframe `home` or `stand`, else the first keyframe, else all joints at 0.
   Give every joint a name and a range that the servo can turn, 180 degrees in all for hobby servos.
+- **The horns go on in the middle of each joint's range**, which need not be the pose you drew: -45 to 25 degrees means -10. `check` and `walk` say so, `check` also draws that pose. Ranges that reach equally far to both sides of your pose avoid it.
 - **Only a joint with a motor is a servo.** In a MuJoCo file that is a joint with an actuator; other hinges stay free, and those tied by `<equality><joint joint1="pin" joint2="hip" polycoef="0 1 0 0 0"/>` follow, as the rods of a parallel leg do.
   In a file without any motor, as every URDF, each hinge gets a servo, except those with `<mimic>`.
 - Without `--servo` the file's own torque limits count, and a file that has none is refused. A URDF brings effort and velocity; a MuJoCo file mostly has no speed, then 20 rad/s is assumed.
@@ -35,8 +36,8 @@ Do not sleep for a fixed time: run them in the foreground, or in the background 
 - `robot.html`: the walk in 3D, one file, works offline. Open it for the person. `walk.mp4`, or `walk.gif` without `ffmpeg`: the video.
 - `arduino/NAME/NAME.ino`: the walk for the board, with setup and remote control, see [sketch.md](sketch.md). If there is none, the output says why.
 - `controller.py`: the same in Python with numpy, `act(t, qpos, qvel, forward=1, side=0, turn=0)`. It passes `exam` as it is. It is meant for a Raspberry Pi too; nobody has tried that yet.
-- `parts.md`: shopping list without prices, a ten-minute test for one servo, which servo goes on which place, wiring in words, what to check before the first step.
-- `report.md`: the exam, what to fix, steering, power (amps, regulator, battery packs with weight and minutes), weights, and how much more it can carry.
+- `parts.md`: shopping list without prices, with the battery that you named, a ten-minute test for one servo, which servo goes on which place, wiring in words, what to check before the first step.
+- `report.md`: the exam, what to fix, steering, power (amps and minutes with the battery that you named; without one: regulator and lithium packs), weights, and how much more it can carry.
 - `robot.xml`: the MuJoCo model with these servos. `gait.json`, `result.json`: all the numbers; `result.json` has `steering`, `power`, `weights` and `spare_kg`.
 
 A gait that walks is then taught to go back, turn and step sideways, and tested with random commands. `Steers` says what it learned, and what not.
@@ -88,6 +89,8 @@ The file has `act(t, qpos, qvel)`, called 50 times a second. It returns joint an
 
 - Extra arguments, if it has them, are used: `forward=1` (0 must mean stand still), `turn=0`, `side=0`. Without `forward` or `turn` the exam says that stopping or turning was not tested.
 - `controller.py` and `gait.json` of this tool work too.
+- **The page again without learning again**, after a change of colours or meshes: `exam robot.xml robot-walk/gait.json --servo MG90S --power "4 AA NiMH" -o robot-page`. With `gait.json` the page keeps "Drive it" and the steering. Joints and standing pose must be the same;
+  if `walk` said that it bends the legs or stands with its feet closer, change its own `robot.xml` in the folder instead.
 - The robot walks towards +x. Floor, gravity, friction and motors of the file are replaced; it lists what it replaced: pass that on. `--keep-servo` believes the torques in the file instead.
 - It hides what a real robot cannot know: place, height and speed over the floor. Tilt and turning rates come with noise.
 - `--json` prints all numbers: use it instead of cutting the text apart. `-o result.json` saves them, `-o FOLDER` leaves page and video. Exit code: 0 WALKS, 1 the other two, 2 bad input.
