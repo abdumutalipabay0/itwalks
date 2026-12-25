@@ -5213,7 +5213,8 @@ def judge(robot, r):
                    + (f" It went {r['drift']:.2f} m sideways: the exam expects forward to be +x." if r["drift"] > 4 * abs(r["distance_10s"]) + .1 else "")
                    + (" It walks backwards: the exam expects forward to be +x." if r["speed"] < -E["still"][0] else ""))
     elif r["distance_10s"] < r.get("begins", 0):
-        bad.append(f"It never got onto the {str(robot.terrain).partition(':')[0]}: that begins {r['begins']:.2f} m ahead, and in 10 s it went {r['distance_10s']:.2f} m. Try lower or flatter ground, longer legs, or a faster walk.")
+        ground = str(robot.terrain).partition(":")[0].replace("rough", "rough ground")
+        bad.append(f"It never got onto the {ground}, {r['begins']:.2f} m ahead: in 10 s it went {r['distance_10s']:.2f} m. Try lower or flatter ground, longer legs, or a faster walk.")
     elif share(D["calm"], D["worlds"]) < E["half"]:
         bad.append(f"It walks only in the ideal world: with ordinary faults (friction, weight, weak servos, delay, 2 degrees of gear play) it falls by itself in {D['worlds'] - D['calm']} of {D['worlds']} worlds. "
                    "Lower the body, widen the stance, enlarge the feet, or search longer.")
@@ -6298,26 +6299,23 @@ def export_xml(robot, path):
             a.ctrllimited, a.ctrlrange = 1, [lo, hi]
         s.add_key(name="home", qpos=robot.home, ctrl=robot.home[robot.qadr])
         s.compile()
-    if s.meshes:
+    xml = s.to_xml()
+    if s.meshes:                                                 # changed in the text: with other paths in the spec MuJoCo would look for the drawings there, beside the old file
         base = Path(robot.source).resolve().parent if not isinstance(robot.source, dict) else Path(".")
-        d, here, was = base / (s.meshdir or "."), Path(path).parent / "mesh", (s.meshdir, [(x, x.file) for x in s.meshes])
-        used = {d / f for _, f in was[1] if f}                   # the drawings come along, so that the folder can be sent to somebody and names no place on this computer
-        if all(f.is_file() for f in used):
+        d, here, root = base / (s.meshdir or "."), Path(path).parent / "mesh", ET.fromstring(xml)
+        used = {d / x.file for x in s.meshes if x.file}          # the drawings come along, so that the folder can be sent to somebody and names no place on this computer
+        there = all(f.is_file() for f in used)
+        if there:
             here.mkdir(parents=True, exist_ok=True)
             names = {f: f.name if sum(g.name == f.name for g in used) == 1 else f"{k}-{f.name}" for k, f in enumerate(sorted(used))}
             for f, n in names.items():
                 if f.resolve() != (here / n).resolve():
                     shutil.copyfile(f, here / n)
-            for x, f in was[1]:
-                x.file = names[d / f] if f else f
-            s.meshdir = "mesh"
-        else:
-            s.meshdir = str(d)
-    xml = s.to_xml()
-    if s.meshes:
-        s.meshdir = was[0]
-        for x, f in was[1]:
-            x.file = f
+            for x in root.iter("mesh"):
+                if x.get("file"):
+                    x.set("file", names[d / x.get("file")])
+        root.find("compiler").set("meshdir", "mesh" if there else str(d))
+        xml = ET.tostring(root, encoding="unicode")
     head, rest = xml.split("\n", 1)
     Path(path).write_text(head + """
   <!-- Written by itwalks. How a servo is modelled: actuator forcerange = stall torque; joint damping = stall torque / no-load speed,

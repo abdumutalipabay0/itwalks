@@ -358,6 +358,26 @@ class Bodies(unittest.TestCase):
         _, height = r.model, w.add_terrain(w.mujoco.MjSpec(), "stairs:0.5")
         self.assertEqual((height(np.array([w.BEGINS - .01]), np.zeros(1))[0], height(np.array([w.BEGINS + .01]), np.zeros(1))[0]), (0, .5))
 
+    def test_the_drawings_come_along_wherever_they_lie(self):
+        """Found on the way: `walk` crashed after the search, without report and robot.xml, if the .stl files were not in a folder called mesh."""
+        cube = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]) * .02
+        stl = b" " * 80 + (4).to_bytes(4, "little") + b"".join(np.concatenate([np.zeros(3), cube[list(f)].ravel()]).astype("<f4").tobytes() + b"\0\0" for f in ((0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)))
+        for folder, meshdir in ((".", ""), ("meshes", "meshes"), ("mesh", "mesh")):
+            with self.subTest(folder), tempfile.TemporaryDirectory() as t:
+                for f in ("a.stl", "left/b.stl", "right/b.stl"):
+                    Path(t, folder, f).parent.mkdir(parents=True, exist_ok=True)
+                    Path(t, folder, f).write_bytes(stl)
+                text = box_dog().replace("<mujoco>", f'<mujoco><compiler meshdir="{meshdir}"/><asset><mesh name="a" file="a.stl"/><mesh name="b" file="left/b.stl"/><mesh name="c" file="right/b.stl"/></asset>')
+                Path(t, "q.xml").write_text(text.replace('<body name="FL_thigh"', "".join(f'<geom type="mesh" mesh="{m}" mass="0" contype="0" conaffinity="0"/>' for m in "abc") + '<body name="FL_thigh"', 1))
+                r = w.load_robot(f"{t}/q.xml", servo_name="MG90S")
+                for out in ("out", "again"):                                     # the robot is not changed by it
+                    Path(t, out).mkdir()
+                    w.export_xml(r, Path(t, out, "robot.xml"))
+                    written = Path(t, out, "robot.xml").read_text()
+                    self.assertNotIn(t, written)
+                    self.assertEqual(len(list(Path(t, out, "mesh").iterdir())), 3)
+                    self.assertAlmostEqual(w.load_robot(f"{t}/{out}/robot.xml", servo_name="MG90S").mass, r.mass, 6)
+
     def test_a_motor_that_slides_is_named(self):
         text = box_dog().replace('<joint name="FL_knee" axis="0 1 0" range="-60 60"/>', '<joint name="FL_knee" type="slide" axis="0 0 1" range="-.01 .01"/>')
         with tempfile.TemporaryDirectory() as t:
