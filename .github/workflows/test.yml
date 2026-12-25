@@ -12,6 +12,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.11", "3.13"]
+        part: [main, robots, rest]          # side by side: in one piece they take over half an hour
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -30,7 +31,15 @@ jobs:
       - name: A graphics library, for the tests that look at pictures
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri
-      - run: python -m unittest discover -s tests
+      - name: Tests
+        shell: bash
+        working-directory: tests
+        run: |
+          case ${{ matrix.part }} in
+            main) python -m unittest test_itwalks ;;
+            robots) python -m unittest test_any_robot test_repairs ;;
+            rest) python -m unittest $(ls test_*.py | sed 's/[.]py$//' | grep -v -x -e test_itwalks -e test_any_robot -e test_repairs) ;;
+          esac
 
   # The calculator and the quiet pages: the engine against the Python tool, and every page in headless Chrome. One system is enough, the browser is the same everywhere.
   pages:
