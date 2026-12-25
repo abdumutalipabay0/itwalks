@@ -8,7 +8,7 @@ license: MIT
 
 You draw the robot. itwalks teaches it to walk, examines it in 100 worlds with weak servos, loose gears and slippery floors, and leaves what the person needs to see and build it.
 
-**Do not write a gait search or a servo simulator of your own.** Agents spent 14 to 40 minutes on that; `walk` needs one to five, also for a `robot.xml` that you drew.
+**Do not write a gait search or a servo simulator of your own.** Agents spent 5 to 40 minutes on that; `walk` needs one to five, also for a `robot.xml` that you drew.
 
 ```bash
 uv run scripts/itwalks.py --help          # path relative to this file; uv fetches Python and the packages
@@ -40,7 +40,7 @@ itwalks.py exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o rob
 ```
 
 It takes any `act(t, qpos, qvel)` that returns `{joint: angle}` or a list, without a wrapper. Run it on the first version that moves, not at the end. It runs that Python file: read a stranger's first.
-Numbers for a simulation of your own: `itwalks.py servo MG90S --model`.
+For your own simulation: `itwalks.py servo MG90S --model`.
 
 ## Read the answer
 
@@ -50,7 +50,7 @@ The verdict is "WALKS", "WALKS, WITH PROBLEMS" or "DOES NOT WALK". Pass it on wi
 
 - [ ] the 3D page `robot.html`, **opened for them**, and the video `walk.mp4`
 - [ ] print files, or for wood a drawing: [print.md](references/print.md)
-- [ ] the program for their board: [sketch.md](references/sketch.md)
+- [ ] the program for their board: [sketch.md](references/sketch.md) (`--phone`: ESP32 remote; `--button PIN`)
 - [ ] what to buy, with a sum. `parts.md` is a start. With lithium: fuse, charger, alarm
 - [ ] the first three steps: test one servo, print one test piece, build one leg
 - [ ] one sentence on what nobody knows yet

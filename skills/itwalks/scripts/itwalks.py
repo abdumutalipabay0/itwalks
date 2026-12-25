@@ -10,11 +10,13 @@ import argparse
 import base64
 import copy
 import fnmatch
+import html
 import inspect
 import json
 import math
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -5778,11 +5780,159 @@ def one_leg(robot):
     return [i for i in range(1, robot.nu + 1) if i == robot.nu or own[i] != own[i - 1]]
 
 
-def sketch(robot, gait, board="pca9685"):
-    """The program for the board. It is played back against controller.py first: a program that does something else is not handed out."""
-    text = sketch_text(robot, gait, board)
+def sketch(robot, gait, board="pca9685", phone="", button=""):
+    """The program for the board. It is played back against controller.py first: a program that does something else is not handed out.
+    phone: the password of its own WiFi, for an ESP32; it then needs `phone_file` beside it. button: a pin."""
+    text = with_remote(sketch_text(robot, gait, board), robot, board, phone, button)
     same_walk(text, robot, gait)
     return text
+
+
+# Pins that a button cannot have, for each board of PINS: serial port, battery (A0), strapping, no pull-up inside; then those of a motion sensor or a servo board
+BUSY = {"Uno, Nano": ({0, 1, 13, "A0", *range(20, 99), "A6", "A7"}, {"A4", "A5"}), "Mega": ({0, 1, 13, "A0", *range(54, 99)}, {20, 21}),
+        "ESP32": ({0, 1, 2, 3, *range(5, 13), 15, 20, 24, *range(28, 32), *range(34, 99), *(f"A{i}" for i in range(20))}, {21, 22}),
+        "Pico": ({*range(23, 99), "A0", "A3", "A4", "A5", *(f"A{i}" for i in range(6, 20))}, {4, 5})}
+
+
+def button_pin(robot, board, text, phone=False, imu=False):
+    """A pin for --button, as the sketch writes it, and the boards on which it is not free: {board: why}."""
+    m = re.fullmatch(r"(?i)\s*(?:gpio|gp|d|pin)?\s*(\d{1,2})\s*|\s*(a\d{1,2})\s*", str(text))
+    if not m:
+        raise Problem(f'--button {text}: name one pin, like 4 or A1')
+    pin, no, pins = int(m[1]) if m[1] else m[2].upper(), {}, board_for(robot, board) == "pins"
+    for k, (_, servos) in PINS.items():
+        if phone and k != "ESP32" or pins and len(servos) < robot.nu:
+            continue
+        if pins and pin in servos[:robot.nu]:
+            no[k] = f"it moves {robot.names[servos.index(pin)]}"
+        elif pin in BUSY[k][0] or pin in BUSY[k][1] and (imu or not pins):
+            no[k] = "the board needs it for something else"
+        else:
+            no[k] = ""
+    if all(no.values()):
+        k = "ESP32" if phone else next(iter(no))
+        free = [str(p) for p in PINS[k][1][robot.nu if pins else 0:] if p not in BUSY[k][0] | BUSY[k][1]]
+        raise Problem(f"--button {text}: that pin is not free on {'an ESP32' if phone else 'any of the boards'}. " + (f"Free on {'an ' if k == 'ESP32' else 'a '}{k}: {', '.join(free[:6])}" if free else "With --board pca9685 there are many"))
+    return pin, {k: v for k, v in no.items() if v}
+
+
+BUTTON = """
+// THE BUTTON, between BUTTON_PIN and ground, no resistor. A press: it walks for BUTTON_WALK. A press while it walks: it stops.
+// A press after a fall or after o: it gets up, if a setup is saved. Put it on its feet first.
+void button() {                    // called 50 times a second
+  static byte seen = 0;            // the last readings: three alike in a row count, so a contact that bounces is one press
+  static bool down = true, riding = false;      // held since it got power: not a press
+  static unsigned long since = 0;
+  seen = seen << 1 | (digitalRead(BUTTON_PIN) == LOW);
+  if (down && !(seen & 7)) down = false;
+  else if (!down && (seen & 7) == 7) {
+    down = true;
+    if (mode == LIMP) { if (load()) standUp(); else say("Button: no setup is saved yet. c: setup"); }
+    else if (mode == STANDING && want[3]) { halt(); say("Button: stop."); }
+    else if (mode == STANDING) { heard = millis() - 1000; driveKey('w'); riding = want[3]; since = millis(); }
+  }
+  if (!riding) return;
+  if (mode != STANDING || !want[3]) riding = false;         // something else stopped it
+  else if (millis() - since > BUTTON_WALK) { halt(); riding = false; }
+  else heard = millis();           // a press needs no second command
+}
+"""
+
+
+def remote_fits(robot, board, phone, button, imu):
+    """Problem if --phone or --button cannot work with this robot, before it learns to walk for minutes."""
+    pins, bus = board == "pins", bus_of(robot)[0]
+    if (phone or button) and (bus not in DRIVERS or any(s["name"] == "from model" for s in robot.servos.values())):
+        raise Problem("--phone and --button belong to the program for the board, and itwalks has none for these servos")
+    if phone and bus == "dynamixel":
+        raise Problem("--phone needs an ESP32, and the sketch for DYNAMIXEL servos runs on an OpenRB-150")
+    if phone and pins and robot.nu > len(PINS["ESP32"][1]):
+        raise Problem(f"--phone needs an ESP32, and that has pins for {len(PINS['ESP32'][1])} servos, not for {robot.nu}. Use --board pca9685")
+    if button:
+        button_pin(robot, board, button, bool(phone), imu)
+
+
+def with_remote(text, robot, board, phone="", button=""):
+    """Adds the phone and the button to a sketch. Without them it stays as it is, to the byte."""
+    def put(old, new):
+        nonlocal text
+        if text.count(old) != 1:
+            raise RuntimeError(f"the sketch has no single place for the remote control: {old!r}")
+        text = text.replace(old, new)
+    if not phone and not button:
+        return text
+    imu, pins, step = "readImu" in text, board_for(robot, board) == "pins", "  while (REMOTE.available()) if (mode == SETTING)"
+    remote, setup_, head = next(x for x in text.splitlines(True) if x.startswith("#define REMOTE ")), "void setup() {\n  REMOTE.begin(9600);\n", "//\n// REMOTE CONTROL: "
+    remote_fits(robot, "pins" if pins else board, phone, button, imu)
+    if phone:
+        wires = [] if pins and not imu else [f"SDA to pin 21, SCL to pin 22, 3.3 V (not 5 V) to {'VCC of the servo board' if not pins else 'the motion sensor'}, ground to ground"]
+        put(head, f"""//
+// PHONE: this one is for an ESP32 (the usual board: DevKit with a WROOM-32 module). It opens its own WiFi: name and password below.
+// Join it with the phone, stay connected when the phone says that there is no internet, and open http://192.168.4.1
+// If the page does not open, switch off mobile data. It walks as long as a finger holds a button, and stops about 2 s after the phone is gone.
+// Only one phone should drive; STOP works from every one. NOT YET TRIED ON A REAL ESP32, only on a computer with stand-ins.
+{''.join(f'// Wiring on this board: {w}.' + chr(10) for w in wires)}// Feed the board from a regulator of its own: WiFi pulls up to half an ampere for moments, and a dip restarts it.
+""" + head)
+        ssid = re.sub(r"[^A-Za-z0-9 _.-]", "-", robot.name)[:32].strip(" -") or "robot"
+        put(remote, f"""#define PHONE 1                    // 1: the ESP32 opens a WiFi with a page to steer from. 0: only the serial port
+const char WIFI_NAME[] = "{ssid}";
+const char WIFI_PASSWORD[] = "{phone}";      // made at random for this robot. Before you give this file away, write another one, at least 8 characters
+#if PHONE && !defined(ESP32)
+#error "The phone needs an ESP32. For another board write 0 behind PHONE."
+#elif PHONE
+#include "phone.h"                 // lies beside this file. The Serial Monitor works as before
+#define REMOTE phone
+#else
+{remote}#endif
+""")
+        text = re.sub(r"// Boards: .*?(, plus|\.\n)", r"// Board: an ESP32\1", text, count=1)
+        put("Example: BATTERY_PIN = A0.", "With WiFi on only the pins 32 to 39 can measure: BATTERY_PIN = 34.")
+        put(step, """#if PHONE
+  if (phone.stopped()) { halt(); heard = millis() - 1000; }      // before every letter that waits
+  phone.tell(mode == SETTING ? 'c' : mode == LIMP ? 'o' : low ? 'b' : want[3] ? 'w' : 's', BATTERY_PIN < 0 ? 0 : analogRead(BATTERY_PIN) * ADC_STEP * DIVIDER);
+#endif
+""" + step)
+    if button:
+        pin, no = button_pin(robot, board, button, bool(phone), imu)
+        put(head, f"""//
+// BUTTON on pin {pin}: a press, and it walks for some seconds; a press while it walks, and it stops. See BUTTON_PIN.
+""" + head)
+        stops = "".join(f'#if {PINS[k][0]}\n#error "Pin {pin} is not free on this board: {why}. Write another one behind BUTTON_PIN and delete this line."\n#endif\n' for k, why in no.items())
+        put("const unsigned long STOP_AFTER", f"{stops}const int BUTTON_PIN = {pin};\nconst unsigned long BUTTON_WALK = 10000;   // ms that a press lasts\nconst unsigned long STOP_AFTER")
+        put(setup_, BUTTON.lstrip("\n") + "\n" + setup_ + "  pinMode(BUTTON_PIN, INPUT_PULLUP);\n")
+        if phone:
+            put('{ halt(); say("Button: stop."); }', """{
+      halt(); say("Button: stop.");
+#if PHONE
+      phone.stop();                // a finger that holds Forward has to press again
+#endif
+    }""")
+        last = "  if (mode != STANDING) return;\n  checkBattery();\n"
+        put(last, "  button();\n" + last)
+        if pin == 2:
+            text = text.replace("const int CLOCK_PIN = 2;", "const int CLOCK_PIN = 3;")
+    return text
+
+
+ARROWS = dict(w="M12 20V5M5 11l7-7 7 7", s="M12 4v15M5 13l7 7 7-7", q="M20 12H5M11 5l-7 7 7 7", e="M4 12h15M13 5l7 7-7 7", a="M8 4L3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3", d="M16 4l5 5-5 5M21 9H10a6 6 0 0 0 0 12h3")
+
+
+def phone_file(robot, gait):
+    """phone.h, which lies beside a sketch with --phone: the WiFi and its page, with buttons for what this robot has learned."""
+    can = steers(gait) or dict(back=0, side=0, turn=0)
+    pad = [("a", "Turn left", can["turn"]), ("w", "Forward", 1), ("d", "Turn right", can["turn"]), ("q", "Step left", can["side"]), ("s", "Back", can["back"]), ("e", "Step right", can["side"])]
+    wide = not can["turn"] and not can["side"]                       # forward and back alone take the whole width
+    buttons = "".join((f'<button data-h={k}{" class=wide" * wide}><svg viewBox="0 0 24 24" aria-hidden=true><path d="{ARROWS[k]}"/></svg>{word}</button>' if on else "" if wide else "<span></span>")
+                      for k, word, on in (pad if can["side"] or can["back"] else pad[:3]))
+    text = (HERE / "phone.h").read_text(encoding="utf-8")
+    for k, v in dict(NAME=" ".join(robot.name.split()), TITLE=html.escape(robot.name), PAD=buttons, DRIVE="".join(k for k, _, on in pad if on)).items():
+        text = text.replace(f"@@{k}@@", v)
+    return text
+
+
+def password():
+    """For the WiFi of one robot: easy to type on a phone, without letters that look alike."""
+    return "-".join("".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(4)) for _ in range(3))
 
 
 def sketch_text(robot, gait, board="pca9685"):
@@ -6076,9 +6226,9 @@ def servo_test_steps(robot, res):
             "6. Hang on the weight of the last column, stick level, for ten minutes. Warm is fine; too hot to touch means that this servo will not last in this robot.", ""]
 
 
-def parts(robot, gait, res, board="pca9685", no_sketch=""):
+def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button=""):
     """parts.md: what to buy, which servo goes where, how it is wired. For somebody else's body only what the walk and its program need: the rest is in their design.
-    board: as for `sketch`. no_sketch: why there is no program."""
+    board: as for `sketch`. no_sketch: why there is no program. phone, button: what its remote control needs."""
     sv = {n: robot.servos[n] for n in robot.names}
     if any(s.get("name") == "from model" for s in sv.values()):
         return f"# Parts for {robot.name}\n\nThis robot came with its own motors, so there is no shopping list. Joints, in the order of `controller.py`: {', '.join(robot.names)}.\n"
@@ -6091,12 +6241,15 @@ def parts(robot, gait, res, board="pca9685", no_sketch=""):
     volts = sorted({s["volts"] for s in sv.values() if s.get("volts")})
     v = f"{volts[0]:g} V" if len(volts) == 1 else " and ".join(f"{x:g} V" for x in volts) or "your servo's voltage"
     boards, pins = (n + 15) // 16, pins_for(n) if board == "pins" and kind in ("pwm", "mixed") else {}
+    if phone and pins:
+        pins = {"ESP32": pins["ESP32"]}
     buy = [(f"{k} servo", f"{c} + {spare} spare" if ours else c, "with horns and screws; first only one, for the test below, then the others from one batch") for k, c in count.items()]
     if pins:
         buy += [("Controller: " + either(pins).replace("Pico", "Raspberry Pi Pico"), 1,
-                 "the servos plug straight into its pins; no servo board" + ("" if len(pins) == len(PINS) else f". The others have too few pins for {n} servos"))]
+                 "the servos plug straight into its pins; no servo board" + ("" if phone or len(pins) == len(PINS) else f". The others have too few pins for {n} servos"))]
     elif kind in ("pwm", "mixed"):
         buy += [("16-channel PCA9685 servo board", boards, "address" + "es" * (boards > 1) + " 0x40" + "".join(f", 0x{0x40 + b:02x}" for b in range(1, boards)) + (": close the address jumpers on the extra ones" if boards > 1 else "")),
+                ("Controller: ESP32 (DevKit with a WROOM-32)", 1, "it opens the WiFi that the phone joins") if phone else
                 ("Controller: Arduino Uno, Nano or ESP32", 1, "the sketch keeps its tables in flash, so an Uno is meant to be enough")]
     if kind == "feetech":
         buy += [("Feetech bus servo adapter board", 1, "serial in, three-wire servo bus out"),
@@ -6126,7 +6279,9 @@ def parts(robot, gait, res, board="pca9685", no_sketch=""):
         buy += [("Supply for the servos", len(volts) or 1, f"{v}; no current estimate for this mix of servos: add up the stall currents on their data sheets")]
     if ours:
         buy += [("5 V supply for the controller", 1, "a small regulator of its own (1 A), so that a servo jerk cannot reset it"),
-                ("Bluetooth serial module (HC-05)", "optional", "to steer from a phone")]
+                *[("Bluetooth serial module (HC-05)", "optional", "to steer from a phone")] * (not phone)]
+    if button:
+        buy += [("Push button", 1, f"between pin {button} of the controller and ground, no resistor")]
     feed = "Regulator output" if ours else "Your servo supply"
     if kind not in ("pwm", "mixed"):
         where = [(j, "bus", f"id {i + 1}") for i, j in enumerate(robot.names)]
@@ -6145,7 +6300,7 @@ def parts(robot, gait, res, board="pca9685", no_sketch=""):
     else:
         where = [(j, f"0x{0x40 + i // 16:02x}", f"channel {i % 16}") if not sv[j].get("bus") else (j, "serial bus", f"not driven by this sketch (place {i + 1})")
                  for i, j in enumerate(robot.names)]
-        order = ("Controller to the servo board" + "s" * (boards > 1) + ": SDA to SDA, SCL to SCL, 5 V to VCC (3.3 V on an ESP32), ground to ground.",
+        order = ("Controller to the servo board" + "s" * (boards > 1) + ": SDA to SDA, SCL to SCL, " + ("3.3 V to VCC, ground to ground. On the usual ESP32 board SDA is pin 21 and SCL pin 22." if phone else "5 V to VCC (3.3 V on an ESP32), ground to ground."),
                  (f"{feed} to the V+ terminal of each servo board, each with its own pair of wires" if boards > 1 else f"{feed} to the servo board's V+ terminal") + ". V+ and VCC are different: never join them.",
                  "Servo plugs: the brown or black wire is ground. Servo current must not run through the Arduino or a breadboard."
                  + (" This is too much current for the thin copper of a servo board: take plus and minus to the servos from a rail of thick wire, and only the signal from the board."
@@ -6191,12 +6346,12 @@ def parts(robot, gait, res, board="pca9685", no_sketch=""):
         steps.append(("Motion sensor: SDA and SCL to A4 and A5 (Uno, Nano), 20 and 21 (Mega), 21 and 22 (ESP32) or GP4 and GP5 (Pico)" if pins else "Motion sensor: SDA and SCL next to the others")
                      + ", 3.3 V or 5 V as printed on the module, ground to ground.")
     if p and ours:
-        steps.append(f"If you want the low-battery stop: battery plus (after the switch) to the {10 * divider(p['cells']) - 10} kOhm resistor, its other end to pin A0 and to the 10 kOhm resistor, "
-                     "that one to ground. Then set `BATTERY_PIN = A0` in the sketch. Never connect the battery to a pin without them.")
+        steps.append(f"If you want the low-battery stop: battery plus (after the switch) to the {10 * divider(p['cells']) - 10} kOhm resistor, its other end to pin {'34' if phone else 'A0'} and to the 10 kOhm resistor, "
+                     f"that one to ground. Then set `BATTERY_PIN = {'34' if phone else 'A0'}` in the sketch. Never connect the battery to a pin without them.")
     between = "" if pins else "adapter board" if kind == "feetech" else "controller board" if kind == "dynamixel" else "servo board" + "s" * (boards > 1)
     grounds = [x for x in ("battery, regulator" if ours else "servo supply", between, "controller" * (kind != "dynamixel"), "sensor" * imu) if x]
     steps += ["Capacitor across the servo supply, stripe to minus."] * ours + [f"All grounds together: {', '.join(grounds)}."]
-    steps += ["Bluetooth module, if used: its TX to the controller's RX, its RX through a divider to TX. Unplug it while you upload."] * ours
+    steps += ["Bluetooth module, if used: its TX to the controller's RX, its RX through a divider to TX. Unplug it while you upload."] * (ours and not phone)
     lines += [f"{i + 1}. {t}" for i, t in enumerate(steps)]
     lines += ["", "## Check before the first step", "", f"- Set the regulator to {v} with a meter before any servo is connected." if ours else f"- Measure the servo supply with a meter before any servo is connected: it was counted with " + (f"{fed['volts'][0]:.1f} to {fed['volts'][1]:.1f} V while it walks, a little more at rest." if fed else f"{v}."),
               "- Move every joint by hand through its whole range: nothing may rub, no cable may pull tight.",
@@ -6344,17 +6499,24 @@ Standing up, a blocked leg or a fall draw more than walking: measure before you 
     return out
 
 
-def write_sketch(robot, gait, out, board):
+def write_sketch(robot, gait, out, board, phone=False, button=""):
     """The program into its own folder, as the Arduino IDE wants it. Returns its path, or None and why there is none."""
     name = re.sub(r"[^A-Za-z0-9_-]", "_", robot.name)
     ino = Path(out, "arduino", name, f"{name}.ino")
+    if phone:                                       # the phone still knows the password of an earlier run
+        old = ino.is_file() and re.search(r'WIFI_PASSWORD\[\] = "([^"\\]{8,63})"', ino.read_text(encoding="utf-8"))
+        phone = old[1] if old else password()
     try:
-        text = sketch(robot, gait, board or "pca9685")
+        text = sketch(robot, gait, board or "pca9685", phone or "", button or "")
     except Problem as e:
         ino.unlink(missing_ok=True)                 # one from an earlier run would belong to another walk
         return None, str(e)
     ino.parent.mkdir(parents=True, exist_ok=True)
     ino.write_text(text, encoding="utf-8")
+    if phone:
+        ino.with_name("phone.h").write_text(phone_file(robot, gait), encoding="utf-8")
+    else:
+        ino.with_name("phone.h").unlink(missing_ok=True)
     return ino, ""
 
 
@@ -6370,6 +6532,7 @@ def cmd_walk(a):
         first, r.fed = feeding(r, a.power, 0.0 if r.amps is None else float((r.amps * (r.idle + (1 - r.idle) * sum(QUICK["walk"]) / 2)).sum()))
         print(f"Battery, before the first step: {first['says']}")
     board = board_for(r, a.board)                    # before it learns: it may be impossible
+    remote_fits(r, board, a.phone, a.button, a.imu or (len(r.feet) < 4 and not a.no_imu))
     out = Path(a.out or f"{r.name}-walk")
     out.mkdir(parents=True, exist_ok=True)
     imu = a.imu or (len(r.feet) < 4 and not a.no_imu)
@@ -6391,10 +6554,10 @@ def cmd_walk(a):
     video = left["video"] and left["video"].name
     own = any(v["name"] == "from model" for v in r.servos.values())       # its motors speak a language of their own
     mute = own or any(v.get("bus", "pwm") not in DRIVERS for v in r.servos.values())       # no sketch for these
-    ino, no_ino = write_sketch(r, gait, out, board) if not mute else (None, "" if own else "itwalks cannot speak the bus of these servos")
+    ino, no_ino = write_sketch(r, gait, out, board, a.phone, a.button) if not mute else (None, "" if own else "itwalks cannot speak the bus of these servos")
     mute = ino is None
     (out / "controller.py").write_text(controller(r, gait), encoding="utf-8")
-    (out / "parts.md").write_text(parts(r, gait, res, board or "pca9685", no_ino), encoding="utf-8")
+    (out / "parts.md").write_text(parts(r, gait, res, board or "pca9685", no_ino, a.phone, a.button), encoding="utf-8")
     export_xml(r, out / "robot.xml")
     (out / "result.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
     lead = {"WALKS": "It walks in simulation, stays up when the world changes, and no servo is overloaded.",
@@ -6413,7 +6576,7 @@ def cmd_walk(a):
         exam="".join(f"| {a} | {b} |\n" for a, b in exam_rows(res)[1:]), fine=res["fine_physics"]["distance"],
         finefell=", but it falls" if res["fine_physics"]["fell"] else "", sensor=sens, video=f"- `{video}`: the walk as a video\n" if video else "",
         buy="the joints in their order; no shopping list, because the robot has its own motors" if own else "what to buy, which servo goes on which channel, how to wire it",
-        ino=(f"- No program for the board: {no_ino}\n" if no_ino else "") if mute else f"- `{ino.relative_to(out).as_posix()}`: the gait for real servos, with remote control over the serial port\n",
+        ino=(f"- No program for the board: {no_ino}\n" if no_ino else "") if mute else f"- `{ino.relative_to(out).as_posix()}`: the gait for real servos, with remote control over the serial port{' and a page for the phone (an ESP32 opens its own WiFi; not yet tried on a real one)' * a.phone}\n",
         steers="not tried (--no-steer)" if a.no_steer else steer_text(res) if "steering" in res or res["verdict"] != "DOES NOT WALK" else "not tried",
         feeding=power_table(res)), encoding="utf-8")
     print(f"\n{res['verdict']}: {res['speed']:.2f} m/s, {res['disturbed']['walked']}/{res['disturbed']['worlds']} changed worlds, "
@@ -6429,9 +6592,15 @@ def cmd_walk(a):
     for p in res["problems"]:
         print(" -", p)
     if ino:
-        print(f"Board program: {ino}\n  " + {"pins": f"its {r.nu} servos plug straight into the pins of an {either(pins_for(r.nu))}. With a PCA9685 servo board instead: --board pca9685",
+        print(f"Board program: {ino}\n  " + {"pins": f"its {r.nu} servos plug straight into the pins of an {'ESP32' if a.phone else either(pins_for(r.nu))}. With a PCA9685 servo board instead: --board pca9685",
                                              "pca9685": f"its {r.nu} servos plug into a PCA9685 servo board." + (" Straight into the pins of the controller instead: --board pins" if pins_for(r.nu) else ""),
                                              None: "its servos sit on a bus"}[board])
+        if a.button:
+            pin, no = button_pin(r, board, a.button, a.phone, imu)
+            print(f"  Button: between pin {pin} and ground. It works once a setup is saved" + "".join(f". Not on {k}: {why}" for k, why in no.items()))
+        if a.phone:
+            net = dict(re.findall(r'const char (WIFI_\w+)\[\] = "(.*?)"', ino.read_text(encoding="utf-8")))
+            print(f"  Phone: an ESP32 with this program opens the WiFi \"{net['WIFI_NAME']}\", password {net['WIFI_PASSWORD']}, page http://192.168.4.1. phone.h beside it belongs to it. Not yet tried on a real ESP32, only against stand-ins")
     elif no_ino:
         print(f"No board program: {no_ino}")
     print(f"Open this for the person: {left['page']}" + (f"\nTo send to a friend: {left['video']}" if video else ""))
@@ -7531,6 +7700,8 @@ def main(argv=None):
         if name == "walk":
             battery(q)
             q.add_argument("--board", choices=("pins", "pca9685"), help="what the servos plug into: the pins of an Uno, Nano, Mega, ESP32 or Pico, or a PCA9685 servo board (default: pins for up to 8 servos)")
+            q.add_argument("--phone", action="store_true", help="steer from a phone: the program is for an ESP32, which opens its own WiFi with one page of buttons. Not yet tried on a real ESP32")
+            q.add_argument("--button", metavar="PIN", help="a push button between this pin and ground: a press, and it walks for 10 seconds; a press while it walks, and it stops")
             q.add_argument("--no-video", action="store_true")
             q.add_argument("--no-steer", action="store_true", help="do not learn to turn, go back and step sideways")
             q.add_argument("--once", action="store_true", help="do not practise longer when it fails")
