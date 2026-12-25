@@ -6,7 +6,7 @@ Everything here is simulation. Laptop with an Apple M6 (12 cores), no GPU.
 
 ## Our robots with version 0.2
 
-One run each with the first seed, 25 December 2026. In 0.2 every world of the exam has more faults, and the search practises with them. So robots walk sturdier, but slower than in 0.1.
+One run each with the first seed, 25 December 2026. In 0.2 every world of the exam has more faults, and the search practises with them. That makes the robots slower and steadier: a biped from before this change passed only 86 of the new 100 worlds ([EXAM.md](EXAM.md), section 12).
 
 | robot | speed | 0.1, same seed | changed worlds | hottest servo | loose gears | verdict |
 |---|---|---|---|---|---|---|
@@ -14,8 +14,9 @@ One run each with the first seed, 25 December 2026. In 0.2 every world of the ex
 | hexapod | 0.35 | 0.52 | 100/100 | 24% | 0.37 / 0.38 | WALKS |
 | dog | 0.17 | 0.25 | 100/100 | 23% | 0.17 / 0.19 | WALKS |
 | crab | 0.15 | 0.23 | 100/100 | 36% | 0.15 / 0.15 | WALKS |
+| biped | 0.14 | 0.24 | 100/100 | 26% | 0.11 / 0.10 | WALKS |
 
-Speeds in m/s. Repeat it: `python validation/bench.py out.json --seeds 0 --robots lizard hexapod dog crab`. The biped, the spider, Go2 and ANYmal have not been run again.
+Speeds in m/s. Repeat it: `python validation/bench.py out.json --seeds 0 --robots lizard hexapod dog crab biped`. The spider, Go2 and ANYmal have not been run again.
 
 ## Eight robots, three runs each, version 0.1
 
