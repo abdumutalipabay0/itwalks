@@ -359,6 +359,20 @@ test('the same sketch, scene, live data, power plan and verdicts', {skip}, async
   for (const [res, want] of ref.judge) assert.deepEqual(judge(dog, res), want)
 })
 
+test('a name that is C code, HTML or a path stays a name in the sketch', {skip}, async () => {
+  const rename = (name, limb) => { const r = JSON.parse(JSON.stringify(robot('dog'))); if (name) r.name = name; if (limb) r.limbs[0].name = limb; return r }, gait = ref.robots.dog.gait
+  const plain = (await engine().sketch(rename('Rex'), gait)).split('\n')
+  for (const name of ['x\n#error INJECTED\nint evil = 1;\n//', 'back\\', '*/ evil(); /*', '</script><script>alert(1)</script>', '../../evil', 'a\rb\u2028c', '..', 'Bob "the" dog']) {
+    const text = (await engine().sketch(rename(name), gait)).split('\n')
+    assert.equal(text.length, plain.length, name)
+    text.forEach((line, i) => { if (line !== plain[i]) { assert.ok(plain[i].includes('Rex'), line); assert.match(line, /^\/\/ [\p{L}\p{N}_ .,'()+-]{1,40}: walking gait found by itwalks/u) } })
+  }
+  const text = await engine().sketch(rename('', 'x"; evil(); //\n#error'), gait), names = /NAMES\[\] PROGMEM = "([^\n]*)";/.exec(text)[1]
+  assert.match(names, /^[\p{L}\p{N}_ .-]+$/u)
+  assert.equal(text.split('\n').length, plain.length)
+  assert.throws(() => servo({name: 'x', torque: .3, speed: 9, mass: .01, volts: '6; evil()'}), /must be numbers/)
+})
+
 test('Walker walks as far as the exam says, stops on command and gets up again', {skip}, async () => {
   for (const n of ['dog', 'crab', 'biped']) {
     const want = ref.robots[n], w = new Walker(engine().mj, await engine().live(robot(n), want.gait))

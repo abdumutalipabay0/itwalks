@@ -36,6 +36,8 @@ A world counts as **walked** if the robot is up after 10 s and went at least 30%
 It counts as **calm** if the robot was still up when the nudge came.
 
 - fails: calm < 50%. It falls by itself, nobody touched it.
+- fails: walked < 50%, for the reason given above under "Why 90% and 50%".
+- fails, on `--terrain`: in the ideal world it did not even come to where the stairs, the slope or the rough ground begin (0.35 m ahead). A changed world in which it did not get there does not count as walked.
 - problem: walked < 90%. The text says whether the nudge does it or the robot falls by itself.
 
 ## 2. Standing and getting up
@@ -162,7 +164,11 @@ robot of 16 was told that its servos would overheat (49%; with the author's sett
 The amps of the walk in the ideal world pull down the volts of the supply that was named (`under_load`, the same sum as in `limits`), once for a poor and once for a good copy of it. Every changed world then draws one supply between
 the two, the same for all servos of that world, and each servo has the strength it has at those volts (`strength_at`), never more than the table says. Slower too: the back-EMF stays, so no-load speed falls with the volts.
 It holds for the 100 worlds, stop and go, bumps, weak copies and extra weight. It does not hold for standing and getting up: these ask for few amps, and their 70% has a sagging battery in it.
-- Problem: the supply gives up or gets too many volts to the servo. Nobody knows well what a servo draws just to turn, so a supply gives up only if the lower end of the amps is too much for it as well; else the output says "perhaps".
+Below half of its strength a servo counts as off, because the chip inside stops: the same rule, and the same judgement of ours, as in `limits`. In the 100 worlds all servos of a world with so weak a supply are off; the other tests count half of the strength there.
+- Fails, whatever the walk does: everything that `limits` calls "do not connect this" (more than 1.2 times the volts that the servo may get, servo current through an Arduino or a breadboard, more amps than a lithium battery bears), a supply that gives up,
+  and one that leaves less than half of the strength even when it is good and full.
+- Problem: up to 1.2 times the volt limit, or less than half of the strength with a poor and nearly empty one of this supply.
+- Nobody knows well what a servo draws just to turn, so a supply gives up, or leaves less than half, only if the lower end of the amps is too much for it as well; else it counts as weak, or the output says "perhaps".
 Not simulated: volts that fall in one hard moment, and a battery that gets empty.
 
 ## 10. What was not simulated as written
@@ -297,3 +303,6 @@ NeveRest report am-2964a (AndyMark). All but the Pololu and XL330 pages were rea
     No limit was changed, and the built-in robots without `--power` get the same numbers as before (tried: dog8 with steering, hexapod, every key of result.json but the seconds).
     Of the 16 with their batteries, the one that falls gets 9 of 100 worlds and DOES NOT WALK (46 at full volts). The one with little margin gets 88 (97 at full volts) and is called fragile; over five other draws of the worlds it is 85 to 91,
     so it sits on the limit of 90 and luck decides which side it falls on. The 14 others get 92 to 100. Nine of these are clean, five have a problem: heat (3), getting up (1), bumps (1).
+16. *Seen: what reviewers and seven agents ran into with 0.2 before it went out.* A battery that burns the servos had the best result (100 worlds, against 88 with the right one), and three NiMH cells passed as clean where five did not: section 9a now fails or
+    marks both. One robot was praised with 42 of 100 worlds although this file says that below 50 it does not walk: now it fails. The battery also reaches the bumps, which it did not, against what section 9a said. Stairs count only if the robot gets to them.
+    Without `--power` and on flat ground nothing changes except for robots between 50 calm and 50 walked worlds (tried: dog and lizard with seed 0, spider with seed 1, every key of the result but the seconds).
