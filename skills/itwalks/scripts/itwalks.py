@@ -5573,11 +5573,7 @@ def servo_model(s):
 
 def tell_model(text, as_json):
     """`servo NAME --model`: what somebody needs who writes a simulation of their own."""
-    hits = find_servo(text)
-    hit = next((h for h in hits if h["why"] in ("name", "test", "number")), hits[0] if len(hits) == 1 else None)
-    if not hit:
-        raise Problem(f"{text!r} is not one servo of the table. " + (f"Which one: {', '.join(h['name'] for h in hits[:8])}?" if hits else "Try a strength like \"20kg\", or what one lifted, like \"600 g at 10 cm\""))
-    out = servo_model(servo(hit["servo"]))
+    out = servo_model(servo(servo_from_text(text)))
     if as_json:
         print(json.dumps(out, indent=1))
         return 0

@@ -6,7 +6,7 @@ The order of work, from [SKILL.md](../SKILL.md): `check`, `walk` with the batter
 |---|---|---|
 | `check robot.xml --servo MG90S` | 1 s | a picture, feet, weight, legs that cut into each other |
 | `walk robot.xml --servo MG90S --power "4 AA NiMH"` | one to three minutes on four cores or more; on two threads of a busy laptop 2.5 minutes with 8 servos, 5 with 18 | the folder `robot-walk` |
-| `exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o robot-exam` | under a minute | the verdict, a page and a video in `robot-exam` |
+| `exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o robot-exam` | 10 to 40 s | the verdict in the first line, a page and a video in `robot-exam` |
 | `motors robot.json` | about five minutes for four legs, longer for others | the weakest servo that walks |
 
 Do not sleep for a fixed time: run them in the foreground, or in the background and read the last line.
@@ -21,9 +21,9 @@ Do not sleep for a fixed time: run them in the foreground, or in the background 
 
 ## Servo and battery
 
-- `--servo "20 kg cm, 11.1 rad/s, 68 g"`: a servo that is not in the table, with its own numbers. Do not take a similar name instead: one robot passed with the numbers of a slower servo and fell with its own.
+- `--servo "20 kg cm, 11.1 rad/s, 68 g, 12 V"`: a servo that is not in the table, with its own numbers. Do not take a similar name instead: one robot passed with the numbers of a slower servo and fell with its own.
 - `--servo-test "300 g at 4 cm"` for `walk`: what the person's own servo lifted. It replaces the strength in our table. Ask for it before they buy the full set, cheap copies can have half of it.
-- `exam robot.xml controller.py --servos servos.json`: one servo per joint, with a gear if there is one: `{"FL_knee": {"name": "MG996R", "ratio": 2}}`.
+- `walk robot.xml --servos servos.json`, also for `check` and `exam`: one servo per joint, with a gear if there is one: `{"FL_hip": "MG996R", "*_knee": {"name": "MG996R", "ratio": 2}}`. In a `robot.json` each link can have its own `servo`.
 - `--power "2S LiPo 2200 mAh 25C, 6 V 10 A BEC"`: what feeds the servos and what sits between, in the person's words. The amps of the walk pull the volts down, and the servos get weaker and slower with them. Without it the servos get full volts, and the
   answer says so. Always give it: of 16 robots in our test two failed at a second judge. With full volts one of them still walked in 96 of 100 worlds here, with its own battery in 81.
   A battery that it cannot read stops it; that is no all-clear.

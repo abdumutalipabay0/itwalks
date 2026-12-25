@@ -35,7 +35,7 @@ itwalks.py walk robot.xml --servo MG90S --power "4 AA NiMH"    # 1 to 5 min: gai
 Only if they bring one or want one:
 
 ```bash
-itwalks.py exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o robot-exam      # under a minute: the same exam, the same page
+itwalks.py exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o robot-exam      # 10 to 40 s: the same exam, the same page
 ```
 
 It takes any `act(t, qpos, qvel)` that returns `{joint: angle}` or a list, without a wrapper. Run it on the first version that moves, not at the end. It runs that Python file: read a stranger's first.

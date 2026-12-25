@@ -23,7 +23,7 @@ import itwalks as w  # noqa: E402
 TEXTS = [SKILL / "SKILL.md", *sorted((SKILL / "references").glob("*.md"))]
 NAMES = ("check", "limits", "diagnose", "walk", "servo", "motors", "exam", "race")
 # written for the contract of 0.2: these come with the other three parts. Whoever merges the last one empties this set
-PROMISED = {("walk", "--power"), ("walk", "--board"), ("exam", "--power"), ("exam", "--servos")}
+PROMISED = {("walk", "--power"), ("walk", "--board"), ("walk", "--servos"), ("exam", "--power")}
 
 
 def run(*args):
