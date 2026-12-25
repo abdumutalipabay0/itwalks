@@ -33,10 +33,15 @@ test('the page says what it knows about its own errors, in the numbers of known.
   assert.equal(text.includes('Version 0.2 has no result yet'), k.status !== 'done', 'the front page and known.json disagree about version 0.2')
 })
 
-test('the folder that the page links to is there, whole, and names no folder of our computer', () => {
-  const at = html.match(/itwalks\/tree\/main\/(gallery\/[\w/-]+)"/)[1], files = fs.readdirSync(path.join(ROOT, at), {recursive: true}).map(String)
-  for (const f of ['answer.md', 'BUILD.md', 'robot.html', 'walk.mp4', 'arduino/crab/crab.ino', 'print/test_cradle.stl', 'simulation/robot.xml']) assert.ok(files.includes(f), f)
-  for (const f of files) { const p = path.join(ROOT, at, f); if (fs.statSync(p).isFile()) assert.doesNotMatch(fs.readFileSync(p, 'latin1'), /\/(?:private\/|Users\/|home\/\w|var\/folders)/, f) }
+test('the folders that the page links to are there, whole, and name no folder of our computer', () => {
+  const whole = {cat: ['build.md', 'parts.py', 'solid.py', 'print/TEST_FIRST.stl', 'print/body_1x.stl', 'robot.xml', 'arduino/cat/cat.ino'], crab: ['BUILD.md', 'print/test_cradle.stl', 'simulation/robot.xml', 'arduino/crab/crab.ino']}
+  const linked = [...html.matchAll(/itwalks\/tree\/main\/(gallery\/([\w-]+)\/folder)"/g)]
+  assert.deepEqual(linked.map(m => m[2]), Object.keys(whole))
+  for (const [, at, name] of linked) {
+    const files = fs.readdirSync(path.join(ROOT, at), {recursive: true}).map(String)
+    for (const f of ['answer.md', 'robot.html', 'walk.mp4', ...whole[name]]) assert.ok(files.includes(f), `${name}: ${f}`)
+    for (const f of files) { const p = path.join(ROOT, at, f); if (fs.statSync(p).isFile()) assert.doesNotMatch(fs.readFileSync(p, 'latin1'), /\/(?:private\/|Users\/|home\/\w|var\/folders)/, f) }
+  }
 })
 
 let chrome

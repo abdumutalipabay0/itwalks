@@ -2995,6 +2995,9 @@ bool posture(float *sig, float dt) {
 /** The steering part of a gait, or null if it has none or no direction worked. */
 export const steers = gait => { const d = gait.drive; return d && (d.back || d.side || d.turn) ? d : null }
 
+/** As zlib.crc32: by it a sketch knows the setup that was saved for its own robot. */
+const crc32 = text => ~new TextEncoder().encode(text).reduce((c, b) => { c ^= b; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 && 0xedb88320); return c }, -1) >>> 0
+
 function sketch(r, gait) {
   const n = r.nu, fb = gait.fb, dr = steers(gait), imu = fb.some(b => b.some(v => v)), boards = (n + 15) >> 4, kinds = new Set(r.names.map(k => r.servos[k].bus || 'pwm')), kind = kinds.size === 1 ? [...kinds][0] : 'pwm'
   if (!has(DRIVERS, kind)) throw new Problem(`no Arduino sketch for ${r.servos[r.names[0]].name}: itwalks cannot speak its bus`)
@@ -3023,7 +3026,7 @@ function sketch(r, gait) {
     home: whole(home), lo: whole(lo), hi: whole(hi), tests: ways.map(w => w[0]).join(', '), legs: range(n).map(i => i + 1).filter(i => i === n || limb[i] !== limb[i - 1]).join(', '),
     ways: [...said].map(([words, who]) => who.map(i => `    case ${i}:`).join('') + ` REMOTE.print(F("${words}")); break;\n`).join(''),
     blocks: waves.length, blocks_note: dr ? ' Then what the stick adds to it: forward (counted from full speed), side, turn.' : '', gait: waves.map(T => ' {\n' + T.map(a => '  {' + whole(a) + '},\n').join('') + ' },\n').join(''),
-    id: sum([...names.join(' ')].map((c, k) => (k + 1) * c.codePointAt(0))) % 65521 + 1, dirs: range(n).map(() => '1').join(', '), trims: range(n).map(() => '0').join(', '),
+    id: crc32([r.name, ...names].join(' ')) % 65521 + 1, dirs: range(n).map(() => '1').join(', '), trims: range(n).map(() => '0').join(', '),
     fall_help: imu ? ', after a fall (FALLEN: the servos let go)' : '', clock_help: kind === 'pwm' ? '      k  measure the clock (see PWM_CLOCK)' : '', clock_key: kind === 'pwm' ? "    case 'k': measureClock(pick); return;\n" : '',
     stick: dr ? '  float e[4] = {1, now_[0] - 1, now_[1], now_[2] * (1 - 0.6f * fabs(now_[0]))};   // turns less sharply while it also walks\n' : '  float e[1] = {1};\n',
     imu_const: imu ? IMU_CODE({gain: fb.map(b => '{' + whole(b.map(v => clip(v, -32, 32)), 1e-3) + '}').join(', '), c: Math.cos(r.yaw0), s: Math.sin(r.yaw0)}) : '',

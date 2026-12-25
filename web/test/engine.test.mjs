@@ -365,7 +365,8 @@ test('a name that is C code, HTML or a path stays a name in the sketch', {skip},
   for (const name of ['x\n#error INJECTED\nint evil = 1;\n//', 'back\\', '*/ evil(); /*', '</script><script>alert(1)</script>', '../../evil', 'a\rb\u2028c', '..', 'Bob "the" dog']) {
     const text = (await engine().sketch(rename(name), gait)).split('\n')
     assert.equal(text.length, plain.length, name)
-    text.forEach((line, i) => { if (line !== plain[i]) { assert.ok(plain[i].includes('Rex'), line); assert.match(line, /^\/\/ [\p{L}\p{N}_ .,'()+-]{1,40}: walking gait found by itwalks/u) } })
+    text.forEach((line, i) => { if (line !== plain[i] && !/Setup cal = \{\d+u, \{/.test(line)) { assert.ok(plain[i].includes('Rex'), line); assert.match(line, /^\/\/ [\p{L}\p{N}_ .,'()+-]{1,40}: walking gait found by itwalks/u) } })
+    assert.notEqual(/cal = \{(\d+)u/.exec(text.join())[1], /cal = \{(\d+)u/.exec(plain.join())[1], 'a setup that was saved for another robot must not move this one')
   }
   const text = await engine().sketch(rename('', 'x"; evil(); //\n#error'), gait), names = /NAMES\[\] PROGMEM = "([^\n]*)";/.exec(text)[1]
   assert.match(names, /^[\p{L}\p{N}_ .-]+$/u)
