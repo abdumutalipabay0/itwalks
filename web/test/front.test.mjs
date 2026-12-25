@@ -18,10 +18,12 @@ test('every robot of the gallery is on the page, with all that belongs to it and
     const a = about(n)
     for (const k of ['sentence', 'servos', 'money', 'mind']) assert.ok(text.includes(a[k]), `${n}: ${k} is not the one of about.json; run gallery/make.py`)
     assert.ok(text.includes(`${a.worlds} of 100 worlds`) && text.includes(`designed in ${a.minutes} minutes`), n)
+    const [, colour, verdict] = html.split(`data-film="robots/${n}/walk"`)[1].match(/<b(?: class="(\w+)")?>([^<]+)<\/b>/)
+    assert.deepEqual([verdict.toUpperCase(), colour], [a.verdict, {'WALKS': undefined, 'WALKS, WITH PROBLEMS': 'look', 'DOES NOT WALK': 'no'}[a.verdict]], `${n}: only a clean verdict is green`)
     const film = fs.readFileSync(path.join(ROOT, `web/robots/${n}/index.html`), 'utf8')
     assert.ok(film.includes(`"${a.worlds} of 100"`), `${n}: its page counts other worlds than the caption`)
   }
-  assert.ok(size('../assets/six.webp') < 5e6, 'six.webp is over 5 MB')
+  assert.ok(size('../assets/robots.webp') < 5e6, 'robots.webp is over 5 MB')
 })
 
 test('the page says what it knows about its own errors, in the numbers of known.json', () => {

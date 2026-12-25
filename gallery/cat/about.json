@@ -1,0 +1,15 @@
+{
+ "name": "Robot cat",
+ "sentence": "Can you make me a walking robot cat, about hand-sized? I have a 3D printer and eight MG90S.",
+ "servo": "MG90S",
+ "power": "4 AA NiMH",
+ "verdict": "WALKS",
+ "worlds": 100,
+ "servos": "8 MG90S",
+ "money": "47 euros plus servos",
+ "minutes": 18,
+ "mind": "It cannot turn. With weak copies of the servo it walked in only 24 of 40 worlds. The prices are its agent's guess.",
+ "from": 145,
+ "mid": 0.62,
+ "far": 1.75
+}

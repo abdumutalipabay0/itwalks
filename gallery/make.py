@@ -10,7 +10,7 @@ gallery/NAME/ holds robot.json or robot.xml with mesh/, gait.json, and about.jso
 The exam runs again; if its verdict is no longer the one in about.json, the script says so and stops, because then the caption is wrong.
 
 It writes web/robots/NAME/: index.html, walk.mp4 and still.webp, both also for a dark page; the list between the two marks in web/index.html,
-assets/NAME.webp, assets/six.webp and web/card.png. Needs mujoco, numpy, pillow and ffmpeg.
+assets/NAME.webp, assets/robots.webp and web/card.png. Needs mujoco, numpy, pillow and ffmpeg.
 """
 import argparse
 import html
@@ -274,10 +274,10 @@ def front(robots):
     out = []
     for i, (n, a) in enumerate(robots):
         e = {k: html.escape(str(v)) for k, v in a.items()}
-        verdict = {"WALKS": "Walks", "WALKS, WITH PROBLEMS": "Walks, with problems", "DOES NOT WALK": "Does not walk"}[a["verdict"]]
+        verdict = {"WALKS": "<b>Walks</b>", "WALKS, WITH PROBLEMS": '<b class="look">Walks, with problems</b>', "DOES NOT WALK": '<b class="no">Does not walk</b>'}[a["verdict"]]
         out.append(f'''<article{' class="first"' if i == 0 else ""}><a class="stage" href="robots/{n}/index.html" data-film="robots/{n}/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/{n}/still-dark.webp"><img src="robots/{n}/still.webp" width="{W}" height="{H}" alt="{e['name']}, walking in the simulation"{' fetchpriority="high"' if i == 0 else ' loading="lazy"'}></picture><span class="open">Open in 3D</span></a>
 <blockquote>{e['sentence']}</blockquote>
-<p class="facts"><span><span><b>{verdict}</b>, {a['worlds']} of 100 worlds</span> <span>{e['servos']}</span> <span>{e['money']}</span> <span>designed in {a['minutes']} minutes</span></span></p>
+<p class="facts"><span><span>{verdict}, {a['worlds']} of 100 worlds</span> <span>{e['servos']}</span> <span>{e['money']}</span> <span>designed in {a['minutes']} minutes</span></span></p>
 <p class="mind">{e['mind']}</p></article>''')
     if len(robots) % 2 == 0:                               # with the headline that leaves one place on the floor
         out.append(f'''<article class="yours"><div class="stage"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/floor-dark.webp"><img src="robots/floor.webp" width="{W}" height="{H}" alt="" loading="lazy"></picture></div>
@@ -306,27 +306,34 @@ def small_films(names, keep):
         ims[0].save(ASSETS / f"{n}.webp", save_all=True, append_images=ims[1:], duration=1000 * 3 // FPS, loop=0, quality=58, method=4)
 
 
-def six(robots, keep, seconds=6, fps=12, cols=3):
-    """All of them in one quiet grid, each with its message, for the README."""
-    w, h, words, edge = 400, 300, 128, 22
-    rows, font = math.ceil(len(robots) / cols), ImageFont.load_default(18.5)
-    back = Image.new("RGB", (cols * w, rows * (h + words) + 10), LIGHT)
+def together(robots, keep, seconds=6, fps=12, cols=4):
+    """All of them in one quiet grid, each with its message, for the README. One place left over is the reader's."""
+    w, h, edge, step = 400, 300, 20, 30
+    rows, font = math.ceil(len(robots) / cols), ImageFont.load_default(24)
+    draw = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    says = [lines(draw, f"\u201c{a['sentence']}\u201d", font, w - 2 * edge) for _, a in robots] + [["What should walk here?"]] * (rows * cols - len(robots) == 1)
+    tall = [h + 8 + step * max(len(s) for s in says[r * cols:(r + 1) * cols]) + 26 for r in range(rows)]
+    back = Image.new("RGB", (cols * w, sum(tall)), LIGHT)
     draw, films_ = ImageDraw.Draw(back), []
-    for i, (n, a) in enumerate(robots):
-        x, y = i % cols * w, i // cols * (h + words)
-        F = np.load(keep / f"{n}.npz")["arr_0"]
-        films_.append((x, y, [Image.fromarray(F[int(k * len(F) / (seconds * fps))]).resize((w, h), Image.LANCZOS) for k in range(seconds * fps)]))
-        for j, s in enumerate(lines(draw, f"\u201c{a['sentence']}\u201d", font, w - 2 * edge)):
-            draw.text((x + edge, y + h + 4 + 23 * j), s, font=font, fill=INK)
     X, Y = np.linspace(0, 1, w), np.linspace(0, 1, h)[:, None]
     soft = Image.fromarray((255 * np.clip(np.minimum(X, 1 - X) / .1, 0, 1) * np.clip((1 - Y) / .14, 0, 1)).astype(np.uint8))      # no line on the floor ends at an edge
+    near = lambda im: im.resize((w, h), Image.LANCZOS, box=tuple(im.size[i % 2] * (.05 if i < 2 else .95) for i in range(4)))        # the films have wide margins
+    for i, words in enumerate(says):
+        x, y = i % cols * w, sum(tall[:i // cols])
+        if i < len(robots):
+            F = np.load(keep / f"{robots[i][0]}.npz")["arr_0"]
+            films_.append((x, y, [near(Image.fromarray(F[int(k * len(F) / (seconds * fps))])) for k in range(seconds * fps)]))
+        else:
+            back.paste(near(Image.open(MADE / "floor.webp").convert("RGB")), (x, y), soft)
+        for j, line in enumerate(words):
+            draw.text((x + edge, y + h + 4 + step * j), line, font=font, fill=INK if i < len(robots) else DIM)
     out = []
     for k in range(seconds * fps):
         im = back.copy()
         for x, y, F in films_:
             im.paste(F[k], (x, y), soft)
         out.append(im)
-    out[0].save(ASSETS / "six.webp", save_all=True, append_images=out[1:], duration=1000 // fps, loop=0, quality=58, method=4)
+    out[0].save(ASSETS / "robots.webp", save_all=True, append_images=out[1:], duration=1000 // fps, loop=0, quality=58, method=4)
 
 
 def card(robots):
@@ -367,7 +374,7 @@ def main():
     front(robots)
     if not a.pages and all((keep / f"{n}.npz").exists() for n, _ in robots):
         small_films([n for n, _ in robots], keep)
-        six(robots, keep)
+        together(robots, keep)
         card(robots)
 
 

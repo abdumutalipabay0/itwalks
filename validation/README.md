@@ -2,25 +2,29 @@
 
 Everything here is simulation. Laptop with an Apple M6 (12 cores), no GPU.
 
-[Six robots by fresh agents](#six-robots-by-fresh-agents) · [version 0.2](#our-robots-with-version-02) · [version 0.1](#eight-robots-three-runs-each-version-01) · [48 robots by Claude](#design-test-48-robots-half-of-them-with-itwalks) · [advice](#advice-test-12-questions-from-robot-forums) · [the exam and its rules](EXAM.md)
+[Seven robots by fresh agents](#seven-robots-by-fresh-agents) · [version 0.2](#our-robots-with-version-02) · [version 0.1](#eight-robots-three-runs-each-version-01) · [48 robots by Claude](#design-test-48-robots-half-of-them-with-itwalks) · [advice](#advice-test-12-questions-from-robot-forums) · [the exam and its rules](EXAM.md)
 
-## Six robots by fresh agents
+## Seven robots by fresh agents
 
-25 December 2026, version 0.2 shortly before its release. We wrote six messages, and one fresh Claude with the skill got each of them. These are the six robots of the front page.
+25 December 2026, version 0.2 shortly before its release. We wrote seven messages, and one fresh Claude with the skill got each of them. The agent of the cat, the last one, was also told to draw the parts with `solid.py` and to look for faults in it. These are the seven robots of the front page.
 
-| robot | speed | exam | hottest servo | with weak copies | in other worlds | minutes |
-|---|---|---|---|---|---|---|
-| crab | 0.10 | 100/100 | 32% | 26/40 | 300/300 | 43 |
-| dinosaur | 0.05 | 100/100 | 19% | 38/40 | 300/300 | 29 |
-| cola robot | 0.10 | 100/100 | 25% | 40/40 | 300/300 | 21 |
-| turtle | 0.03 | 100/100 | 17% | 38/40 | 300/300 | 32 |
-| spider | 0.06 | 100/100 | 23% | 40/40 | 300/300 | 38 |
-| dog | 0.11 | 93/100 | 35% | 14/40 | 909/1000 | 64 |
+| robot | speed | exam | 6 mm bumps | hottest servo | with weak copies | in other worlds | minutes | verdict |
+|---|---|---|---|---|---|---|---|---|
+| cat | 0.07 | 100/100 | 40/40 | 23% | 24/40 | 300/300 | 18 | WALKS |
+| crab | 0.10 | 100/100 | 40/40 | 32% | 24/40 | 300/300 | 43 | WALKS |
+| dinosaur | 0.05 | 100/100 | 34/40 | 19% | 35/40 | 300/300 | 29 | WALKS, WITH PROBLEMS |
+| turtle | 0.03 | 100/100 | 40/40 | 17% | 40/40 | 300/300 | 32 | WALKS |
+| dog | 0.11 | 99/100 | 37/40 | 35% | 22/40 | 992/1000 | 64 | WALKS |
+| spider | 0.06 | 100/100 | 40/40 | 23% | 40/40 | 300/300 | 38 | WALKS |
+| cola robot | 0.10 | 100/100 | 40/40 | 25% | 40/40 | 300/300 | 21 | WALKS |
 
-All six got WALKS. Speeds in m/s, minutes for the whole job. "Weak copies": servos with 45 to 60% of the torque that we count; this has no effect on the verdict.
+Speeds in m/s, minutes for the whole job. "Weak copies": servos with 45 to 60% of the torque that we count; this has no effect on the verdict.
 
 **Why other worlds.** The exam always uses the same 100. An agent that tries many bodies and searches keeps the one that did best in them, and that flatters it: the dog's agent ran 18 searches.
-So we gave each robot the exam with other seeds, 1 to 3, the dog 1 to 10. The dog walked in 86 to 97 of 100, and four of its ten verdicts were WALKS, WITH PROBLEMS. The dinosaur got that once in three: over 6 mm bumps it walked in 35 of 40 worlds, and 36 are needed. The other four got WALKS every time.
+So we gave each robot the exam with other seeds, 1 to 3, the dog 1 to 10. On flat floors that changed little: the dog walked in 97 to 100 of 100. On bumps it matters. 36 of 40 are needed. The dog had 32 to 38, and five of its ten verdicts were WALKS, WITH PROBLEMS; the dinosaur had 36, 36 and 35, so one of three. The other five got WALKS every time.
+
+**These are not the numbers that the agents saw.** The exam changed after they had finished ([EXAM.md](EXAM.md), log of changes, number 16), and we gave it to all seven again. The battery now also counts on the bumps: the dinosaur went from 38 to 34 and lost its WALKS.
+With an almost empty battery, servos that perhaps switch off now count as weak, not as off: the dog went from 93 to 99 of 100 worlds, and from 909 to 992 of 1,000. That rule is kinder than the old one, and we have not measured which is right.
 
 ## Our robots with version 0.2
 

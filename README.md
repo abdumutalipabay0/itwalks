@@ -8,21 +8,21 @@
 [![MIT license](https://img.shields.io/badge/license-MIT-e4572e)](LICENSE)
 [![Agent skill](https://img.shields.io/badge/agent-skill-17191f)](skills/itwalks/SKILL.md)
 
-[![Six robots walking in simulation, each made from one message](assets/six.webp)](https://abdumutalipabay0.github.io/itwalks/)
+[![Seven robots walking in simulation, each made from one message](assets/robots.webp)](https://abdumutalipabay0.github.io/itwalks/)
 
 ### [Turn them around in 3D](https://abdumutalipabay0.github.io/itwalks/)
 
 </div>
 
-> **Asked:** My son turns 8 and loves dinosaurs. Can we build a small one that walks on two legs? I have an Arduino Nano and some MG90S servos at home.
+> **Asked:** Can you make me a walking robot cat, about hand-sized? I have a 3D printer and eight MG90S.
 >
-> **Claude with itwalks, 29 minutes later:** Yes. A 13 cm dinosaur on two legs, with your Nano and four MG90S. Touch his left side and he walks for 8 seconds. [...]
+> **Claude with itwalks, 18 minutes later:** Your cat walks in simulation: 0.69 m in ten seconds, and it kept walking in 100 of 100 worlds with weak servos and slippery floors. [...]
 >
-> **What the simulation says: WALKS.** 5 cm per second, and he stayed up in 100 of 100 worlds with weak servos, loose gears and slippery floors. He turns slowly.
+> It is 20 cm long and weighs 0.36 kg. It goes forward and back. **It did not learn to turn or to step sideways**: with two servos per leg you have to set it straight by hand. [...]
 >
-> **Not known yet:** nobody has built or printed him, and the program has not run on a real Nano. [...]
+> Nobody has printed or built this cat yet. The size of the servo arms is an estimate: test the fit first. Worth a prototype, not a promise.
 
-With it came [the 3D page](https://abdumutalipabay0.github.io/itwalks/robots/dino/), a video, ten print files, the program for the Nano and a building guide. We wrote the question. Claude wrote the answer.
+With it came [the 3D page](https://abdumutalipabay0.github.io/itwalks/robots/cat/), a video, nine print files, the program for the board and a building guide. We wrote the question. Claude wrote the answer.
 
 ## Install
 
@@ -36,22 +36,24 @@ Or in Claude Code: `/plugin marketplace add abdumutalipabay0/itwalks`, then `/pl
 
 Then ask for a robot, in one message. itwalks runs on your laptop's processor: no GPU, no ROS, no account.
 
-## Six robots, one message each
+## Seven robots, one message each
 
-We wrote the messages, and a fresh Claude with the skill got each one once. Prices are before shipping, some are guesses. To build one you also need a 3D printer and a soldering iron.
+We wrote the messages, and a fresh Claude with the skill got each one once. The cat came last, and its agent was also told to draw the parts with our `solid.py`. Prices are before shipping, some are guesses. To build one you also need a 3D printer and a soldering iron.
 
 | | asked for, in short | servos | parts | in simulation | minutes |
 |---|---|---|---|---|---|
+| [<img src="assets/cat.webp" width="140" alt="cat">](https://abdumutalipabay0.github.io/itwalks/robots/cat/) | A cat about the size of a hand, with eight MG90S from home | 8 MG90S | 47 euros plus servos | WALKS, 7 cm a second, cannot turn | 18 |
 | [<img src="assets/crab.webp" width="140" alt="crab">](https://abdumutalipabay0.github.io/itwalks/robots/crab/) | A crab that scuttles sideways, 70 dollars | 12 SG90 | $70 | WALKS, 10 cm a second, cannot turn | 43 |
-| [<img src="assets/dino.webp" width="140" alt="dino">](https://abdumutalipabay0.github.io/itwalks/robots/dino/) | A small dinosaur on two legs | 4 MG90S | $41 | WALKS, 5 cm a second | 29 |
-| [<img src="assets/cola.webp" width="140" alt="cola">](https://abdumutalipabay0.github.io/itwalks/robots/cola/) | Six legs that bring a can of cola across the desk, 150 euros | 12 MG996R | 144 to 187 euros | WALKS, 10 cm a second | 21 |
+| [<img src="assets/dino.webp" width="140" alt="dino">](https://abdumutalipabay0.github.io/itwalks/robots/dino/) | A small dinosaur on two legs | 4 MG90S | $41 plus servos | WALKS, WITH PROBLEMS: 5 cm a second, flat floors only | 29 |
 | [<img src="assets/turtle.webp" width="140" alt="turtle">](https://abdumutalipabay0.github.io/itwalks/robots/turtle/) | A slow classroom turtle on AA batteries, 60 dollars | 8 MG90S | $58 | WALKS, 3 cm a second | 32 |
-| [<img src="assets/spider.webp" width="140" alt="spider">](https://abdumutalipabay0.github.io/itwalks/robots/spider/) | A creepy spider with eight legs, 120 dollars | 16 SG90 | $117 | WALKS, 6 cm a second | 38 |
 | [<img src="assets/dog.webp" width="140" alt="dog">](https://abdumutalipabay0.github.io/itwalks/robots/dog/) | A dog with 12 servos and an ESP32, 100 dollars | 12 MG90S | $93 | WALKS, 11 cm a second | 64 |
+| [<img src="assets/spider.webp" width="140" alt="spider">](https://abdumutalipabay0.github.io/itwalks/robots/spider/) | A creepy spider with eight legs, 120 dollars | 16 SG90 | $117 | WALKS, 6 cm a second | 38 |
+| [<img src="assets/cola.webp" width="140" alt="cola">](https://abdumutalipabay0.github.io/itwalks/robots/cola/) | Six legs that bring a can of cola across the desk, 150 euros | 12 MG996R | 144 to 187 euros | WALKS, 10 cm a second | 21 |
 
-The dog is a close call: it walked in 93 of 100 test worlds, and in 909 of 1,000 others. Our limit is 90%. The other five walked in all 100.
+The dinosaur fails on small bumps. Over 6 mm, a cable or the edge of a rug, it walked in 34 of 40 worlds, and we ask for 36. The dog is a close call there: 37 in the exam, but too few in 5 of 10 repeats with other worlds.
+On flat floors the dog walked in 99 of the 100 worlds, the others in all.
 
-The bigger risk is weak copies of the servos. With those the dog walked in 14 of 40 worlds, the crab in 26, the others in 38 to 40.
+The bigger risk is weak copies of the servos. With those the dog walked in 22 of 40 worlds, the cat and the crab in 24, the dinosaur in 35, the others in all 40.
 
 One search for a walk took 35 seconds to 14 minutes. Every agent ran more than one, the dog's agent 18.
 
@@ -61,8 +63,8 @@ One search for a walk took 35 seconds to 14 minutes. Every agent ran more than o
 - **A video** to send to somebody.
 - **The program** for an Arduino, ESP32 or Raspberry Pi Pico. So far it has only run on simulated boards.
 - **Print files, a shopping list and the first three steps**, made by your agent. The skill tells it how.
-- `solid.py` helps your agent draw printed parts with pockets, screw holes and horn seats that fit your servo. <!-- CHECK-SOLID: only if v0.2-f-solid is merged -->
-- With `walk --phone`, an ESP32 opens its own WiFi and you steer from your phone. Not tried on a real board yet. <!-- CHECK-PHONE: only if v0.2-f-phone is merged -->
+- `solid.py` helps your agent draw the printed parts: pockets, screw holes and horn seats for 12 common servos. Nobody has printed any of them yet.
+- With `walk --phone`, an ESP32 opens its own WiFi and you steer from your phone. Not tried on a real board yet.
 
 ## What the exam does
 

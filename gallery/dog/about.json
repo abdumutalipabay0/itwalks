@@ -4,10 +4,10 @@
  "servo": "MG90S",
  "power": "4 AA NiMH 2000 mAh",
  "verdict": "WALKS",
- "worlds": 93,
+ "worlds": 99,
  "servos": "12 MG90S",
  "money": "93 dollars",
  "minutes": 64,
- "mind": "Weak copies of the servo are the big risk: at half strength it walked in only 14 of 40 worlds. It cannot step sideways or carry extra weight.",
+ "mind": "Weak copies of the servo are the big risk: at half strength it walked in only 22 of 40 worlds. On 6 mm bumps it is a close call. It cannot step sideways or carry more than about 50 g.",
  "from": 128
 }
