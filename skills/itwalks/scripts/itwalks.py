@@ -580,7 +580,7 @@ def import_spec(path, sv, facts=None):
     tops = [b for b in s.worldbody.bodies]
     if not tops:
         raise Problem(f"{path}: no moving parts. A URDF whose links are all fixed cannot walk")
-    root = max(tops, key=lambda b: probe.body_subtreemass[probe.body(b.name).id] if b.name else 0)
+    root = max(tops, key=lambda b: (sum(j.type == mujoco.mjtJoint.mjJNT_HINGE for j in b.find_all("joint")), probe.body_subtreemass[probe.body(b.name).id]))
     if not any(j.type == mujoco.mjtJoint.mjJNT_FREE for j in root.joints):
         root.add_freejoint(name="free")
         if facts is not None:
@@ -589,9 +589,10 @@ def import_spec(path, sv, facts=None):
         s.compiler.fusestatic = True
     for g in [*s.worldbody.geoms, *s.lights]:            # our own floor and light
         s.delete(g)
+    cleaned = neutral(s, probe, root, facts is not None)
     if facts is not None:
-        facts.update(probe=probe, notes=neutral(s, probe, root))
-    act, notes, doubts, one_way, idle = {}, [], [], [], []
+        facts.update(probe=probe, notes=cleaned)
+    act, notes, doubts, one_way, idle = {}, [] if facts is not None else cleaned, [], [], []
     for i, a in enumerate(list(s.actuators)):            # by place: they need not have names
         if probe.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT:
             lim = 0.0
@@ -716,6 +717,8 @@ def unweighed(path):
 
 def weighed(robot):
     """Stops with a clear text if the weight in somebody else's file cannot be right: everything that follows is counted with it."""
+    if max(robot.size, robot.height) > 3:
+        raise Problem(f"It is {max(robot.size, robot.height):.0f} m large. Lengths are in meters: was one of them written in millimeters? For meshes: scale=\"0.001 0.001 0.001\"")
     if isinstance(robot.source, dict):
         return
     none = unweighed(robot.source)
@@ -741,7 +744,7 @@ def with_servo(source, servo_name):
     return r
 
 
-def neutral(s, probe, root):
+def neutral(s, probe, root, touch=True):
     """Take out of somebody else's file everything that is not the robot: its gravity, its floor, its help. Returns what that was, in words."""
     notes, o, std = [], s.option, mujoco.MjSpec().option
     if np.abs(np.array(o.gravity) - std.gravity).max() > .01:
@@ -766,7 +769,7 @@ def neutral(s, probe, root):
         notes.append(f"{len(held)} constraint(s) that hold the robot to the world removed")
     for x in held + list(s.pairs) + others:                  # a contact pair brings its own friction
         s.delete(x)
-    for g in s.geoms:
+    for g in s.geoms if touch else ():
         g.margin, g.gap, g.solref, g.solimp = 0, 0, [.02, 1], [.9, .95, .001, .5, 2]
     springs = [j for j in range(probe.njnt) if probe.jnt_type[j] > 0 and probe.jnt_stiffness[j].any()]
     if springs:
@@ -829,6 +832,7 @@ class Robot:
         else:
             self.name = Path(source).stem
             self.spec, self.servos, home, (self.notes, self.doubts, slick) = import_spec(source, servo_name if isinstance(servo_name, dict) and "each" in servo_name else servo(servo_name) if servo_name else None, self.facts)
+        self.name = re.sub(r"[^\w .,'()+-]+", "-", str(self.name)).strip(" .-")[:40] or "robot"      # it goes into file names, into a comment of the sketch and into controller.py
         # degrees of free play in every servo: hobby gears have some; a robot that comes with its own motors, little
         self.play = 0.5 if any(v["name"] == "from model" for v in self.servos.values()) else 2.0
         self._finish(home)
@@ -4167,7 +4171,7 @@ def live(robot, gait, balls=3):
 def write_viewer(path, robots, title, about, size, meshes, ground=(), sheet=None):
     data = dict(title=title, about=about, robots=robots, fps=30, size=size, meshes=meshes, ground=list(ground), sheet=sheet)
     page = (HERE / "viewer.html").read_text(encoding="utf-8")
-    text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
+    text = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")
     Path(path).write_text(page.replace("/*DATA*/null", text), encoding="utf-8")
 
 
@@ -4499,6 +4503,9 @@ class Outside:
         mod = types.ModuleType("itwalks_controller")
         mod.__file__ = str(self.path)
         sys.modules[mod.__name__] = mod
+        here = str(self.path.resolve().parent)
+        for k in [k for k, x in sys.modules.items() if str(getattr(x, "__file__", None) or "").startswith(here + os.sep)]:      # its helper files start afresh too
+            del sys.modules[k]
         sys.path.insert(0, str(self.path.resolve().parent))
         try:
             exec(self.code, mod.__dict__)
@@ -4506,7 +4513,7 @@ class Outside:
                 return mod.act, False
             if hasattr(mod, "Controller"):
                 return mod.Controller(self.model).act, True
-        except Exception as e:
+        except (Exception, SystemExit) as e:
             raise Problem(f"{self.path}: does not load: {type(e).__name__}: {e}")
         finally:
             sys.path.pop(0)
@@ -4517,7 +4524,7 @@ class Outside:
         r = self.robot
         try:
             u = act(self.model, types.SimpleNamespace(qpos=q, qvel=v, time=t), **say) if self.own else act(*(t, q, v)[:self.args], **say)
-        except Exception as e:
+        except (Exception, SystemExit) as e:
             raise Problem(f"{self.path}: act() stopped at t = {t:.2f} s: {type(e).__name__}: {e}")
         if isinstance(u, dict):
             got = {self.called.get(k, k): x for k, x in u.items()}
@@ -4537,11 +4544,16 @@ class Outside:
             raise Problem(f"{self.path}: act() returned {u[np.abs(u).argmax()]:.0f} at t = {t:.2f} s. The targets are angles in radians, not degrees")
         return u if sort is None else u[sort]
 
+    def shared(self):
+        """Joints of the file that are in the robot: a ball that lay beside it is not."""
+        there = {self.robot.model.joint(j).name for j in range(self.robot.model.njnt)}
+        return [j for j in range(self.model.njnt) if self.model.joint(j).name in there]
+
     def standing(self, seconds, **say):
         """What it commands if nothing ever moves: steps x joints."""
         m, act = self.model, self.fresh()[0]
         d = mujoco.MjData(m)
-        for j in range(m.njnt):
+        for j in self.shared():
             k = self.robot.model.joint(m.joint(j).name)
             d.qpos[m.jnt_qposadr[j]:m.jnt_qposadr[j] + len(k.qpos0)] = self.robot.home[k.qposadr[0]:k.qposadr[0] + len(k.qpos0)]
         return np.array([self.ask(act, k * CTRL_DT, d.qpos.copy(), np.zeros(m.nv), say) for k in range(int(seconds / CTRL_DT))])
@@ -4573,7 +4585,7 @@ class Outside:
         """What Sim.run calls. The controller gets the layout of its own file, tilt and rates with noise, and no position: nothing on board measures it."""
         m0, acts = self.model, [self.fresh()[0] for _ in range(n)]
         maps = []
-        for j in range(m0.njnt):
+        for j in self.shared():
             k = r.model.joint(m0.joint(j).name)
             maps.append((m0.jnt_qposadr[j], k.qposadr[0], len(k.qpos0), m0.jnt_dofadr[j], k.dofadr[0], 6 if len(k.qpos0) == 7 else 1))
         free = next(x for x in maps if x[2] == 7)
@@ -5063,6 +5075,11 @@ def judge(robot, r):
             bad.append(f"It cooks its servos: {doing}, {n} averages {x:.0%} of its stall torque. At more than half a servo overheats within a few minutes or less, so this is a stunt, not a walk. {fix}")
         elif x > E["warm"]:
             warn.append(f"{many} of {robot.nu} servos will overheat after some minutes: {doing}, {n} averages {x:.0%} of its stall torque (a third is about the most a servo can give for long). {fix}")
+    fed = r.get("supply")
+    if fed:
+        warn = fed["warn"] + warn
+        if (bad or share(D["walked"], D["worlds"]) < E["clean"]) and fed["strength"][0] < .6:
+            (bad if bad else warn).insert(0, f"The battery is too weak for it: {fed['says']}. Try a stronger one before you change the body.")
     if bad:
         return dict(verdict="DOES NOT WALK", problems=bad + warn)
     s = r.get("stop")
@@ -5096,9 +5113,6 @@ def judge(robot, r):
         warn.append(f"Parts go through each other: {' and '.join(into['parts'])} overlap as drawn, so the simulation lets them pass, and while walking they sink {into['deeper'] * 1000:.0f} mm deeper. Draw them apart, or they will jam.")
     if r.get("drawn_into"):
         warn.append(drawn_into_says(r["drawn_into"]) + ".")
-    fed = r.get("supply")
-    if fed:
-        warn += fed["warn"]
     if r["trunk_drags"] > .05:
         warn.append("The trunk touches the ground while walking. Lift it higher, or bend the knees less.")
     if r["slip"] > .35 * max(r["speed"], .02):
@@ -5784,7 +5798,7 @@ def sketch_text(robot, gait, board="pca9685"):
                 pins="".join(f"#{'el' if i else ''}if {test}      // {k}\nconst byte PINS[] = {{{', '.join(map(str, p))}}};\n" for i, (k, (test, p)) in enumerate(PINS.items())))
     note = note.format(**fill) + ("\n// WARNING: this robot mixes PWM and serial-bus servos. Only the PWM ones can work with this sketch." if mixed else "")
     if mid.any():
-        note += "\n// The middle of each servo, in the angles of robot.xml: " + ", ".join(f"{x} {math.degrees(v):.0f}" for x, v in zip(robot.names, mid)) + " degrees."
+        note += "\n// The middle of each servo, in the angles of robot.xml: " + ", ".join(f"{x} {math.degrees(v):.0f}" for x, v in zip((re.sub(r"[^\w.-]", "_", x) for x in robot.names), mid)) + " degrees."
     can = dict(back=0, side=0, turn=0) if not dr else dr
     keys, case = [("w", "forward")], [("w", "want[0] = 1; want[1] = 0;")]
     if can["back"]:
@@ -7204,6 +7218,7 @@ def cmd_diagnose(a):
 
 def cmd_motors(a):
     base = load_robot(a.robot, a.terrain)
+    weighed(base)
     below = None
     if a.servos:
         names = list(SERVOS) if a.servos.lower() == "all" else [servo(n.strip())["name"] for n in a.servos.split(",") if n.strip()]
