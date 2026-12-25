@@ -84,7 +84,7 @@ You can, and often that is enough. We tested it, before 0.2:
 The first row shows no difference (p = 0.63), and itwalks saved no time. In the last row Claude alone was better, so do not install this for advice.
 
 Install it for the walk: the search for a gait, the exam, the 3D page and the program for the board are ready. The first 16 agents all wrote a search of their own, with the skill or without, and spent 5 to 40 minutes on it.
-We tried ours on their 16 robots. It could not handle three, the other 13 passed; the agents' own walks passed on 14. That was a first look, not a planned test. [All results, bad ones too](validation/).
+Then we gave the other 32 robots of that test to `walk`, one try each, with rules fixed beforehand. 30 of 32 passed the same judge, and with the agents' own walks it was also 30 of 32. So one command does what they programmed: it took 2 to 16 minutes, half of them under three. [All results, bad ones too](validation/).
 
 ## You already have a robot
 

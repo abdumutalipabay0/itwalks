@@ -112,8 +112,21 @@ A judge program that no author saw put every robot into 24 worlds, with servos a
 The other three robots passed with their authors' walks. Two of them had mixed servos or gears, which the tool could not take then, and one it misread. **Over all 16 that is 14 for the authors and 13 for itwalks.**
 
 That was a first look, not a test planned beforehand. It learned in 89 to 405 seconds.
-The repeat has fixed rules and 32 other robots, and everything that itwalks refuses or misreads counts against it.
-Its result is not in yet.
+
+**The repeat, with rules fixed beforehand.** The 32 robots of rounds two and three, 0.2.0 as released, the servos and battery of each parts list, one try each. Everything that itwalks refuses or misreads counts against it. Same judge.
+
+| 32 robots of rounds two and three | the author's walk | the walk of itwalks |
+|---|---|---|
+| passed | 30 | 30 |
+| passed with this walk only | 2 | 2 |
+| held in all 24 worlds of the judge | 25 | 26 |
+| on average, metres in 10 s | 0.98 | 1.57 |
+
+**No difference in how often a walk holds** (p = 1). It took all 32 files, mixed servos, gears and two servos on one joint among them. It learned in 102 to 958 seconds, half of them within 162.
+
+- Do not read much into the metres: the authors were asked for one metre and had no reason to go faster. The four robots with two legs are slower with our walk than with their authors'.
+- The two that failed: a dog that hops when its servos are weak, in 7 of 24 worlds, and a dog that carries 5 kg and drags its body, in 19 of 24.
+- **Our own exam missed the first one.** It said WALKS. It measures how long each foot is on the ground, but draws no conclusion from it. To the second one it said WALKS, WITH PROBLEMS.
 
 ## Advice test: 12 questions from robot forums
 
