@@ -5524,8 +5524,75 @@ def servo_numbers(s):
     return out
 
 
+# Rotor inertia that others found by fitting recorded motion, kg m2 at the horn: github.com/Rhoban/bam, read 25 Dec 2026. Only to say how far our rule is off
+FITTED = {"STS3215": .0261, "STS3215-12V": .028, "XL-320": .0011, "MX-64": .012}
+
+
+def servo_model(s):
+    """One servo as a simulation should have it: {what: dict(value, unit, says)} in SI units, each with where it comes from, and the lines for a MuJoCo file.
+    These are the numbers of `Robot._finish` and `EXAM`; a test compares them."""
+    E, info, top = EXAM, servo_numbers(s), moves(s)
+    f = HERE.parent / "references" / "servos.json"
+    row = next((x for x in json.loads(f.read_text(encoding="utf-8"))["servos"] if x["name"] == s["name"]), {}) if f.is_file() else {}
+
+    def said(key):
+        """Who says it, by kind: "measured (habr.com, arxterra.com), listed (towerpro.com.tw)"."""
+        by = {}
+        for x in row.get("sources", []):
+            if key in x["what"]:
+                site = urllib.parse.urlparse(x["url"] or "").netloc.removeprefix("www.")
+                by.setdefault(x["basis"], []).extend([site] if site and site not in by.get(x["basis"], []) else [])
+        return ", ".join(word + (f" ({', '.join(by[k])})" if by[k] else "") for k, word in (("measured", "measured"), ("similar", "from a similar one"), ("listed", "listed"), ("estimate", "an estimate")) if k in by)
+
+    m = {}
+    put = lambda key, value, unit, says: m.update({key: dict(value=float(f"{value:.3g}"), unit=unit, says=says)})
+    lo, hi = E["strength"]
+    listed, mine = row.get("claimed"), s.get("tested")
+    from_ = mine.rstrip(".") if mine else said("lift" if top < s["torque"] * .999 else "torque") or info["says"]
+    if not mine:
+        from_ += f", {s['copies']} cop{'y' if s['copies'] == 1 else 'ies'}" if s.get("copies") else "" if "nobody" in from_ or s.get("basis") == "yours" else ", nobody's test found"
+        from_ += f"; stalled {s['torque']:.3g}, but it lifts less" if top < s["torque"] * .999 else f"; the shop says {listed:.3g}" if listed and abs(listed - top) > .02 * top else ""
+    put("torque", top, "N m", from_ + f". Copies, heat and battery: try {lo:.0%} to {hi:.0%} of it, cheap copies {E['copies'][0]:.0%} to {E['copies'][1]:.0%}")
+    put("speed", s["speed"], "rad/s", (said("speed") or "an estimate, borrowed from a servo of that strength" if s.get("basis") != "yours" or s.get("tested") else "yours or borrowed") + ". Without load; the torque falls evenly to zero there")
+    fit = FITTED.get(s["name"])
+    put("inertia", .04 * top / s["speed"], "kg m2", "our rule (0.04 s x torque / speed), nobody measured it. " + (f"github.com/Rhoban/bam fitted {fit:.3g} to recorded motion of this servo" if fit else
+        "For four bus servos fitted by github.com/Rhoban/bam the fit gave 0.5 to 1.9 times our rule") + ". Try half and double")
+    put("friction", .02 * top, "N m", "our rule, 2% of the torque")
+    put("stiffness", top / math.radians(8), "N m/rad", f"our rule: full torque when it is 8 degrees off. No data sheet says it; try {E['stiff'][0]} to {E['stiff'][1]} degrees")
+    put("play", 2, "degrees", "our rule for every hobby servo. One course text gives 2 to 4 for SG90 and MG90S, without a method (applied-ee.github.io)")
+    put("delay", (E["delay"] - 1) * CTRL_DT, "s", "at most; try 0, 0.02 and 0.04. Worked out, not measured: a pulse every 20 ms waits up to 20, the servo itself needs 10 to 20 more")
+    put("lasting", (s.get("rated") or E["warm"]) * s["torque"], "N m", ("the maker's limit for long work" if s.get("rated") else f"{E['warm']:.0%} of the torque: our calculation, makers allow 20 to 33%") + ". Root mean square over a walk")
+    amps, sure = stall_amps(s)
+    if amps:
+        put("amps", amps, "A", (said("stall_amps") or "yours" if s.get("amps") else "an estimate") + ". Stalled; less load, fewer amps in proportion")
+    put("weight", s["mass"], "kg", said("mass") or "yours or borrowed")
+    v = {k: x["value"] for k, x in m.items()}
+    lines = dict(joint=f'<joint damping="{top / s["speed"]:.3g}" armature="{v["inertia"]:g}" frictionloss="{v["friction"]:g}"/>', actuator=f'<position kp="{v["stiffness"]:g}" forcerange="-{v["torque"]:g} {v["torque"]:g}"/>')
+    return dict(name=s["name"], volts=s.get("volts"), model=m, mujoco=lines)
+
+
+def tell_model(text, as_json):
+    """`servo NAME --model`: what somebody needs who writes a simulation of their own."""
+    hits = find_servo(text)
+    hit = next((h for h in hits if h["why"] in ("name", "test", "number")), hits[0] if len(hits) == 1 else None)
+    if not hit:
+        raise Problem(f"{text!r} is not one servo of the table. " + (f"Which one: {', '.join(h['name'] for h in hits[:8])}?" if hits else "Try a strength like \"20kg\", or what one lifted, like \"600 g at 10 cm\""))
+    out = servo_model(servo(hit["servo"]))
+    if as_json:
+        print(json.dumps(out, indent=1))
+        return 0
+    print(f"{out['name']} for a simulation" + (f", at {out['volts']:g} V" if out["volts"] else ""))
+    for k, x in out["model"].items():
+        print(f"  {k:<10}{x['value']:g} {x['unit']}".ljust(30) + x["says"])
+    print("\nIn a MuJoCo file, angles in radians, for each joint:\n  " + "\n  ".join(out["mujoco"].values()))
+    print("Play: a second hinge at the same place with a range of 2 degrees. `exam` tests with all of this, also with weak copies.")
+    return 0
+
+
 def cmd_servo(a):
     """What the table knows about a servo: name, strength and where it comes from. So that nobody has to read all 68, with their sources."""
+    if a.model:
+        return tell_model(a.text, a.json)
     hits = find_servo(a.text)
     if not hits:
         raise Problem(f"no servo like {a.text!r} in the table of {len(SERVOS)}. Try a part of the name, a strength like \"20kg\", or what one lifted, like \"600 g at 10 cm\"")
@@ -6364,6 +6431,7 @@ def main(argv=None):
         if name == "servo":
             q.add_argument("text", help='a name or a part of it, a strength like "20kg", or your own test like "MG996R 600 g at 10 cm"')
             q.add_argument("--json", action="store_true", help="print all numbers and sources as JSON")
+            q.add_argument("--model", action="store_true", help="the servo for a simulation of your own: torque, speed, inertia, play, delay, each with where it comes from")
             continue
         if name not in ("limits", "diagnose"):               # they write nothing
             q.add_argument("-o", "--out", help="where to write")
