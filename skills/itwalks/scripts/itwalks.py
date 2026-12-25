@@ -613,6 +613,9 @@ def import_spec(path, sv, facts=None):
         s.delete(x)
     meta = {}
     led = {e.name1: e.name2 for e in s.equalities if e.type == mujoco.mjtEq.mjEQ_JOINT and e.name1 and e.name2}         # a rod of a parallel link, `mimic` in a URDF: they follow
+    for e in s.equalities:                                    # MuJoCo's soft default lets a light part sag by degrees under load; a rod or a gear does not
+        if e.type == mujoco.mjtEq.mjEQ_JOINT:
+            e.solref, e.solimp = [.01, 1], [.99, .999, .001, .5, 2]
     for k in list(s.keys):
         s.delete(k)
     for j in range(probe.njnt):
