@@ -1,0 +1,13 @@
+{
+ "name": "Creepy spider",
+ "sentence": "Build me a hand-sized robot spider with eight legs that looks creepy when it walks. Up to 120 dollars.",
+ "servo": "SG90",
+ "power": "2S LiPo 850 mAh 30C, 6 V 8 A BEC",
+ "verdict": "WALKS",
+ "worlds": 100,
+ "servos": "16 SG90",
+ "money": "117 dollars",
+ "minutes": 38,
+ "mind": "It runs, freezes and feels ahead with its front legs. A little more than a spread hand: 22 by 17 cm.",
+ "from": 128
+}

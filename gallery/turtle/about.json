@@ -1,0 +1,13 @@
+{
+ "name": "Classroom turtle",
+ "sentence": "A slow robot turtle for my classroom please. It should survive kids and run on normal AA batteries. 60 dollars, we have a printer at school.",
+ "servo": "MG90S",
+ "power": "4 AA alkaline",
+ "verdict": "WALKS",
+ "worlds": 100,
+ "servos": "8 MG90S",
+ "money": "58 dollars",
+ "minutes": 32,
+ "mind": "3 to 20 minutes of walking on one set of normal AA. Drops could not be tested.",
+ "from": 128
+}

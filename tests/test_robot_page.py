@@ -78,7 +78,7 @@ class Words(unittest.TestCase):
         self.assertIn("FL_lift", hot)
         self.assertIn("no battery", says)          # nobody may think that a battery was tested
         v, says, how = w.figures(result(supply=dict(text="4 AA NiMH", volts=[2.5, 5.2], amps=2.9, strength=[.4, 1], says="")))[3]
-        self.assertEqual((v, says, how), ("2.5 to 5.2 V", "from 4 AA NiMH, at 2.9 A", "hot"))
+        self.assertEqual((v, says, how), ("2.5 to 5.2 V", "bad to good 4 AA NiMH, at 2.9 A", "hot"))
 
     def test_a_folder_name_becomes_a_name(self):
         self.assertEqual([w.shown(x) for x in ("shoebox-walker", "my_robot  2", "", "R2")], ["Shoebox walker", "My robot 2", "Robot", "R2"])
@@ -290,6 +290,24 @@ class Browser(unittest.TestCase):
         self.assertIn("only in the ideal world", bad[2][2])
         self.assertEqual(link, ["build", 0, 0])                     # who asked for less motion gets a still picture
         self.assertEqual(race, [True, 2, "Race"])
+
+    def test_on_a_slow_line_the_name_comes_first_and_no_empty_card(self):
+        """The robot itself is long. What Chrome shows before it has come: the page up to the data."""
+        early = []
+        for page in (self.good, self.bad):
+            text = page.read_text(encoding="utf-8")
+            early.append(page.with_name("early.html"))
+            early[-1].write_text(text[:text.index("const DATA=")] + "window.itwalks=1</script></body></html>", encoding="utf-8")
+        seen = "[document.body.innerText,[...document.querySelectorAll('.card,#views')].filter(e=>e.checkVisibility({visibilityProperty:true})).map(e=>e.id),document.title]"
+        for width in (390, 1280):
+            (good,), (bad,) = self.look(*(dict(file=f, width=width, mobile=width < 900, steps=[seen]) for f in early))
+            self.assertIn("It walks.", good[0])
+            self.assertIn("It does not walk yet.", bad[0])
+            for text, cards, title in (good, bad):
+                self.assertIn("A rather long name", text)
+                self.assertIn("Loading", text)
+                self.assertIn("A rather long name", title)
+                self.assertEqual(cards, [])
 
     def test_light_and_dark(self):
         (light,), (dark,) = self.look(dict(file=self.good, steps=[INK]), dict(file=self.good, dark=True, steps=[INK]))

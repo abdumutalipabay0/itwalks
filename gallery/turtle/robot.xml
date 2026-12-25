@@ -1,0 +1,114 @@
+<mujoco model="turtle">
+  
+  <compiler angle="radian" meshdir="mesh" />
+
+  <option timestep="0.005" integrator="implicitfast" iterations="10" ls_iterations="10" />
+
+  <size nkey="1" />
+
+  <visual>
+    <global offwidth="1920" offheight="1080" />
+    <quality shadowsize="8192" offsamples="8" />
+    <headlight ambient="0.42 0.42 0.42" diffuse="0.28 0.28 0.28" specular="0.05 0.05 0.05" />
+    <map fogend="12" />
+    <rgba haze="0.914 0.929 0.945 1" />
+  </visual>
+
+  <asset>
+    <texture type="skybox" colorspace="auto" name="sky" builtin="gradient" rgb1="0.88 0.905 0.93" rgb2="0.914 0.929 0.945" width="64" height="384" />
+    <texture type="2d" colorspace="auto" name="grid" builtin="checker" mark="edge" rgb1="0.985 0.99 1" rgb2="0.955 0.965 0.98" markrgb="0.8 0.83 0.87" width="300" height="300" />
+    <material name="grid" texture="grid" texrepeat="4 4" texuniform="true" reflectance="0.03" />
+  <mesh name="chassis" file="chassis.msh" scale=".001 .001 .001" /><mesh name="hatch" file="hatch.msh" scale=".001 .001 .001" /><mesh name="shell" file="shell.msh" scale=".001 .001 .001" /><mesh name="head" file="head.msh" scale=".001 .001 .001" /><mesh name="servos" file="servos.msh" scale=".001 .001 .001" /><mesh name="eyes" file="eyes.msh" scale=".001 .001 .001" /><mesh name="hip_front_L" file="hip_front_L.msh" scale=".001 .001 .001" /><mesh name="hip_front_R" file="hip_front_R.msh" scale=".001 .001 .001" /><mesh name="hip_hind_L" file="hip_hind_L.msh" scale=".001 .001 .001" /><mesh name="hip_hind_R" file="hip_hind_R.msh" scale=".001 .001 .001" /><mesh name="lift_front_L" file="lift_front_L.msh" scale=".001 .001 .001" /><mesh name="lift_front_R" file="lift_front_R.msh" scale=".001 .001 .001" /><mesh name="lift_hind_L" file="lift_hind_L.msh" scale=".001 .001 .001" /><mesh name="lift_hind_R" file="lift_hind_R.msh" scale=".001 .001 .001" /><mesh name="leg_front_L" file="leg_front_L.msh" scale=".001 .001 .001" /><mesh name="leg_front_R" file="leg_front_R.msh" scale=".001 .001 .001" /><mesh name="leg_hind_L" file="leg_hind_L.msh" scale=".001 .001 .001" /><mesh name="leg_hind_R" file="leg_hind_R.msh" scale=".001 .001 .001" /></asset>
+
+  <worldbody>
+    <geom name="ground" size="0 0 1" type="plane" contype="0" friction="1 0.01 0.001" rgba="0.93 0.94 0.95 1" material="grid" />
+    <light name="sun" pos="-1 -1.6 3" dir="0.280986 0.442766 -0.851473" diffuse="0.62 0.6 0.56" specular="0.15 0.15 0.15" type="directional" />
+    <body name="base">
+      <joint name="free" type="free" />
+      <geom size="0.08 0.027 0.011" pos="-0.008 0 -0.004" type="box" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.552941 0.431373 0.247059 0" mass="0.0997" group="4" />
+      <geom size="0.041 0.021 0.0035" pos="0 0 -0.0195" type="box" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.435294 0.333333 0.188235 0" mass="0.0152" group="4" />
+      <geom size="0.029 0.016 0.014" pos="0 0 -0.0065" type="box" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.2 0.2 0.2 0" mass="0.118" group="4" />
+      <geom size="0.031 0.025 0.006" pos="0 0 0.017" type="box" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.121569 0.435294 0.470588 0" mass="0.019" group="4" />
+      <geom size="0.004 0.022 0.012" pos="-0.088 0 -0.002" type="box" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.552941 0.431373 0.247059 0" mass="0.011" group="4" />
+      <geom size="0.089 0.075 0.018" pos="0 0 0.031" type="ellipsoid" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.298039 0.478431 0.203922 0" mass="0.0581" group="4" />
+      <geom size="0.015" pos="0.104 0 0" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.607843 0.768627 0.415686 0" mass="0.0099" group="4" />
+      <geom size="0.0035" pos="0.114 0.009 0.006" contype="0" conaffinity="0" group="4" rgba="0.0666667 0.0666667 0.0666667 0" density="50" />
+      <geom size="0.0035" pos="0.114 -0.009 0.006" contype="0" conaffinity="0" group="4" rgba="0.0666667 0.0666667 0.0666667 0" density="50" />
+      <geom size="0.0115 0.006 0.0145" pos="0.055 0.03 0" quat="0.707107 0 0 0.707107" type="box" contype="0" conaffinity="0" group="4" rgba="0.13 0.14 0.17 0" mass="0.0134" />
+      <geom size="0.0115 0.006 0.0145" pos="0.055 -0.03 0" quat="0.707107 0 0 0.707107" type="box" contype="0" conaffinity="0" group="4" rgba="0.13 0.14 0.17 0" mass="0.0134" />
+      <geom size="0.0115 0.006 0.0145" pos="-0.055 0.03 0" quat="0.707107 0 0 0.707107" type="box" contype="0" conaffinity="0" group="4" rgba="0.13 0.14 0.17 0" mass="0.0134" />
+      <geom size="0.0115 0.006 0.0145" pos="-0.055 -0.03 0" quat="0.707107 0 0 0.707107" type="box" contype="0" conaffinity="0" group="4" rgba="0.13 0.14 0.17 0" mass="0.0134" />
+      <body name="front0_L" pos="0.055 0.03 0">
+        <joint name="front0_L" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" limited="true" />
+        <geom size="0.01 0.01275" pos="0 0.01275 0" quat="0.707107 0.707107 0 0" type="capsule" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.560784 0.74902 0.352941 0" mass="0.0123" group="4" />
+        <geom size="0.0115 0.006 0.0145" pos="0 0.0255 0" quat="0.707107 0 0 0.707107" type="box" contype="0" conaffinity="0" group="4" rgba="0.13 0.14 0.17 0" mass="0.0134" />
+        <body name="front1_L" pos="0 0.0255 0">
+          <joint name="front1_L" range="-0.523599 0.872665" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="1 0 0" limited="true" />
+          <geom size="0.006 0.0155322" pos="0 0.0085 -0.013" quat="0.958376 0.285509 0 0" type="capsule" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.560784 0.74902 0.352941 0" mass="0.0086" group="4" />
+          <geom size="0.008" pos="0 0.017 -0.026" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.231373 0.231373 0.231373 0" density="600" group="4" />
+          <site name="foot0" size="0.001" pos="0 0.017 -0.034" group="4" />
+        <geom type="mesh" mesh="leg_front_L" contype="0" conaffinity="0" mass="0" group="1" rgba=".55 .75 .36 1" /></body>
+      <geom type="mesh" mesh="hip_front_L" contype="0" conaffinity="0" mass="0" group="1" rgba=".93 .66 .20 1" /><geom type="mesh" mesh="lift_front_L" contype="0" conaffinity="0" mass="0" group="1" rgba=".13 .16 .24 1" /></body>
+      <body name="front0_R" pos="0.055 -0.03 0">
+        <joint name="front0_R" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="0 0 -1" limited="true" />
+        <geom size="0.01 0.01275" pos="0 -0.01275 0" quat="0.707107 -0.707107 0 0" type="capsule" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.560784 0.74902 0.352941 0" mass="0.0123" group="4" />
+        <geom size="0.0115 0.006 0.0145" pos="0 -0.0255 0" quat="0.707107 0 0 0.707107" type="box" contype="0" conaffinity="0" group="4" rgba="0.13 0.14 0.17 0" mass="0.0134" />
+        <body name="front1_R" pos="0 -0.0255 0">
+          <joint name="front1_R" range="-0.523599 0.872665" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="-1 0 0" limited="true" />
+          <geom size="0.006 0.0155322" pos="0 -0.0085 -0.013" quat="0.958376 -0.285509 0 0" type="capsule" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.560784 0.74902 0.352941 0" mass="0.0086" group="4" />
+          <geom size="0.008" pos="0 -0.017 -0.026" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.231373 0.231373 0.231373 0" density="600" group="4" />
+          <site name="foot1" size="0.001" pos="0 -0.017 -0.034" group="4" />
+        <geom type="mesh" mesh="leg_front_R" contype="0" conaffinity="0" mass="0" group="1" rgba=".55 .75 .36 1" /></body>
+      <geom type="mesh" mesh="hip_front_R" contype="0" conaffinity="0" mass="0" group="1" rgba=".93 .66 .20 1" /><geom type="mesh" mesh="lift_front_R" contype="0" conaffinity="0" mass="0" group="1" rgba=".13 .16 .24 1" /></body>
+      <body name="hind0_L" pos="-0.055 0.03 0">
+        <joint name="hind0_L" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" limited="true" />
+        <geom size="0.01 0.01275" pos="0 0.01275 0" quat="0.707107 0.707107 0 0" type="capsule" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.560784 0.74902 0.352941 0" mass="0.0123" group="4" />
+        <geom size="0.0115 0.006 0.0145" pos="0 0.0255 0" quat="0.707107 0 0 0.707107" type="box" contype="0" conaffinity="0" group="4" rgba="0.13 0.14 0.17 0" mass="0.0134" />
+        <body name="hind1_L" pos="0 0.0255 0">
+          <joint name="hind1_L" range="-0.523599 0.872665" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="1 0 0" limited="true" />
+          <geom size="0.006 0.0155322" pos="0 0.0085 -0.013" quat="0.958376 0.285509 0 0" type="capsule" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.560784 0.74902 0.352941 0" mass="0.0086" group="4" />
+          <geom size="0.008" pos="0 0.017 -0.026" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.231373 0.231373 0.231373 0" density="600" group="4" />
+          <site name="foot2" size="0.001" pos="0 0.017 -0.034" group="4" />
+        <geom type="mesh" mesh="leg_hind_L" contype="0" conaffinity="0" mass="0" group="1" rgba=".55 .75 .36 1" /></body>
+      <geom type="mesh" mesh="hip_hind_L" contype="0" conaffinity="0" mass="0" group="1" rgba=".93 .66 .20 1" /><geom type="mesh" mesh="lift_hind_L" contype="0" conaffinity="0" mass="0" group="1" rgba=".13 .16 .24 1" /></body>
+      <body name="hind0_R" pos="-0.055 -0.03 0">
+        <joint name="hind0_R" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="0 0 -1" limited="true" />
+        <geom size="0.01 0.01275" pos="0 -0.01275 0" quat="0.707107 -0.707107 0 0" type="capsule" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.560784 0.74902 0.352941 0" mass="0.0123" group="4" />
+        <geom size="0.0115 0.006 0.0145" pos="0 -0.0255 0" quat="0.707107 0 0 0.707107" type="box" contype="0" conaffinity="0" group="4" rgba="0.13 0.14 0.17 0" mass="0.0134" />
+        <body name="hind1_R" pos="0 -0.0255 0">
+          <joint name="hind1_R" range="-0.523599 0.872665" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="-1 0 0" limited="true" />
+          <geom size="0.006 0.0155322" pos="0 -0.0085 -0.013" quat="0.958376 -0.285509 0 0" type="capsule" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.560784 0.74902 0.352941 0" mass="0.0086" group="4" />
+          <geom size="0.008" pos="0 -0.017 -0.026" contype="3" conaffinity="2" friction="1 0.01 0.001" rgba="0.231373 0.231373 0.231373 0" density="600" group="4" />
+          <site name="foot3" size="0.001" pos="0 -0.017 -0.034" group="4" />
+        <geom type="mesh" mesh="leg_hind_R" contype="0" conaffinity="0" mass="0" group="1" rgba=".55 .75 .36 1" /></body>
+      <geom type="mesh" mesh="hip_hind_R" contype="0" conaffinity="0" mass="0" group="1" rgba=".93 .66 .20 1" /><geom type="mesh" mesh="lift_hind_R" contype="0" conaffinity="0" mass="0" group="1" rgba=".13 .16 .24 1" /></body>
+    <geom type="mesh" mesh="chassis" contype="0" conaffinity="0" mass="0" group="1" rgba=".55 .42 .24 1" /><geom type="mesh" mesh="hatch" contype="0" conaffinity="0" mass="0" group="1" rgba=".45 .33 .18 1" /><geom type="mesh" mesh="shell" contype="0" conaffinity="0" mass="0" group="1" rgba=".27 .50 .20 1" /><geom type="mesh" mesh="head" contype="0" conaffinity="0" mass="0" group="1" rgba=".60 .77 .40 1" /><geom type="mesh" mesh="servos" contype="0" conaffinity="0" mass="0" group="1" rgba=".13 .16 .24 1" /><geom type="mesh" mesh="eyes" contype="0" conaffinity="0" mass="0" group="1" rgba=".08 .08 .08 1" /></body>
+  </worldbody>
+
+  <actuator>
+    <general name="front0_L" joint="front0_L" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="front1_L" joint="front1_L" ctrlrange="-0.523599 0.872665" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="front0_R" joint="front0_R" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="front1_R" joint="front1_R" ctrlrange="-0.523599 0.872665" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="hind0_L" joint="hind0_L" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="hind1_L" joint="hind1_L" ctrlrange="-0.523599 0.872665" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="hind0_R" joint="hind0_R" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="hind1_R" joint="hind1_R" ctrlrange="-0.523599 0.872665" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+  </actuator>
+
+  <sensor>
+    <framepos objtype="site" objname="foot0" name="foot0_pos" />
+    <framepos objtype="site" objname="foot1" name="foot1_pos" />
+    <framepos objtype="site" objname="foot2" name="foot2_pos" />
+    <framepos objtype="site" objname="foot3" name="foot3_pos" />
+    <contact body1="front1_L" body2="world" name="foot0_on" />
+    <contact body1="front1_R" body2="world" name="foot1_on" />
+    <contact body1="hind1_L" body2="world" name="foot2_on" />
+    <contact body1="hind1_R" body2="world" name="foot3_on" />
+    <contact body1="base" body2="world" name="trunk_on" />
+  </sensor>
+
+  <keyframe>
+    <key name="home" qpos="0 0 0.035 1 0 0 0 0 0 0 0 0 0 0 0" />
+  </keyframe>
+</mujoco>

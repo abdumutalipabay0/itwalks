@@ -9,11 +9,11 @@ import {amps, askLink, askServo, inKg, issueLink, lifted, liftSays, listingOf, s
 const here = path.dirname(fileURLToPath(import.meta.url)), read = f => fs.readFileSync(path.join(here, f), 'utf8'), {servos} = JSON.parse(read('../servos.json'))
 
 test('links into the tool keep the question and change only the servo', () => {
-  assert.equal(askLink('MG996R'), './#ask=dog12,MG996R')
-  assert.equal(askLink('DS3218', '#ask=hexapod18,MG90S,2kg,14cm'), './#ask=hexapod18,DS3218,2kg,14cm')
-  assert.equal(askLink('MG996R@70%', '#ask=spotmicro,20kg'), './#ask=spotmicro,MG996R@70%25')
-  assert.equal(askLink('DS3218', '#ask=dog12,MG996R,,,2S+LiPo%3B+UBEC+5+A'), './#ask=dog12,DS3218,,,2S+LiPo%3B+UBEC+5+A')      // the supply stays
-  for (const odd of ['#race=zabc', '#ask=', '#ask=dog12', '#ask=a,b,c,d,e,f', '#ask="><b>,x']) assert.equal(askLink('SG90', odd), './#ask=dog12,SG90', odd)
+  assert.equal(askLink('MG996R'), 'lab.html#ask=dog12,MG996R')
+  assert.equal(askLink('DS3218', '#ask=hexapod18,MG90S,2kg,14cm'), 'lab.html#ask=hexapod18,DS3218,2kg,14cm')
+  assert.equal(askLink('MG996R@70%', '#ask=spotmicro,20kg'), 'lab.html#ask=spotmicro,MG996R@70%25')
+  assert.equal(askLink('DS3218', '#ask=dog12,MG996R,,,2S+LiPo%3B+UBEC+5+A'), 'lab.html#ask=dog12,DS3218,,,2S+LiPo%3B+UBEC+5+A')      // the supply stays
+  for (const odd of ['#race=zabc', '#ask=', '#ask=dog12', '#ask=a,b,c,d,e,f', '#ask="><b>,x']) assert.equal(askLink('SG90', odd), 'lab.html#ask=dog12,SG90', odd)
   assert.deepEqual(['#ask=dog12,MG996R@70%25,2kg', '#ask=dog12,20kg', '#ask=dog12,MG996R@70%,2kg', '#ask=dog12,%ff', ''].map(askServo), ['MG996R', '20kg', 'MG996R', '', ''])
 })
 

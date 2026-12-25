@@ -1,0 +1,13 @@
+{
+ "name": "Cola carrier",
+ "sentence": "I want a six-legged robot that brings a full can of cola (355 ml) from one end of my desk to the other. Budget 150 euros, ESP32 would be nice.",
+ "servo": null,
+ "power": "6 V NiMH pack 3000 mAh sub-C",
+ "verdict": "WALKS",
+ "worlds": 100,
+ "servos": "12 MG996R",
+ "money": "144 to 187 euros",
+ "minutes": 21,
+ "mind": "144 euros needs servos at 4.50 each and a simple charger. It counts seconds and does not see the edge of the desk.",
+ "from": 128
+}

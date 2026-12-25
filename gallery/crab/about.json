@@ -1,0 +1,13 @@
+{
+ "name": "Kitchen crab",
+ "sentence": "Make me a little robot crab that scuttles sideways across the kitchen table. I have a 3D printer and maybe 70 dollars.",
+ "servo": "SG90",
+ "power": "4 AA NiMH",
+ "verdict": "WALKS",
+ "worlds": 100,
+ "servos": "12 SG90",
+ "money": "70 dollars",
+ "minutes": 43,
+ "mind": "It cannot turn, that would take six more servos. It needs good NiMH cells and does not see the edge of the table.",
+ "from": 128
+}

@@ -1,173 +1,68 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>itwalks: will these servos carry your walking robot?</title>
-<meta name="description" content="Say what you are building and which servo you have in mind. See how heavy a robot dog, spider or hexapod may be on those servos, what fake servos and a small battery change, and how many amps it needs. A simulation in your browser, free and open source.">
-<meta name="theme-color" content="#e9edf1">
-<meta property="og:type" content="website"><meta property="og:url" content="https://abdumutalipabay0.github.io/itwalks/"><meta property="og:title" content="Will these servos carry your robot?">
-<meta property="og:description" content="Say what you are building, on which servos and which battery. See it stand or go down in a physics simulation, in your browser. Free and open source.">
-<meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A robot dog with 12 MG996R servos: it goes down on 4 AA cells and stands on a 2S LiPo with a 6 V regulator."><meta name="twitter:card" content="summary_large_image">
+<title>itwalks: say what robot you want, and it learns to walk</title>
+<script>/* links that were shared before the calculator moved */if(/^#(ask|walk|race)\b/.test(location.hash))location.replace("lab.html"+location.hash)</script>
+<meta name="description" content="Say what robot you want. Your coding agent draws it, itwalks teaches it to walk in a simulation and examines it. You get a 3D page, print files, the program and a shopping list. Free and open source.">
+<meta name="theme-color" content="#e9edf1" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#14171c" media="(prefers-color-scheme:dark)">
+<meta property="og:type" content="website"><meta property="og:url" content="https://abdumutalipabay0.github.io/itwalks/"><meta property="og:title" content="Say what robot you want">
+<meta property="og:description" content="Your coding agent draws it, itwalks teaches it to walk. See robots that were made from one sentence each.">
+<meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A red robot crab with raised claws and six legs, in a simulation."><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="lab.css"><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<!-- the physics, MUJOCO_JS of engine.js: it takes longest, so it starts first. Then the two data files that every answer waits for -->
-<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.2.0/mujoco.js" crossorigin><link rel="preload" as="fetch" type="application/wasm" href="https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.2.0/mujoco.wasm" crossorigin><link rel="preload" as="fetch" href="power.json" crossorigin><link rel="preload" as="fetch" href="presets.json" crossorigin>
-<link rel="modulepreload" href="lab.js"><link rel="modulepreload" href="ask.js"><link rel="modulepreload" href="chart.js"><link rel="modulepreload" href="start.js"><link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="race.js"><link rel="modulepreload" href="scene.js"><link rel="modulepreload" href="show.js"><link rel="modulepreload" href="drive.js"><link rel="modulepreload" href="body.js"><link rel="modulepreload" href="share.js"><link rel="modulepreload" href="power.js"><link rel="modulepreload" href="diagnose.js">
-</head><body data-mode="design">
-<main id="stage">
- <div id="view"><canvas id="gl" aria-label="3D view of the robot; drag to look around, scroll to zoom"></canvas>
-  <svg id="dims" class="in-design" aria-hidden="true"><g id="dimLeg" hidden><path/><text></text></g><g id="dimMass" hidden><path/><g><circle r="7.5"/><path d="M0 0V-7.5A7.5 7.5 0 0 1 7.5 0ZM0 0V7.5A7.5 7.5 0 0 1 -7.5 0Z"/></g><text></text></g></svg>
-  <svg id="lead" aria-hidden="true" hidden><path/><circle r="7"/></svg><div id="tags" aria-hidden="true"></div>
-  <div id="gauges" class="in-design" aria-hidden="true"><div id="gLoad" class="gauge"></div><div id="gVolts" class="gauge" hidden></div></div>
-  <svg id="band" aria-hidden="true"><g hidden><line stroke-linecap="round" stroke="#e4572e"/><circle r="5" fill="#e4572e"/><circle r="11" fill="none" stroke="#e4572e" stroke-width="2.5"/><text font-size="13" font-weight="600" fill="#1b1f27"></text></g></svg>
-  <dl id="meters" class="card on-drive"><div><dt>Speed</dt><dd id="mSpeed">0.00 m/s</dd></div><div><dt>Walked</dt><dd id="mWay">0.00 m</dd></div><div id="mAmpsBox"><dt>Current</dt><dd id="mAmps">0.0 A</dd></div><div id="mLoadBox" title="Share of its stall torque, averaged over 2 seconds. A hobby servo can hold about a third for long."><dt>Hottest servo</dt><dd id="mLoad">0%</dd></div></dl>
-  <div id="feet" class="card on-drive"><b>Feet on the ground</b><canvas width="400" height="100"></canvas></div>
-  <div id="clock" class="card in-race" hidden><b>0.0</b><span>of 10 s</span></div>
-  <div id="replay" class="in-race" hidden><div class="seg" role="group" aria-label="Which world to race in"><button type="button" id="good" aria-pressed="true">A good floor</button><button type="button" id="bad" aria-pressed="false" title="Half the grip, 15% heavier, 20% weaker motors">A bad world</button></div><button type="button" id="rerun">Run again</button></div>
-  <p id="caption"></p>
-  <button type="button" id="nudge" class="in-design" hidden></button>
-  <p id="say" role="status"></p>
- </div>
- <section id="sample" class="card" aria-labelledby="sampleHead" hidden>
-  <p><b class="pill">Example</b> <span id="sampleAsk"></span></p>
-  <h2 id="sampleHead"></h2><p id="sampleWhy"></p>
-  <div><button type="button" id="sampleAll">See all numbers</button><button type="button" id="samplePause" class="text" hidden>Pause</button><button type="button" id="sampleEnd" class="text">Close</button></div>
- </section>
- <div id="drive" class="card on-drive">
-  <div id="pad" role="group" aria-label="Steering">
-   <button data-go="sl" aria-label="Step left" title="Step left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><small>Q</small></button>
-   <button data-go="f" aria-label="Walk forward" title="Walk forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><small>W</small></button>
-   <button data-go="sr" aria-label="Step right" title="Step right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><small>E</small></button>
-   <button data-go="l" aria-label="Turn left" title="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 7.2A7.5 7.5 0 1 1 5 14.5M5.5 3v5h5"/></svg><small>A</small></button>
-   <button data-go="b" aria-label="Walk back" title="Walk back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><small>S</small></button>
-   <button data-go="r" aria-label="Turn right" title="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 7.2A7.5 7.5 0 1 1 5 14.5M5.5 3v5h5" transform="matrix(-1 0 0 1 24 0)"/></svg><small>D</small></button>
-  </div>
-  <div id="acts"><div><button id="ball" class="dark">Throw a ball</button><button id="go">Stop</button><button id="more" aria-expanded="false" aria-controls="tune">Tune</button></div><p id="hint"></p></div>
-  <div id="tune"><label>Weight on its back<output id="oWeight">none</output><input id="weight" type="range" min="0" max="100" step="5" value="0"></label><label>Grip<output id="oGrip">1.00</output><input id="grip" type="range" min="0.2" max="1.2" step="0.05" value="1"></label><label>Motor strength<output id="oMotor">100%</output><input id="motor" type="range" min="40" max="100" step="5" value="100"></label></div>
- </div>
-</main>
-<aside id="side">
- <header><a id="home" href="./"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4572e"/><path d="M7 25l4-8-2-6h14l-2 6 4 8" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>itwalks</a><a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a></header>
-
- <section id="design" class="in-design">
-  <h1>Will these servos carry your robot?</h1>
-  <p id="news" role="alert" hidden></p>
-  <div id="when" class="seg" role="radiogroup" aria-label="Where are you?"><button type="button" role="radio" aria-checked="true" data-built="">Planning it</button><button type="button" role="radio" aria-checked="false" tabindex="-1" data-built="1">Built it, and it&nbsp;…</button></div>
-  <div id="symptoms" role="radiogroup" aria-label="Built it, and it" hidden></div>
-
-  <div class="q"><b id="q1">What is it?</b><div id="zoo" role="radiogroup" aria-labelledby="q1"></div>
-   <p id="zooMore"><button type="button" class="text" id="moreBodies" aria-expanded="false" aria-controls="zoo">More bodies</button><button type="button" class="text" id="ownJson">Your own, as JSON</button></p></div>
-
-  <div class="q"><label for="servo"><b>Which servo?</b></label>
-   <div class="find"><input id="servo" type="text" role="combobox" aria-expanded="false" aria-controls="servoList" aria-autocomplete="list" aria-describedby="servoSays" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="MG996R, or 20kg"><div id="servoList" role="listbox" tabindex="-1" aria-label="Servos" hidden></div></div>
-   <p class="small" id="servoSays"></p>
-   <details id="lift"><summary>I tested mine</summary><p>It lifted <input id="liftG0" type="number" inputmode="decimal" min="1" max="100000" step="any" aria-label="grams"> g at <input id="liftCm0" type="number" inputmode="decimal" min="0.5" max="100" step="any" value="10" aria-label="centimeters from the shaft"> cm</p><p class="small"><a href="test-your-servo.html" class="keep">How to test it with a bottle of water</a>, in about 20 minutes.</p></details></div>
-
-  <div class="q"><label for="supply"><b>What powers it?</b> <span>optional</span></label>
-   <div class="find"><input id="supply" type="text" role="combobox" aria-expanded="false" aria-controls="supplyList" aria-autocomplete="list" aria-describedby="supplySays" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="4 AA, or 2S LiPo 2200 mAh"><div id="supplyList" role="listbox" tabindex="-1" aria-label="Supplies" hidden></div></div>
-   <div id="betweenRow" class="pair" hidden><select id="between" aria-label="Between the battery and the servos"><option value="straight">straight to the servos</option><option value="buck">through a regulator</option><option value="arduino">through the Arduino</option></select><label id="betweenAmps" hidden><input id="regAmps" type="number" inputmode="decimal" min="0.5" max="200" step="any" aria-label="Amps of the regulator"> A</label></div>
-   <p class="small" id="supplySays"></p></div>
-
-  <div class="q" id="sizeRow"><b id="q4">Weight and leg length</b> <span>if you know them</span>
-   <div class="two"><label><span>In all, with battery</span><span class="unit"><input id="total" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="don't know"><i>kg</i></span></label><label><span id="legName">Upper + lower leg</span><span class="unit"><input id="leg" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="don't know"><i>cm</i></span></label></div>
-   <p class="small bad" id="sizeSays" role="status"></p></div>
-
-  <details id="moreSet"><summary>More: legs, body length, color, JSON</summary>
-   <div id="knobs">
-    <div class="row" id="legsRow"><span id="legsLabel">Legs</span><div id="legs" class="seg" role="radiogroup" aria-labelledby="legsLabel"></div></div>
-    <label class="slide">Body length<output id="oSize"></output><input id="size" type="range" min="0.6" max="1.8" step="0.05" value="1"></label>
-    <div class="row"><label for="name">Name</label><span class="pair"><input id="name" type="text" maxlength="40" autocomplete="off" spellcheck="false"><input id="color" type="color" aria-label="Color"></span></div>
-    <button id="edit" type="button">Edit the robot as JSON</button>
-   </div>
-  </details>
- </section>
-
- <section id="json" class="in-json">
-  <h1>The robot as JSON</h1>
-  <p class="lead">Drawn in its standing pose, in meters: x is forward, y is left, z is up. <a href="https://github.com/abdumutalipabay0/itwalks/blob/main/skills/itwalks/references/robot-json.md">The format</a></p>
-  <p id="codeSays" role="status"></p>
-  <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="robot.json" aria-describedby="codeSays"></textarea>
- </section>
-
- <section id="learn" class="in-learn" aria-live="off">
-  <h1 id="learnTitle">Learning to walk</h1>
-  <p class="lead" id="learnLead"></p>
-  <dl class="big"><div><dt>Walks tried</dt><dd id="lWalks">0</dd></div><div><dt>Seconds</dt><dd id="lSec">0</dd></div><div><dt>Speed now</dt><dd id="lSpeed">0.00<small> m/s</small></dd></div></dl>
-  <div id="track"><i></i></div>
-  <ol id="steps"></ol>
-  <figure><canvas id="chart" role="img" aria-label="Speed of the walks tried so far"></canvas><figcaption>Every dot is a walk it tried: the higher, the faster. The line follows the best of each round. It drops when the worlds get harder: a walk that lasts beats a fast one.</figcaption></figure>
- </section>
-
- <section id="result" class="in-result">
-  <p id="verdict"></p>
-  <h1 id="rTitle"></h1>
-  <p class="lead" id="rLead"></p>
-  <div id="problems"></div>
-  <div class="take"><button id="link" class="dark">Copy link</button><button id="sketch">Arduino sketch</button><button id="file">robot.json</button></div>
-  <p class="small" id="takeSays">The link opens this robot, already walking. There is no server: the robot is in the link itself.</p>
-  <dl id="facts"></dl>
- </section>
-
- <section id="race" class="in-race">
-  <p id="raceTag" hidden><b class="pill"></b> <span></span></p>
-  <label class="slide" id="needRow">It has to walk, in 10 s<output id="oNeed"></output><input id="need" type="range" min="0.2" max="5" step="0.1" value="1"></label>
-  <h1 id="raceTitle" tabindex="-1">Which servos do I need?</h1>
-  <p class="lead" id="raceLead" role="status"></p>
-  <div id="fixes" hidden></div>
-  <div id="lanes"></div>
-  <div class="take" id="raceTake" hidden><button id="raceLink" class="dark">Copy link</button><button id="raceUse"></button></div>
-  <p class="small" id="raceSays" hidden></p>
-  <div id="ask">
-   <label class="slide">Extra weight on its back<output id="oExtra"></output><input id="extra" type="range" min="0" max="1000" step="50" value="0"></label>
-   <p class="small" id="askSays"></p>
-  </div>
-  <details id="pick"><summary>Choose the servos <span id="pickSays"></span></summary>
-   <p class="small">Up to four race. The bar is how much of its strength a servo needs to hold this robot.</p>
-   <div id="servos"></div>
-   <button type="button" id="allServos" class="text" hidden>All servos</button>
-   <fieldset id="mine"><legend>My own servo</legend>
-    <label>Strength<span class="unit"><input id="myTorque" type="number" inputmode="decimal" min="0.1" max="500" step="any" value="9.4"> kg·cm</span></label>
-    <label>Speed<span class="unit"><input id="mySpeed" type="number" inputmode="decimal" min="0.02" max="5" step="any" value="0.17"> s for 60°</span></label>
-    <label>Weight<span class="unit"><input id="myMass" type="number" inputmode="decimal" min="1" max="2000" step="any" value="55"> g</span></label>
-    <p class="small">Not sure how strong it really is? Fix an arm to it and find the most it can lift.</p>
-    <p class="lift">It lifted <input id="liftG" type="number" inputmode="decimal" min="1" max="100000" step="any" aria-label="grams"> g at <input id="liftCm" type="number" inputmode="decimal" min="0.5" max="100" step="any" value="10" aria-label="centimeters from the shaft"> cm</p>
-    <p id="mySays" class="small" role="status"></p>
-    <button type="button" id="myAdd">Put it in the race</button>
-   </fieldset>
-  </details>
- </section>
-
- <div id="stats" class="in-json"><div><b id="sMass"></b><span>in all</span></div><div><b id="sServos"></b><span id="sKind">servos</span></div></div>
-
- <div id="act">
-  <div id="hold" class="in-json" role="status"><p></p><div class="bar"><i></i></div></div>
-  <div id="notes" class="in-json" role="status"></div>
-  <div class="in-json"><button id="teach" class="go">Teach it to walk</button><button id="unjson">Back to the questions</button><p class="small"><span id="teachSays"></span></p></div>
-  <div class="in-learn"><button id="stop">Stop</button><button id="enough" hidden>Good enough, take the best</button></div>
-  <div class="in-result"><button id="change" class="go">Change it</button><button id="again">Teach it again</button><button id="toRace" hidden>Back to the race</button></div>
-  <div class="in-race"><button id="raceGo" class="go">Race</button><button id="raceStop" hidden>Stop</button><button id="raceBack">Back</button></div>
- </div>
- <footer><nav aria-label="More pages"><a href="servos.html" class="keep">Servo numbers and their sources</a><a href="test-your-servo.html" class="keep">Test your servo with a bottle</a><a href="known.html">Compared with built robots</a></nav><a href="https://github.com/abdumutalipabay0/itwalks">itwalks</a> is free and open source, also a command line tool and a skill for coding agents. Your robot stays in your browser. A good result is a reason to build a prototype, not a promise.</footer>
-</aside>
-<section id="answer" class="in-design" aria-label="The answer">
- <div id="tell">
-  <p id="level"></p>
-  <h2 id="head" role="status"></h2>
-  <div id="danger" role="alert"></div>
-  <p id="why"></p>
-  <p id="ours"></p>
-  <p id="honest">Simulated in this pose. No real one built from this yet.</p>
- </div>
- <div id="causes" hidden></div>
- <div id="numbers">
-  <figure id="plot"><figcaption><b>How heavy may it be?</b><span id="plotSays">Drag the dot</span></figcaption><div id="chart2"></div></figure>
-  <div id="rest">
-   <div class="box" id="copies"><h3>If yours are cheap or fake ones</h3><div role="radiogroup" aria-label="Strength of your servos"></div><p class="small" id="copiesSays"></p></div>
-   <div class="box" id="power" hidden><h3>Power <span>an estimate</span></h3><div></div></div>
-   <div class="box" id="helps" hidden><h3>What would help</h3><div></div></div>
-   <div class="box" id="about" hidden></div>
-  </div>
- </div>
- <div id="prove"><button type="button" id="which" class="go">Prove it: let it learn to walk<small id="proof">A few minutes in your browser, on several servos. You get the Arduino code of the walk.</small></button><button type="button" id="forum">Copy as a forum answer</button><button type="button" id="seeSample" aria-label="See an example race"><canvas width="216" height="96" aria-hidden="true"></canvas><span>Example race</span></button><p class="small" id="proveSays" role="status"></p></div>
+<link rel="stylesheet" href="front.css">
+</head><body>
+<header><a id="home" href="./"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4572e"/><path d="M7 25l4-8-2-6h14l-2 6 4 8" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>itwalks</a><nav><a href="lab.html">Calculator</a><a href="servos.html">Servo table</a><a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a></nav></header>
+<main>
+<div id="robots">
+<section id="say">
+<h1>Say what robot you want.</h1>
+<p class="lead">Your coding agent draws it, itwalks teaches it to walk.</p>
+<div id="install"><code>npx skills add abdumutalipabay0/itwalks</code><button type="button">Copy</button></div>
+<p id="then">Then tell your agent: “Make me a robot …” and say what it should be.</p>
+<p class="small">A free skill for Claude Code and other coding agents. It runs on your own computer.</p>
+<p class="small" id="ours"><b>All simulated. Nobody has built one yet.</b> Every robot here came out of one sentence. The sentences are ours, as a test; a fresh agent with this skill did the rest. “100 of 100 worlds”: so many different simulated test worlds it walked through. Prices are what the agent found or guessed, before shipping.</p>
 </section>
-<noscript>This page needs JavaScript: the robot learns in your browser.</noscript>
-<script type="module" src="lab.js"></script>
+<!-- robots -->
+<article class="first"><a class="stage" href="robots/crab/index.html" data-film="robots/crab/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/crab/still-dark.webp"><img src="robots/crab/still.webp" width="960" height="720" alt="Kitchen crab, walking in the simulation" fetchpriority="high"></picture><span class="open">Open in 3D</span></a>
+<blockquote>Make me a little robot crab that scuttles sideways across the kitchen table. I have a 3D printer and maybe 70 dollars.</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 100 of 100 worlds</span> <span>12 SG90</span> <span>70 dollars</span> <span>designed in 43 minutes</span></span></p>
+<p class="mind">It cannot turn, that would take six more servos. It needs good NiMH cells and does not see the edge of the table.</p></article>
+<article><a class="stage" href="robots/dino/index.html" data-film="robots/dino/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/dino/still-dark.webp"><img src="robots/dino/still.webp" width="960" height="720" alt="Dinosaur, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>My son turns 8 and loves dinosaurs. Can we build a small one that walks on two legs? I have an Arduino Nano and some MG90S servos at home.</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 100 of 100 worlds</span> <span>4 MG90S</span> <span>41 dollars plus servos</span> <span>designed in 29 minutes</span></span></p>
+<p class="mind">It turns slowly. Carpet and getting up after a fall were not tested.</p></article>
+<article><a class="stage" href="robots/turtle/index.html" data-film="robots/turtle/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/turtle/still-dark.webp"><img src="robots/turtle/still.webp" width="960" height="720" alt="Classroom turtle, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>A slow robot turtle for my classroom please. It should survive kids and run on normal AA batteries. 60 dollars, we have a printer at school.</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 100 of 100 worlds</span> <span>8 MG90S</span> <span>58 dollars</span> <span>designed in 32 minutes</span></span></p>
+<p class="mind">3 to 20 minutes of walking on one set of normal AA. Drops could not be tested.</p></article>
+<article><a class="stage" href="robots/spider/index.html" data-film="robots/spider/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/spider/still-dark.webp"><img src="robots/spider/still.webp" width="960" height="720" alt="Creepy spider, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>Build me a hand-sized robot spider with eight legs that looks creepy when it walks. Up to 120 dollars.</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 100 of 100 worlds</span> <span>16 SG90</span> <span>117 dollars</span> <span>designed in 38 minutes</span></span></p>
+<p class="mind">It runs, freezes and feels ahead with its front legs. A little more than a spread hand: 22 by 17 cm.</p></article>
+<article><a class="stage" href="robots/dog/index.html" data-film="robots/dog/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/dog/still-dark.webp"><img src="robots/dog/still.webp" width="960" height="720" alt="Robot dog, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>I want a robot dog with 12 servos, controlled by an ESP32, under 100 dollars all in. What do I need and can you make it walk?</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 93 of 100 worlds</span> <span>12 MG90S</span> <span>93 dollars</span> <span>designed in 64 minutes</span></span></p>
+<p class="mind">Weak copies of the servo are the big risk: at half strength it walked in only 14 of 40 worlds. It cannot step sideways or carry extra weight.</p></article>
+<article><a class="stage" href="robots/cola/index.html" data-film="robots/cola/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/cola/still-dark.webp"><img src="robots/cola/still.webp" width="960" height="720" alt="Cola carrier, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>I want a six-legged robot that brings a full can of cola (355 ml) from one end of my desk to the other. Budget 150 euros, ESP32 would be nice.</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 100 of 100 worlds</span> <span>12 MG996R</span> <span>144 to 187 euros</span> <span>designed in 21 minutes</span></span></p>
+<p class="mind">144 euros needs servos at 4.50 each and a simple charger. It counts seconds and does not see the edge of the desk.</p></article>
+<article class="yours"><div class="stage"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/floor-dark.webp"><img src="robots/floor.webp" width="960" height="720" alt="" loading="lazy"></picture></div>
+<p>This place is free. What should walk here?</p></article>
+<!-- /robots -->
+</div>
+<dl id="rest">
+<div><dt>What you get</dt><dd>
+<p>A folder. In it the robot in 3D to turn around, a video for your friends, files for the 3D printer with a small test piece, the program for the board, and a shopping list with a sum. Then the first three steps: test one servo, print one piece, build one leg.</p>
+<p>Look into <a href="https://github.com/abdumutalipabay0/itwalks/tree/main/gallery/crab/folder">the folder of the crab</a>, as its agent handed it over.</p></dd></div>
+<div><dt>What the exam does</dt><dd>
+<p>A walk that works once in a perfect world is worth little. So every robot is sent through 100 worlds it has not seen: slippery floors, up to 20% more or less weight, servos at 70 to 100% of their strength, late commands, loose gears and a nudge, all at once. The answer is <b>walks</b>, <b>walks, with problems</b> or <b>does not walk</b>, and what to change.</p></dd></div>
+<div><dt>What it is not</dt><dd>
+<p>Proof. All of this is a simulation, and nobody has built one of these robots yet. Plastic bends, cables pull, cheap servos are weaker than the shop says. A robot that walks here is worth a prototype, not a promise. If you build one, <a href="https://github.com/abdumutalipabay0/itwalks/issues/new?template=i-built-one.md">tell us</a>, also if it falls.</p>
+<p>Its verdict can be wrong. Version 0.1 judged 14 robots that people had built and was right about 8, no better than always saying “it walks”; a coding agent without itwalks was right about 11 to 13. Version 0.2 has no result yet. <a href="known.html">The test, misses included</a>.</p></dd></div>
+<div><dt>Only a question?</dt><dd>
+<p>Whether your servos will carry a robot of two kilograms, and on which battery, the <a href="lab.html">calculator</a> answers in the browser, without an agent.</p></dd></div>
+</dl>
+</main>
+<footer>Free and open source, MIT license: <a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a>. Physics by <a href="https://github.com/google-deepmind/mujoco">MuJoCo</a>. This page sends nothing anywhere.</footer>
+<script src="front.js"></script>
 </body></html>
