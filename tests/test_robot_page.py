@@ -186,6 +186,8 @@ class Page(unittest.TestCase):
         self.assertIn("94 of 100", S["fall"]["lead"])
         n = len(base64.b64decode(S["fall"]["frames"])) / 14 / r.model.nbody
         self.assertAlmostEqual(n / 30, 1.2 + 2.2, delta=.1)              # not the seconds in which it only lies there
+        low = dict(no, supply=dict(text="4 AA NiMH", volts=[2.5, 5.2], amps=2.9, strength=[.4, 1], says=""))
+        self.assertIn("the volts this battery leaves", data(w.leave_page(self.dir, r, tape(r), low, self.fall(r), video=False)["page"])["sheet"]["fall"]["lead"])
         S = data(w.leave_page(self.dir, r, tape(r), result(walked=97), self.fall(r, None), video=False)["page"])["sheet"]
         self.assertEqual((S["open"], S["fall"]["label"]), ("walk", "Where it stays behind"))        # it never fell: do not call it a fall
         S = data(w.leave_page(self.dir, r, tape(r), no, None, video=False)["page"])["sheet"]
@@ -241,7 +243,7 @@ class Browser(unittest.TestCase):
         r = stranger(t, "a-rather-long-name-for-a-small-robot")
         p, supply = Page(), dict(text="7.4 V 2S LiPo 1500 mAh through a 5 A UBEC", volts=[5.1, 5.9], amps=3.4, strength=[.9, 1], says="")
         cls.good = w.leave_page(t / "good", r, tape(r, 3), result(supply=supply), None, video=False)["page"]
-        cls.bad = w.leave_page(t / "bad", r, tape(r, 3), result("DOES NOT WALK", walked=6, problems=["It walks only in the ideal world: with ordinary faults (friction, weight, weak servos, delay, 2 degrees of gear play) "
+        cls.bad = w.leave_page(t / "bad", r, tape(r, 3), result("DOES NOT WALK", walked=6, supply=supply | dict(strength=[.5, 1]), problems=["It walks only in the ideal world: with ordinary faults (friction, weight, weak servos, delay, 2 degrees of gear play) "
                                "it falls by itself in 94 of 100 worlds. Widen the stance.", "Second."]), p.fall(r), video=False)["page"]
         cls.race = t / "race.html"
         meshes = []

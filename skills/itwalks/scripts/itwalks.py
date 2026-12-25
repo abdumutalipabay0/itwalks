@@ -4043,7 +4043,7 @@ def leave_page(folder, robot, states, res, fall=None, live=None, video=True):
         tape = tape[:int((after + 2.2) / dt)] if falls else tape           # what comes later is only a robot on its side
         scale, frames = packed(fps_frames(robot, tape)[0])
         down = dict(frames=frames, scale=scale, at=round(after, 2) if falls else 0, label="A typical fall" if falls else "Where it stays behind",
-                    lead=f"With a slippery floor, weak servos or a nudge it fails in {bad} of {D['worlds']} worlds. "
+                    lead=f"With {'the volts this battery leaves, ' if (res.get('supply') or {}).get('strength', [1])[0] < .9 else ''}a slippery floor, weak servos or a nudge it fails in {bad} of {D['worlds']} worlds. "
                     + (f"Here it is down after {after:.1f} seconds." if falls else "Here it stays up, but hardly gets on."))
     todo = res.get("problems", [])
     sheet = dict(tone=tone, verdict=verdict, lead=lead, numbers=figures(res), fixes=todo, note=UNBUILT, mid=round(.6 * robot.height, 4), open="fall" if down and tone == "bad" else "walk", fall=down, build=build_view(robot),
