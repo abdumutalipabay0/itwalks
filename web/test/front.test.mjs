@@ -45,6 +45,7 @@ test('the folders that the page links to are there, whole, and name no folder of
 })
 
 let chrome
+const here = p => p.until(() => document.readyState !== 'loading', 15000, 'the page')      // on a slow computer a question can come before the page
 test.before(async () => { if (!missing) chrome = await start() })
 test.after(() => chrome?.stop())
 
@@ -66,6 +67,7 @@ for (const [what, o] of Object.entries({desk: {width: 1280, height: 800}, phone:
 test('down to the end of the page: every robot walks, nothing is missing', {skip: missing, timeout: 60000}, async () => {
   const p = await chrome.open('web/index.html', {width: 1280, height: 800})
   try {
+    await here(p)
     for (const n of names) {
       await p.js(n => document.querySelector(`[data-film="robots/${n}/walk"]`).scrollIntoView({block: 'center'}), n)
       await p.until(new Function(`return document.querySelector('[data-film="robots/${n}/walk"].on video')?.currentTime > .2`), 15000, `the film of ${n}`)
@@ -77,7 +79,7 @@ test('down to the end of the page: every robot walks, nothing is missing', {skip
 
 for (const [what, o] of Object.entries({desk: {width: 1280, height: 800}, phone: {width: 390, height: 844, mobile: true}})) test(`${what}: the first screen says that it is a simulation`, {skip: missing, timeout: 30000}, async () => {
   const p = await chrome.open('web/index.html', o)
-  try { assert.ok(await p.js(() => { const b = document.querySelector('#ours b'), r = b.getBoundingClientRect(); return /simulated\. Nobody has built/.test(b.textContent) && r.bottom < innerHeight })) } finally { await p.close() }
+  try { await here(p); assert.ok(await p.js(() => { const b = document.querySelector('#ours b'), r = b.getBoundingClientRect(); return /simulated\. Nobody has built/.test(b.textContent) && r.bottom < innerHeight })) } finally { await p.close() }
 })
 
 for (const [what, o] of Object.entries({desk: {width: 1280, height: 800}, phone: {width: 390, height: 844, mobile: true}})) test(`${what}: every robot's page shows its sentence and a way back to the front page`, {skip: missing, timeout: 90000}, async () => {
