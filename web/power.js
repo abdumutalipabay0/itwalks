@@ -402,7 +402,7 @@ export function underLoad(sup, servo, count, amps, {moment = false, wires = null
     twice as many servos. What their builders say, not our estimate. */
 export function realRobots(servo, count) {
   const group = servo.bus || servo.kind === 'bus' ? null : /^(9g|mini)$/.test(servo.class) || servo.mass < .03 ? 'micro' : servo.torque < 1.3 ? 'standard' : 'strong', far = r => Math.abs(r.n - count), other = r => r.servo === servo.name ? 0 : 1
-  return data().real.robots.filter(r => r.group === group && r.n <= 2 * count && count <= 2 * r.n).sort((a, b) => far(a) - far(b) || other(a) - other(b)).slice(0, 2)
+  return (D?.real.robots || []).filter(r => r.group === group && r.n <= 2 * count && count <= 2 * r.n).sort((a, b) => far(a) - far(b) || other(a) - other(b)).slice(0, 2)
 }
 
 // ------------------------------------------------------------------ the answer
