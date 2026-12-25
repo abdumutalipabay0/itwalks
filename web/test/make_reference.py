@@ -261,6 +261,11 @@ def main():
             out["find"].append([text, None, str(e)])
     if old:
         out.update({k: old[k] for k in ("steer", "search", "high")})
+        for name, o in out["robots"].items():       # the gaits stay, the text of their sketches may have changed
+            r = w.load_robot(name)
+            o["sketch"] = w.sketch(r, o["gait"])
+            if "steered" in o:
+                o["steered"]["sketch"] = w.sketch(r, dict(o["gait"], drive=o["steered"]["drive"]))
     else:
         trained(out, a.threads)
     rest(out)

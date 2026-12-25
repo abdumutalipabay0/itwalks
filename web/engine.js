@@ -2432,7 +2432,7 @@ export function judge(robot, r) {
   for (const h of [heat(r.load, 'walking', robot.nu), heat(st.load, 'just standing', robot.nu)]) { bad.push(...h.bad); warn.push(...h.warn) }
   if (bad.length) return {verdict: 'DOES NOT WALK', problems: [...bad, ...warn]}
   const s = r.stop, ride = r.steering, b = r.bumps, fp = r.fine_physics
-  if (!s) warn.push('It cannot be told to stop: act() has no `forward`. Add it, and let 0 mean standing still.')
+  if (!s) {}                                                     // not tested, and the list says so
   else if (share(s.upright, s.worlds) < E.clean) {
     const [when] = Object.entries(s.fell_when).reduce((a, b) => b[1] > a[1] ? b : a), says = {walking: 'while walking', stopping: 'when it stops', starting: 'when it starts again', turning: 'when it turns'}[when]
     warn.push(`It does not survive stop and go: ${s.worlds - s.upright} of ${s.worlds} fell in a walk with a stop in between, most of them ${says}. Bring the feet together before stopping, slow the change down, or enlarge the feet.`)
@@ -2456,7 +2456,7 @@ export function examRows(r) {
   const D = r.disturbed, st = r.stand, s = r.stop, c = r.copies, up = st.rise, pc = percent, top = o => Object.entries(o).reduce((a, b) => b[1] > a[1] ? b : a), hot = top(r.load), warm = top(st.load), rate = s && s.turn_rate !== null
   const rows = [['Ideal world', r.fell ? 'falls' : `${fixed(r.distance_10s, 2)} m in 10 s; with all faults typically ${fixed(D.median_distance, 2)} m`],
     ['All faults at once', `kept walking in ${D.walked} of ${D.worlds} worlds (${D.worlds - D.calm} fell before the nudge, ${D.fell - D.worlds + D.calm} after it)`],
-    ['Stop, go' + (rate ? ', turn' : ''), s ? `${s.upright} of ${s.worlds} stayed up` + (rate && !r.steering ? `, turns ${fixed(s.turn_rate, 0)} deg/s` : '') : 'cannot be told to stop']]
+    ['Stop, go' + (rate ? ', turn' : ''), s ? `${s.upright} of ${s.worlds} stayed up` + (rate && !r.steering ? `, turns ${fixed(s.turn_rate, 0)} deg/s` : '') : 'not tested: act() has no `forward`']]
   if (r.bumps) rows.push([`Bumps of ${fixed(r.bumps.height * 1000, 0)} mm`, `kept walking in ${r.bumps.walked} of ${r.bumps.worlds} worlds`])
   rows.push(['Holds its pose', `${pc(Math.min(st.held_grip, st.held_no_grip))} of the worlds, ${pc(Math.min(st.held_grip_weak, st.held_no_grip_weak))} at 70% strength (lower figure of a floor with and without grip)`],
     ['Gets up', !up ? 'not tested: with fewer than four feet somebody has to set it up' : (up.from_floor ? '' : `from its lowest pose, ${pc(up.from_height)} of its height (the joints do not fold further): `)
@@ -2612,7 +2612,7 @@ const SKETCH = o => `// ${o.name}: walking gait found by itwalks. ${o.n} servos,
 ${o.note}
 //
 // FIRST RUN: hold the robot up, feet in the air, and open the Serial Monitor (9600 baud). Nothing moves until you ask. Send
-//   c  setup: every joint goes to its middle, one leg after another: the pose of the drawing. Screw the horns on so that it matches.
+//   c  setup: every joint goes to its middle, one leg after another: the pose of the drawing. Screw the horns on so that the legs match.
 //      Then, always for the chosen servo:
 //      5 (and Enter)  choose servo 5      n  the next one      + -  turn it by half a degree      f  reverse it
 //      t  test: it moves, and the monitor says which way it should go      p  list all${o.clock_help}
@@ -2645,11 +2645,11 @@ const unsigned long STOP_AFTER = 5000;    // ms without a command until it stops
 const int LEG_PAUSE = 250;                // ms between two legs when the servos start: all at once would pull the supply down
 // Low battery: battery plus - ${o.r1}k resistor - this pin - 10k resistor - ground. Example: BATTERY_PIN = A0. -1 = not connected
 const int BATTERY_PIN = -1;
-const float LOW_BATTERY = ${fixed(o.low, 1)};           // volts; ${o.cells} lithium cells at 3.3 V each
+const float LOW_BATTERY = ${fixed(o.low, 1)};           // volts; ${o.cells} lithium cells at 3.3 V each. For another battery: write its own number
 const float DIVIDER = ${o.ratio};                  // battery volts for each volt at the pin
 #if defined(ESP32)
 const float ADC_STEP = 3.3 / 4095;
-#elif defined(__AVR__)
+#elif defined(__AVR__) || defined(ARDUINO_ARCH_RENESAS)
 const float ADC_STEP = 5.0 / 1023;
 #else
 const float ADC_STEP = 3.3 / 1023;
@@ -3010,7 +3010,8 @@ function sketch(r, gait) {
   const waves = [WAVES.map(h => gait[h]), ...dr ? dr.waves : []], home = r.home.subarray(7), [lo, hi] = [r.lo, r.hi].map(a => a.map(v => clip(v, -PI, PI)))
   const top = max([...waves.flat(2), ...home, ...lo, ...hi].map(Math.abs)), unit = [1e-4, 2e-4, 5e-4, 1e-3, 1e-2].find(u => top / u < 32767)
   if (!unit) throw new Problem('this gait has numbers that no joint can follow')
-  const whole = (a, u = unit) => Array.from(a, v => String(rint(v / u))).join(', '), names = r.names.map(x => x.replace(/[^\p{L}\p{N}_.-]/gu, '_')), limb = names.map(x => x.replace(/\d+(?=(_[LR])?$)/, ''))      // fore2_L -> fore_L
+  const whole = (a, u = unit) => Array.from(a, v => String(rint(v / u))).join(', '), names = r.names.map(x => x.replace(/[^\p{L}\p{N}_.-]/gu, '_'))
+  const limb = r.jbody.map(b => { while (r.parent[b] > 1) b = r.parent[b]; return b })      // the first part of its leg, seen from the trunk
   const ways = jointWays(r), said = new Map(), volts = r.names.map(k => r.servos[k].volts).filter(Boolean), cells = volts.length ? cellsFor(max(volts)) : 2, ratio = divider(cells)
   ways.forEach(([, words], i) => said.set(words, [...said.get(words) || [], i]))
   return SKETCH({name: r.name, n, freq: gait.freq, header, driver: driver(fill), names: names.join(' '), unit, cells, ratio, low: 3.3 * cells, r1: 10 * (ratio - 1),
