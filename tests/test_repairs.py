@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import sys
 import tempfile
 import time
@@ -43,7 +44,8 @@ class Names(unittest.TestCase):
                 self.assertEqual(Path(r.name).name, r.name)                       # no path, no way out of the folder
                 for k, text in self.everything(r).items():
                     self.assertEqual(len(text.splitlines()), len(plain[k].splitlines()), k)
-                    for line, want in zip(text.splitlines(), plain[k].splitlines()):                 # the same lines, and where the other one is called Rex, a word
+                    text, other = (re.sub(r"cal = \{\d+u", "cal = {1u", x) for x in (text, plain[k]))        # the saved setup belongs to the name
+                    for line, want in zip(text.splitlines(), other.splitlines()):                 # the same lines, and where the other one is called Rex, a word
                         self.assertRegex(line, "^" + re.escape(want).replace("Rex", r"([\w .,'()+-]|&\#x27;){1,45}") + "$")
                 ast.parse(self.everything(r)["py"])
 
@@ -297,6 +299,17 @@ class Controllers(unittest.TestCase):
                 self.assertIn("did not come back", err)
                 self.assertLess(time.time() - t0, 20)
 
+    def test_one_that_never_answers_in_the_background(self):
+        """A shell script that starts it with & takes the interrupt away, and the exam hung for good."""
+        was = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        try:
+            with unittest.mock.patch.object(w, "PATIENCE", 1.):
+                code, _, err = self.exam("import time\nT0 = time.time()\ndef act(t):\n    while time.time() < T0 + 60: pass\n    raise SystemExit('nobody stopped it')\n")
+            self.assertEqual(code, 2)
+            self.assertIn("did not come back", err)
+        finally:
+            signal.signal(signal.SIGINT, was)
+
     def test_one_that_talks(self):
         code, out, err = self.exam("def act(t):\n    print('step', t)\n    return angles(t)\n", "--json")
         self.assertIn(code, (0, 1))
@@ -396,8 +409,69 @@ class Bodies(unittest.TestCase):
             self.assertEqual(r.nu, 7)
             self.assertIn("slides instead of turning (FL_knee)", w.judge(r, Verdicts().result())["problems"][0])
 
+    def test_nothing_holds_it_from_the_ceiling(self):
+        """A spring from the ceiling to the trunk carried half of the robot through the exam: 98 of 100 worlds instead of 46, and no word about it."""
+        drawn = anyrobot.box_dog().replace('<freejoint/>', '<freejoint/><site name="back"/>').replace("<worldbody>", '<worldbody><site name="hook" pos="0 0 2"/>')
+        rope = '<spatial name="rope" stiffness="5" limited="true" range="0 1.9"><site site="hook"/><site site="back"/></spatial>'
+        own = '<fixed name="own" stiffness="2"><joint joint="FL_hip" coef="1"/><joint joint="RR_hip" coef="1"/></fixed>'
+        with tempfile.TemporaryDirectory() as t:
+            for tendons, left, says in ((rope, 0, "1 tendon(s) between the robot and the world removed"), (own, 1, "kept: springs in 1 tendon(s)"), (own + rope, 1, "1 tendon(s) between")):
+                for more in ("", '<equality><tendon tendon1="rope"/></equality>' if rope in tendons else ""):
+                    Path(t, "q.xml").write_text(drawn.replace("<actuator>", f"<tendon>{tendons}</tendon>{more}<actuator>"))
+                    r = w.Robot(f"{t}/q.xml", "flat", "MG90S", foreign=True)
+                    self.assertEqual((r.model.ntendon, r.model.neq), (left, 0))
+                    self.assertIn(says, " ".join(r.facts["notes"]))
+                    self.assertIn(says, " ".join(w.Robot(f"{t}/q.xml", "flat", "MG90S").notes))
+
+
+class OwnNumbers(unittest.TestCase):
+    """The number of a shop turned DOES NOT WALK into WALKS, WITH PROBLEMS, and nothing said that our table has half of it."""
+    SHOP = "MG90S 2.2 kg cm, 10.5 rad/s, 13.4 g, 5 V, 0.7 A"
+
+    def test_only_what_differs_from_the_table(self):
+        self.assertEqual([n for n in w.SERVOS if w.given(w.servo(n))], [])
+        for text, says in ((self.SHOP, True), ("TowerPro MG90S 2.2 kg cm, 10.5 rad/s", True), ("MG90S servo 0.8 kg cm, 10.5 rad/s", True), ("MG90S 1.2 kg cm, 10.5 rad/s", False),
+                           ("ST3215-HS 20 kg cm, 11.1 rad/s", False), ("20 kg cm, 11 rad/s", False)):
+            self.assertEqual(bool(w.given(w.own_numbers(text))), says, text)
+        self.assertTrue(w.given(w.geared({"name": "MG90S", "torque": .216, "speed": 10.5, "mass": .0134, "ratio": 2})))
+        self.assertIsNone(w.given(w.geared({"name": "MG90S", "ratio": 2})))
+        self.assertIsNone(w.given(w.servo({"name": "MG90S", "test": "400 g at 4 cm"})))             # measured by its owner: that is said elsewhere
+
+    def test_it_is_said_wherever_the_verdict_stands(self):
+        with tempfile.TemporaryDirectory() as t, small():
+            xml, py = files(t, anyrobot.OWN_CLOCK)
+            code, out, err = run("exam", xml, py, "--servo", self.SHOP, "--threads", "2", "-o", f"{t}/left")
+            self.assertIn("Counted with 2.2 kg cm for the MG90S, as it was typed in. Our table has 1.2 at 5 V", out, err)
+            self.assertIn("Try it: --servo MG90S.", out)
+            self.assertIn("(2.2 kg cm as given, our table 1.2)", json.loads(Path(t, "left/result.json").read_text())["servos"])
+            self.assertIn("Counted with 2.2 kg cm for each MG90S, as it was typed in; our table has 1.2.", Path(t, "left/robot.html").read_text(encoding="utf-8"))
+            out = run("servo", self.SHOP)[1]
+            self.assertIn("2.2 kg cm, your number, at 5 V", out)                                       # nobody tested that number
+            self.assertIn("MG90S (1.2 kg cm)", out)
+            self.assertIn("Counted with 2.2 kg cm", run("check", xml, "--servo", self.SHOP, "-o", f"{t}/x.png")[1])
+        r = w.load_robot("dog8", servo_name=w.servo_from_text(self.SHOP))
+        self.assertIn("| MG90S | 4 cm | 550 g |", "\n".join(w.servo_test_steps(r, {})))                # it has to lift what was counted with
+
 
 class Commands(unittest.TestCase):
+    def test_walk_writes_over_nobody(self):
+        """`walk robot.xml -o .` replaced the drawing and the controller beside it, and said nothing."""
+        with tempfile.TemporaryDirectory() as t:
+            xml, _ = files(t, anyrobot.OWN_CLOCK)
+            was = Path(xml).read_bytes()
+            code, _, err = run("walk", xml, "--servo", "MG90S", "-o", t)
+            self.assertEqual((code, Path(xml).read_bytes()), (2, was))
+            self.assertIn("there is robot.xml in it", err)
+            Path(t, "states.npz").write_text("")                                      # also if `walk` made the folder: the copy in it is no drawing
+            self.assertEqual(run("walk", xml, "--servo", "MG90S", "-o", t)[0], 2)
+            Path(t, "own").mkdir()
+            Path(t, "own/controller.py").write_text("mine")
+            self.assertEqual(run("walk", xml, "--servo", "MG90S", "-o", f"{t}/own")[0], 2)
+            self.assertEqual([x.name for x in Path(t, "own").iterdir()], ["controller.py"])
+            w.not_over(Path(t, "new"), xml)
+            Path(t, "own/states.npz").write_text("")                                  # a second `walk` into its own folder
+            w.not_over(Path(t, "own"), xml)
+
     def test_no_traceback_and_no_old_film(self):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(run("check", "dog", "-o", f"{t}/a/b")[0], 0)

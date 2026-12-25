@@ -25,6 +25,7 @@ Do not sleep for a fixed time: run them in the foreground, or in the background 
 ## Servo and battery
 
 - `--servo "20 kg cm, 11.1 rad/s, 68 g, 12 V"`: a servo that is not in the table, with its own numbers. Do not take a similar name instead: its strength and speed can be far from yours.
+  For a servo that is in the table use its name alone: shops are often too kind, and with their number a robot can pass that falls with ours. If you type a number anyway, the answer names both.
 - `--servo-test "300 g at 4 cm"` for `walk`: what the person's own servo lifted. It replaces the strength in our table. Ask for it before they buy the full set, cheap copies can have half of it.
 - `walk robot.xml --servos servos.json`, also for `check` and `exam`: one servo per joint, with a gear if there is one: `{"FL_hip": "MG996R", "*_knee": {"name": "MG996R", "ratio": 2}}`. In a `robot.json` each link can have its own `servo`.
 - `--power "2S LiPo 2200 mAh 25C, 6 V 10 A BEC"`: what feeds the servos and what sits between, in the person's words. The amps of the walk pull the volts down, and the servos get weaker and slower with them. Without it the servos get full volts, and the
@@ -33,10 +34,12 @@ Do not sleep for a fixed time: run them in the foreground, or in the background 
 
 ## What `walk` writes
 
+Into `NAME-walk`, or the folder after `-o`. It refuses a folder with a `robot.xml` or `controller.py` of your own.
+
 - `robot.html`: the walk in 3D, one file, works offline. Open it for the person. `walk.mp4`, or `walk.gif` without `ffmpeg`: the video.
 - `arduino/NAME/NAME.ino`: the walk for the board, with setup and remote control, see [sketch.md](sketch.md). If there is none, the output says why.
 - `controller.py`: the same in Python with numpy, `act(t, qpos, qvel, forward=1, side=0, turn=0)`. It passes `exam` as it is. It is meant for a Raspberry Pi too; nobody has tried that yet.
-- `parts.md`: shopping list without prices, with the battery that you named, a ten-minute test for one servo, which servo goes on which place, wiring in words, what to check before the first step.
+- `parts.md`: shopping list without prices, with the battery that you named (for a body of your own only then, else just what the program needs), a ten-minute test for one servo, which servo goes on which place, wiring in words, what to check before the first step.
 - `report.md`: the exam, what to fix, steering, power (amps and minutes with the battery that you named; without one: regulator and lithium packs), weights, and how much more it can carry.
 - `robot.xml`: the MuJoCo model with these servos. `gait.json`, `result.json`: all the numbers; `result.json` has `steering`, `power`, `weights` and `spare_kg`.
 

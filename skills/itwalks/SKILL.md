@@ -51,7 +51,7 @@ The verdict is "WALKS", "WALKS, WITH PROBLEMS" or "DOES NOT WALK". Pass it on wi
 - [ ] the 3D page `robot.html`, **opened for them**, and the video `walk.mp4`
 - [ ] print files, or for wood a drawing: [print.md](references/print.md)
 - [ ] the program for their board: [sketch.md](references/sketch.md) (`--phone`: ESP32 remote; `--button PIN`)
-- [ ] what to buy, with a sum. `parts.md` is a start. With lithium: fuse, charger, alarm
+- [ ] what to buy, with a sum. `parts.md` is a start. Always a fuse; lithium: charger, alarm
 - [ ] the first three steps: test one servo, print one test piece, build one leg
 - [ ] one sentence on what nobody knows yet
 

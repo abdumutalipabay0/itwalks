@@ -104,6 +104,23 @@ class Pins(Compiled):
                 self.play(60, "0:c", "20:p")
                 self.assertIn(f"0 fore0_L  pin {self.pins[0]}", self.said)
 
+    def test_a_setup_moves_no_other_robot(self):
+        """Joints have the same names in many robots: with the setup of the crab the hexapod sketch switched on 18 servos at power-on, unasked."""
+        for one, two in (("crab", "hexapod"), ("dog", "spotmicro"), ("dog8", "sesame")):
+            with self.subTest(two):
+                a, b = w.load_robot(one), w.load_robot(two)
+                self.assertEqual(a.names, b.names)
+                self.build(w.sketch(a, still(a), "pca9685"), ["-D__AVR_ATmega328P__"])
+                rom = Path(self.env["EEPROM"])
+                self.ready()
+                self.play(50)
+                self.assertEqual(len(self.starts), a.nu)                    # its own setup: it stands
+                saved = rom.read_bytes()
+                self.build(w.sketch(b, still(b), "pca9685"), ["-D__AVR_ATmega328P__"])
+                Path(self.env["EEPROM"]).write_bytes(saved)
+                self.play(100)
+                self.assertEqual(self.starts, {})
+
     def test_the_lists_hold_only_free_pins(self):
         taken = {"Uno, Nano": {0, 1, "A0", "A4", "A5"}, "Mega": {0, 1, 20, 21}, "ESP32": {0, 1, 2, 3, 5, 12, 15, 21, 22, *range(6, 12), *range(34, 40)}, "Pico": {0, 1, 4, 5, 23, 24, 25, 26, 29}}
         for name, (_, pins) in w.PINS.items():
@@ -335,7 +352,19 @@ class Setup(Compiled):
         with tempfile.TemporaryDirectory() as t:                                                  # their own design
             r = w.Robot(stranger(t), "flat", "MG90S")
         fed, _ = w.feeding(r, "2S LiPo 2200 mAh, 5 V 8 A BEC", 2.0)
-        self.assertIn("put a fuse close to it", w.parts(r, still(r), dict(power=w.power_plan(r, 2., 3.), supply=fed)))
+        text = w.parts(r, still(r), dict(power=w.power_plan(r, 2., 3.), supply=fed))
+        for word in ("Fuse and switch", "Low-voltage alarm and a charger for lithium", "| BEC | 1 |", "Leave out what your own design already has", "Battery plus to the fuse", "Set the regulator to 5 V"):
+            self.assertIn(word, text)
+        text = w.parts(r, still(r), dict(power=w.power_plan(r, 2., 3.), supply=w.feeding(r, "6 V NiMH pack 3000 mAh sub-C", 2.0)[0]))
+        for word in ("Fuse and switch", "Charger for NiMH", "Capacitor", "5 V supply for the controller"):
+            self.assertIn(word, text)
+        text = w.parts(r, still(r), dict(power=w.power_plan(r, 2., 3.)))                            # no word about a supply: then only what the program needs
+        self.assertIn("Everything else is in your own design. Its supply has to give the servos 5 V", text)
+        self.assertNotIn("Fuse", text)
+
+    def test_the_controller_gets_its_own_volts(self):
+        for power, says in (("4 AA NiMH", "its output to the 5V pin of the controller"), ("2S LiPo 2200 mAh, 6 V 10 A BEC", "its output to the 5V pin of the controller"), ("5 V 6 A adapter", "into its USB socket")):
+            self.assertIn(says, self.listed(power)[1])
 
     def test_the_report_offers_no_other_battery(self):
         r = w.load_robot("dog8", servo_name="MG90S")

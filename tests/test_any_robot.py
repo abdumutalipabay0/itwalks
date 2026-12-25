@@ -323,9 +323,13 @@ class WalkServos(unittest.TestCase):
             self.assertTrue((left / "arduino/boxdog/boxdog.ino").is_file(), out)
             code, out, err = run("exam", str(xml), str(left / "controller.py"), "--servos", str(js), "--threads", "1", "--json")
             self.assertEqual(json.loads(out)["servos"], res["servos"], err)
+            xml.unlink()                                                              # the folder needs nothing outside of it, and names no place on this computer
             code, out, err = run("race", str(left), str(left), "-o", f"{t}/race.html")
             self.assertEqual(code, 0, err)
             self.assertIn("boxdog", out)
+            self.assertEqual(json.loads(str(np.load(left / "states.npz")["source"])), "robot.xml")
+            for f in left.rglob("*"):
+                self.assertFalse(f.is_file() and str(t).encode() in f.read_bytes(), f)
 
 
 class Weights(unittest.TestCase):
