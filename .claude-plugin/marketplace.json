@@ -1,7 +1,9 @@
 {
   "name": "itwalks",
+  "description": "itwalks: a skill that teaches small legged robots with hobby servos to walk in simulation.",
   "owner": {
-    "name": "itwalks contributors"
+    "name": "abdumutalipabay0",
+    "url": "https://github.com/abdumutalipabay0"
   },
   "plugins": [
     {

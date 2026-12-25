@@ -61,7 +61,7 @@ One search for a walk took 35 seconds to 14 minutes. Every agent ran more than o
 
 - **A 3D page**: one file, works offline. Online you can drive the robot in it.
 - **A video** to send to somebody.
-- **The program** for an Arduino, ESP32 or Raspberry Pi Pico. So far it has only run on simulated boards.
+- **The program** for an Arduino, ESP32 or Raspberry Pi Pico. So far it was only compiled on a computer and run against simulated servos, never on a board.
 - **Print files, a shopping list and the first three steps**, made by your agent. The skill tells it how.
 - `solid.py` helps your agent draw the printed parts: pockets, screw holes and horn seats for 12 common servos. Nobody has printed any of them yet.
 - With `walk --phone`, an ESP32 opens its own WiFi and you steer from your phone. Not tried on a real board yet.
