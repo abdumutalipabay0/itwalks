@@ -2,7 +2,25 @@
 
 Everything here is simulation. Laptop with an Apple M6 (12 cores), no GPU.
 
-[Version 0.2](#our-robots-with-version-02) · [version 0.1](#eight-robots-three-runs-each-version-01) · [48 robots by Claude](#design-test-48-robots-half-of-them-with-itwalks) · [advice](#advice-test-12-questions-from-robot-forums) · [the exam and its rules](EXAM.md)
+[Six robots by fresh agents](#six-robots-by-fresh-agents) · [version 0.2](#our-robots-with-version-02) · [version 0.1](#eight-robots-three-runs-each-version-01) · [48 robots by Claude](#design-test-48-robots-half-of-them-with-itwalks) · [advice](#advice-test-12-questions-from-robot-forums) · [the exam and its rules](EXAM.md)
+
+## Six robots by fresh agents
+
+25 December 2026, version 0.2 shortly before its release. We wrote six messages, and one fresh Claude with the skill got each of them. These are the six robots of the front page.
+
+| robot | speed | exam | hottest servo | with weak copies | in other worlds | minutes |
+|---|---|---|---|---|---|---|
+| crab | 0.10 | 100/100 | 32% | 26/40 | 300/300 | 43 |
+| dinosaur | 0.05 | 100/100 | 19% | 38/40 | 300/300 | 29 |
+| cola robot | 0.10 | 100/100 | 25% | 40/40 | 300/300 | 21 |
+| turtle | 0.03 | 100/100 | 17% | 38/40 | 300/300 | 32 |
+| spider | 0.06 | 100/100 | 23% | 40/40 | 300/300 | 38 |
+| dog | 0.11 | 93/100 | 35% | 14/40 | 909/1000 | 64 |
+
+All six got WALKS. Speeds in m/s, minutes for the whole job. "Weak copies": servos with 45 to 60% of the torque that we count; this has no effect on the verdict.
+
+**Why other worlds.** The exam always uses the same 100. An agent that tries many bodies and searches keeps the one that did best in them, and that flatters it: the dog's agent ran 18 searches.
+So we gave each robot the exam with other seeds, 1 to 3, the dog 1 to 10. The dog walked in 86 to 97 of 100, and four of its ten verdicts were WALKS, WITH PROBLEMS. The dinosaur got that once in three: over 6 mm bumps it walked in 35 of 40 worlds, and 36 are needed. The other four got WALKS every time.
 
 ## Our robots with version 0.2
 
@@ -87,7 +105,9 @@ A judge program that no author saw put every robot into 24 worlds, with servos a
 |---|---|---|
 | 13 that could be compared, passed | 11 | 13 |
 
-That was a first look, not a test planned beforehand. Two of the 16 robots had mixed servos or gears, which the tool could not take then, and one it misread. It learned in 89 to 405 seconds.
+The other three robots passed with their authors' walks. Two of them had mixed servos or gears, which the tool could not take then, and one it misread. **Over all 16 that is 14 for the authors and 13 for itwalks.**
+
+That was a first look, not a test planned beforehand. It learned in 89 to 405 seconds.
 The repeat has fixed rules and 32 other robots, and everything that itwalks refuses or misreads counts against it.
 <!-- GAP-LOOK-2: result of the repeat (notes-0.2/design-test/OUR-WALKS.md, Look 2): both counts over all 32, p, learning time. Until then the next line stays. -->
 Its result is not in yet.

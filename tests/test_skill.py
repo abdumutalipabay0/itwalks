@@ -119,6 +119,29 @@ class Texts(unittest.TestCase):
                             self.skipTest(f"{args[0]} {' '.join(gone)} comes with another part of 0.2")
         self.assertEqual(seen, set(NAMES))
 
+    def test_the_commands_of_the_readme(self):
+        """A visitor copies them, and nothing else in the tests read them."""
+        text, calls = (ROOT / "README.md").read_text(encoding="utf-8"), {f"cmd_{n}": unittest.mock.Mock(return_value=0) for n in NAMES}
+        lines = re.findall(r"^itwalks (.+)$", text, re.M) + re.findall(r"`uv run skills/itwalks/scripts/itwalks\.py ([^`]+)`", text)
+        self.assertGreaterEqual(len(lines), 4)
+        with unittest.mock.patch.multiple(w, **calls):
+            for line in lines:
+                with self.subTest(line):
+                    args = shlex.split(line, comments=True)
+                    code, _, err = run(*args)
+                    self.assertEqual(code, 0, err[-300:])
+                    if args[0] == "exam":
+                        self.assertIn("-o", args, "without it exam prints numbers and leaves no page")
+
+    def test_the_numbers_and_links_of_the_readme(self):
+        """How many walks and servos it names, and every file of the repository that it links. The pictures are tested with the site."""
+        text = re.sub(r"<!--.*?-->", "", (ROOT / "README.md").read_text(encoding="utf-8"), flags=re.S)
+        self.assertIn(f"has {len(w.SERVOS)} and says", text)
+        four, two = (w.effort(unittest.mock.Mock(feet=[0] * n)) for n in (4, 2))
+        self.assertIn(f"itwalks tries {four:,} of them, {two:,} for two legs", text)
+        for link in re.findall(r"\]\((?!https?:|#|assets/)([^)#]+)", text):
+            self.assertTrue((ROOT / link).exists(), link)
+
     def test_every_option_in_the_texts_exists(self):
         known = set().union(*map(options, NAMES)) | {"--version", "--help"}
         for path in TEXTS:
