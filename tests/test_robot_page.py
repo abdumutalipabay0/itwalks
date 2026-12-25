@@ -221,8 +221,8 @@ class Page(unittest.TestCase):
 
 CHROME = shutil.which("node") and subprocess.run(["node", "-e", "import('" + (ROOT / "web/test/chrome.mjs").as_uri() + "').then(m=>process.exit(m.CHROME&&globalThis.WebSocket?0:1))"], capture_output=True).returncode == 0
 PLACES = """(()=>{const seen=[...document.querySelectorAll('#head h1,#verdict,#lead,#fix summary,#views,#numbers,#servo,#bar,#bar>*,#note span')].filter(e=>e.getClientRects().length&&e.textContent+e.id),W=innerWidth,H=innerHeight,bad=[];
-const box=e=>{const r=document.createRange();r.selectNodeContents(e);const a=e.getBoundingClientRect(),b=e.childNodes.length?r.getBoundingClientRect():a;return{l:Math.min(a.left,b.left||a.left),t:a.top,r:Math.max(a.right,b.right),b:Math.max(a.bottom,b.bottom)}};
-for(const e of seen){const q=box(e);if(q.l<0||q.t<0||q.r>W+1||q.b>H+1)bad.push((e.id||e.tagName)+' leaves the page');}
+const box=e=>{const a=[e,...e.querySelectorAll('*')].filter(x=>x.getClientRects().length&&!x.closest('#fix div')).map(x=>x.getBoundingClientRect());return{l:Math.min(...a.map(r=>r.left)),t:Math.min(...a.map(r=>r.top)),r:Math.max(...a.map(r=>r.right)),b:Math.max(...a.map(r=>r.bottom))}};
+for(const e of seen){const q=box(e);if(q.l<0||q.t<0||q.r>W+1||q.b>H+1)bad.push((e.id||e.tagName)+' leaves the page');if(e.scrollWidth>e.clientWidth+1&&e.clientWidth)bad.push((e.id||e.tagName)+' is cut off')}
 const parts=['head','views','numbers','servo','bar','note'].map(i=>document.getElementById(i)).filter(e=>e.getClientRects().length).map(e=>[e.id,box(e)]);
 for(let i=0;i<parts.length;i++)for(let j=0;j<i;j++){const[a,p]=parts[i],[b,q]=parts[j];if(p.l<q.r-1&&q.l<p.r-1&&p.t<q.b-1&&q.t<p.b-1)bad.push(a+' over '+b)}
 const h=document.getElementById('head').getBoundingClientRect(),v=document.getElementById(W>720?'low':'views').getBoundingClientRect();if(v.top-(W>720?0:h.bottom)<150)bad.push('no room for the robot: '+(v.top-h.bottom));return bad})()"""

@@ -5561,6 +5561,8 @@ def cmd_walk(a):
     r = load_robot(a.robot, a.terrain, a.servo, a.servo_test)
     if r.tested:
         print(r.tested)
+    if r.name == "robot" and Path(a.robot).is_file():
+        r.name = re.sub(r"[^\w-]+", "-", Path(a.robot).resolve().parent.name).strip("-") or r.name            # as in `exam`: the folder says more than "robot"
     out = Path(a.out or f"{r.name}-walk")
     out.mkdir(parents=True, exist_ok=True)
     imu = a.imu or (len(r.feet) < 4 and not a.no_imu)
