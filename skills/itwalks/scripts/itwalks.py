@@ -272,12 +272,16 @@ def own_numbers(text):
         raise Problem(f"servo {text!r}: {torque:.3g} N*m and {speed:.3g} rad/s are hard to believe. Write it like \"20 kg cm, 11.1 rad/s, 68 g\"")
     number = lambda unit: next((float(m[1]) for m in re.finditer(r"([0-9]+(?:\.[0-9]+)?)\s*" + unit + r"(?![a-z])", t) if m.start() != force.start(1)), None)
     near, s = like(torque)
+    span = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*(?:-|to)\s*([0-9]+(?:\.[0-9]+)?)\s*v(?![a-z])", t)                # "6-12.6 V": what it may get, not where it has its strength
+    if span:
+        t = t[:span.start()] + " " * len(span[0]) + t[span.end():]
     grams, volts, amps = number("g(?:rams?)?"), number("v(?:olts?)?"), number("a(?:mps?)?")
-    name = re.sub(r"[\s,;:.(]+$", "", str(text)[:min(force.start(1), fast.start())]).strip() or f"{round(torque / KG_CM, 1):g} kg cm servo"
+    volts, vmax = volts or (float(span[2]) if span else None), span and float(span[2])
+    name = re.sub(r"[\s,;:.(]+$", "", str(text)[:min([force.start(1), fast.start()] + ([span.start()] if span else []))]).strip() or f"{round(torque / KG_CM, 1):g} kg cm servo"
     guessed = [what for what, x in (("weight", grams), ("volts", volts), ("stall current", amps)) if not x]
     bus = next((x["bus"] for k, n in spellings().items() for x in [SERVOS[n]] if len(k) > 4 and k in plain(name) and x.get("bus")), "other" if re.search(r"\b(?:bus|serial)\b", t) else None)
     return dict(name=name, torque=round(torque, 4), speed=round(speed, 3), mass=grams / 1000 if grams else s["mass"], size=s["size"], volts=volts or s["volts"], basis="yours",
-                **({"amps": amps} if amps else {}), **({"bus": bus} if bus else {}), **({"guessed": f"{', '.join(guessed)} borrowed from the {near}"} if guessed else {}))
+                **({"amps": amps} if amps else {}), **({"volts_max": vmax} if vmax else {}), **({"bus": bus} if bus else {}), **({"guessed": f"{', '.join(guessed)} borrowed from the {near}"} if guessed else {}))
 
 
 def another(text):
@@ -4491,13 +4495,19 @@ def feeding(robot, supply, amps):
     each = sum(stall_amps(s)[0] / s["volts"] for s in S) * main["volts"] / robot.nu
     one = main if len(kinds) == 1 else dict(main, amps=each, listed=1e-9, volts_max=min(volts_limit(s)["volts"] for s in kinds.values()))
     u = under_load(sup, one, robot.nu, amps)
-    volts = u["range"]["volts"]
+    volts, limit = u["range"]["volts"], volts_limit(one)
+    # nobody knows well what a servo draws just to turn, and `amps` counts the middle. As in power_check a supply only fails if the lower end is too much for it too
+    stalled, idle = float(robot.amps.sum()), np.array([idle_share(s) for s in S]).T @ robot.amps / robot.amps.sum()
+    least = stalled * (idle[0] + (1 - idle[0]) * max(0.0, amps / stalled - idle.mean()) / (1 - idle.mean()))
+    sure = under_load(sup, one, robot.nu, least)["shuts_down"]
     fed = np.array([[min(1.0, strength_at(s, v)) for s in S] for v in volts])
     share = [round(float(x), 2) for x in fed.mean(1)]
-    warn = [x for x in u["says"] if "reach the servo" in x or "switches off" in x]
+    gives_up = [x for x in u["says"] if "switches off" in x]
+    high = [x for x in u["says"] if "reach the servo" in x and (limit["basis"] != "estimate" or "made for" in x)]       # a little above a limit that we only guess is no news
+    warn, unsure = high + (gives_up if sure else []), sup["unsure"] + ([] if sure else [x.replace("They ask for", "Perhaps they ask for") + f" It may also be only {amp(least)} A: measure it." for x in gives_up])
     span = lambda a, b, unit: f"{a:.0f}{unit}" if round(a) == round(b) else f"{a:.0f} to {b:.0f}{unit}"
     says = f"{volts[0]:.1f} to {volts[1]:.1f} V at {amps:.1f} A on average while it walks: {span(100 * share[0], 100 * share[1], '%')} of the strength ({sup['read']})"
-    return dict(text=text, read=sup["read"], volts=volts, amps=round(amps, 2), strength=share, gives_up=u["shuts_down"], limit=u["limit"], warn=warn, unsure=sup["unsure"], says=says), fed
+    return dict(text=text, read=sup["read"], volts=volts, amps=round(amps, 2), strength=share, gives_up=sure, limit=u["limit"], warn=warn, unsure=unsure, says=says), fed
 
 
 def drawn_into(robot, poses):

@@ -172,6 +172,19 @@ class Battery(unittest.TestCase):
         self.assertRegex(much["says"], r"[\d.]+ to [\d.]+ V at 3\.5 A")
         self.assertIn("reach the servo", " ".join(w.feeding(r, "3S LiPo 2200 mAh", 2.0)[0]["warn"]))
 
+    def test_no_alarm_that_rests_on_the_upper_end_of_a_guess(self):
+        """Plain r8, the best robot of the round: 18 MG996R may ask for 9.4 A or for 7.6, nobody knows, and its regulator gives about 8.5."""
+        r = w.load_robot("hexapod", servo_name="MG996R")
+        x, _ = w.feeding(r, "2S LiPo 5000 mAh 30C, 6 V 10 A BEC", 9.4)
+        self.assertEqual((x["warn"], x["gives_up"]), ([], False))
+        self.assertIn("Perhaps they ask for 9.4 A", " ".join(x["unsure"]))
+        x, _ = w.feeding(r, "2S LiPo 5000 mAh 30C, 6 V 3 A BEC", 9.4)
+        self.assertTrue(x["gives_up"])
+        self.assertIn("switches off", " ".join(x["warn"]))
+        r = w.load_robot("dog8", servo_name=w.servo_from_text("ST3215-HS 20 kg cm, 11.1 rad/s, 69 g, 12 V, 2.7 A"))      # a full 3S pack gives 12.6 V, and nobody said what this servo may get
+        self.assertEqual(w.feeding(r, "3S LiPo 2200 mAh", 3.0)[0]["warn"], [])
+        self.assertIn("reach the servo", " ".join(w.feeding(r, "6S LiPo 2200 mAh", 3.0)[0]["warn"]))
+
     def test_all_servos_of_a_world_hang_on_the_same_battery(self):
         r = w.load_robot("dog8", servo_name="MG90S")
         plain = [m.actuator_forcerange[:, 1] / r.stall for m in w.worlds(r, 30, np.random.default_rng(5))]
@@ -242,6 +255,8 @@ class Servos(unittest.TestCase):
         self.assertAlmostEqual(s["speed"], 11.1, delta=.01)
         self.assertEqual((s["volts"], s["amps"], s["mass"], s["bus"]), (12, 2.7, .069, "feetech"))
         self.assertNotIn("guessed", s)
+        s = w.servo_from_text("ST3215-HS, 6-12.6 V, 20 kg.cm, 106 rpm")
+        self.assertEqual((s["name"], s["volts_max"]), ("ST3215-HS", 12.6))
         self.assertAlmostEqual(w.servo(w.servo_from_text("1,96 Nm 0.094 s/60 68g"))["speed"], 11.14, delta=.01)
         with self.assertRaisesRegex(w.Problem, "hard to believe"):
             w.servo_from_text("20 kg cm, 900 rad/s")

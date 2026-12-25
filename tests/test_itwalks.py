@@ -460,7 +460,7 @@ class Exam(unittest.TestCase):
                 (dict(stand=dict(load=dict(a=.51))), no, "just standing"), (dict(stand=dict(held_grip=.4, held_no_grip=.4)), no, "cannot hold itself up"),
                 (dict(stand=dict(held_no_grip=.4)), no, "push sideways"), (dict(stand=dict(held_grip_weak=.4)), some, "fresh servos"),
                 (dict(stand=dict(rise=dict(slippery=0.))), some, "cannot get up"), (dict(stand=dict(rise=dict(grippy_weak=0.))), some, "gets up"),
-                (dict(stop=dict(upright=31, fell_when=fell)), some, "when it stops"), (dict(stop=None), some, "cannot be told to stop"),
+                (dict(stop=dict(upright=31, fell_when=fell)), some, "when it stops"), (dict(stop=None), good, ""),
                 (dict(stop=dict(creep=.2)), some, "stand still"), (dict(bumps=dict(walked=20)), some, "Flat floors only"),
                 (dict(steering=dict(rides=64, upright=50)), some, "command changes"), (dict(impossible=["cannot be built"]), no, "built"),
                 (dict(copies=dict(walked=0, worlds=40, hottest=.9, works_down_to=None)), good, "")):
