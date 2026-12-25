@@ -1,0 +1,230 @@
+{
+ "name": "cola-hexapod",
+ "about": "six legs, 12 servos, carries a full 355 ml can",
+ "servo": "MG996R",
+ "color": "#e8e4da",
+ "travel": "forward",
+ "body": [
+  {
+   "name": "bottom plate",
+   "shape": "box",
+   "size": [
+    0.205,
+    0.11,
+    0.004
+   ],
+   "at": [
+    0.004,
+    0,
+    -0.002
+   ],
+   "mass": 0.09
+  },
+  {
+   "name": "top plate and can collar",
+   "shape": "box",
+   "size": [
+    0.212,
+    0.12,
+    0.004
+   ],
+   "at": [
+    0.004,
+    0,
+    0.0248
+   ],
+   "mass": 0.115
+  },
+  {
+   "name": "battery 6 V NiMH, 5 x sub-C",
+   "shape": "box",
+   "size": [
+    0.07,
+    0.046,
+    0.044
+   ],
+   "at": [
+    -0.066,
+    0,
+    0.049
+   ],
+   "mass": 0.31,
+   "color": "#2b6cb0"
+  },
+  {
+   "name": "ESP32, PCA9685, wires, fuse, switch",
+   "shape": "box",
+   "size": [
+    0.062,
+    0.06,
+    0.016
+   ],
+   "at": [
+    0.08,
+    0,
+    0.036
+   ],
+   "mass": 0.08,
+   "color": "#1f7a4d"
+  },
+  {
+   "name": "full can, 355 ml",
+   "shape": "cylinder",
+   "radius": 0.033,
+   "length": 0.122,
+   "at": [
+    0.01,
+    0,
+    0.061
+   ],
+   "mass": 0.385,
+   "color": "#c8102e"
+  }
+ ],
+ "limbs": [
+  {
+   "name": "front",
+   "mirror": true,
+   "at": [
+    0.08,
+    0.045,
+    0.01
+   ],
+   "links": [
+    {
+     "axis": "yaw",
+     "to": [
+      0.02409,
+      0.0344,
+      0.0
+     ],
+     "range": [
+      -25,
+      25
+     ],
+     "radius": 0.009,
+     "mass": 0.03
+    },
+    {
+     "axis": [
+      0.81915,
+      -0.57358,
+      0
+     ],
+     "to": [
+      0.03163,
+      0.03645,
+      -0.055
+     ],
+     "range": [
+      -45,
+      45
+     ],
+     "radius": 0.006,
+     "mass": 0.022,
+     "foot": {
+      "shape": "sphere",
+      "radius": 0.008,
+      "color": "#222222"
+     }
+    }
+   ]
+  },
+  {
+   "name": "mid",
+   "mirror": true,
+   "at": [
+    0.0,
+    0.05,
+    0.01
+   ],
+   "links": [
+    {
+     "axis": "yaw",
+     "to": [
+      0.0,
+      0.042,
+      0.0
+     ],
+     "range": [
+      -25,
+      25
+     ],
+     "radius": 0.009,
+     "mass": 0.03
+    },
+    {
+     "axis": [
+      1.0,
+      -0.0,
+      0
+     ],
+     "to": [
+      0.005,
+      0.048,
+      -0.055
+     ],
+     "range": [
+      -45,
+      45
+     ],
+     "radius": 0.006,
+     "mass": 0.022,
+     "foot": {
+      "shape": "sphere",
+      "radius": 0.008,
+      "color": "#222222"
+     }
+    }
+   ]
+  },
+  {
+   "name": "back",
+   "mirror": true,
+   "at": [
+    -0.08,
+    0.045,
+    0.01
+   ],
+   "links": [
+    {
+     "axis": "yaw",
+     "to": [
+      -0.02409,
+      0.0344,
+      0.0
+     ],
+     "range": [
+      -25,
+      25
+     ],
+     "radius": 0.009,
+     "mass": 0.03
+    },
+    {
+     "axis": [
+      0.81915,
+      0.57358,
+      0
+     ],
+     "to": [
+      -0.02344,
+      0.04219,
+      -0.055
+     ],
+     "range": [
+      -45,
+      45
+     ],
+     "radius": 0.006,
+     "mass": 0.022,
+     "foot": {
+      "shape": "sphere",
+      "radius": 0.008,
+      "color": "#222222"
+     }
+    }
+   ]
+  }
+ ]
+}

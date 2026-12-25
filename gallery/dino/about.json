@@ -1,0 +1,13 @@
+{
+ "name": "Dinosaur",
+ "sentence": "My son turns 8 and loves dinosaurs. Can we build a small one that walks on two legs? I have an Arduino Nano and some MG90S servos at home.",
+ "servo": "MG90S",
+ "power": "4 AAA NiMH",
+ "verdict": "WALKS",
+ "worlds": 100,
+ "servos": "4 MG90S",
+ "money": "41 dollars",
+ "minutes": 29,
+ "mind": "It turns slowly. Carpet and getting up after a fall were not tested.",
+ "from": 128
+}

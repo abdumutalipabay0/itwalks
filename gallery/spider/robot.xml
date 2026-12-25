@@ -1,0 +1,187 @@
+<mujoco model="spider">
+<compiler angle="degree" autolimits="true" meshdir="mesh"/>
+<option timestep="0.002"/>
+<asset>
+<mesh name="body" file="body.msh" scale="0.001 0.001 0.001"/>
+<mesh name="coxa_a" file="coxa_a.msh" scale="0.001 0.001 0.001"/>
+<mesh name="coxa_b" file="coxa_b.msh" scale="0.001 0.001 0.001"/>
+<mesh name="leg_a" file="leg_a.msh" scale="0.001 0.001 0.001"/>
+<mesh name="leg_b" file="leg_b.msh" scale="0.001 0.001 0.001"/>
+<mesh name="head" file="head.msh" scale="0.001 0.001 0.001"/>
+<mesh name="abdomen_top" file="abdomen_top.msh" scale="0.001 0.001 0.001"/>
+<mesh name="abdomen_bottom" file="abdomen_bottom.msh" scale="0.001 0.001 0.001"/>
+<mesh name="servo" file="servo.msh" scale="0.001 0.001 0.001"/>
+<mesh name="mark" file="mark.msh" scale="0.001 0.001 0.001"/>
+</asset>
+<worldbody>
+<geom name="floor" type="plane" size="3 3 0.1" rgba="0.8 0.8 0.8 1"/>
+<body name="trunk" pos="0 0 0.04400">
+<freejoint/>
+<geom type="box" pos="-0.00600 0.00000 -0.00175" size="0.07500 0.02100 0.00175" mass="0.03791" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="mesh" mesh="body" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="head" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="abdomen_top" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="abdomen_bottom" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="mark" pos="0 0 0" mass="0" rgba="0.9 0.05 0.05 1" contype="0" conaffinity="0" group="1" />
+<geom type="sphere" pos="0.09864 0.00520 0.01150" size="0.0026" mass="0" rgba="1 0.08 0.05 1" contype="0" conaffinity="0" group="1"/>
+<geom type="sphere" pos="0.09864 -0.00520 0.01150" size="0.0026" mass="0" rgba="1 0.08 0.05 1" contype="0" conaffinity="0" group="1"/>
+<geom type="sphere" pos="0.09345 0.01220 0.00950" size="0.0017" mass="0" rgba="1 0.08 0.05 1" contype="0" conaffinity="0" group="1"/>
+<geom type="sphere" pos="0.09345 -0.01220 0.00950" size="0.0017" mass="0" rgba="1 0.08 0.05 1" contype="0" conaffinity="0" group="1"/>
+<geom type="sphere" pos="0.09427 0.00400 0.01820" size="0.0015" mass="0" rgba="1 0.08 0.05 1" contype="0" conaffinity="0" group="1"/>
+<geom type="sphere" pos="0.09427 -0.00400 0.01820" size="0.0015" mass="0" rgba="1 0.08 0.05 1" contype="0" conaffinity="0" group="1"/>
+<geom type="sphere" pos="0.09110 0.01050 0.01650" size="0.0015" mass="0" rgba="1 0.08 0.05 1" contype="0" conaffinity="0" group="1"/>
+<geom type="sphere" pos="0.09110 -0.01050 0.01650" size="0.0015" mass="0" rgba="1 0.08 0.05 1" contype="0" conaffinity="0" group="1"/>
+<geom type="box" pos="0.00000 0.00000 -0.01350" size="0.01500 0.02800 0.00900" mass="0.05400" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="box" pos="0.04200 0.00000 -0.00720" size="0.01100 0.02400 0.00350" mass="0.01800" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="box" pos="0.01600 0.00000 0.00900" size="0.03125 0.01270 0.00600" mass="0.03000" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="box" pos="-0.04100 0.00000 0.00700" size="0.02250 0.00900 0.00400" mass="0.01100" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="ellipsoid" pos="-0.08500 0.00000 0.03800" euler="0 12 0" size="0.03600 0.02200 0.02200" mass="0.01434" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="ellipsoid" pos="0.07950 0.00000 0.00900" size="0.02000 0.01700 0.01400" mass="0.00679" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.06600 0.01865 -0.00940" size="0.00610 0.01135 0.01350" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="servo" pos="0.06600 0.02400 -0.02290" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" euler="0 0 90"/>
+<body name="L1_coxa" pos="0.06600 0.02400 0.00000" euler="0 0 62.0000">
+<joint name="L1_swing" axis="0 0 1" range="-18.0 18.0"/>
+<geom type="box" pos="0.01200 0.00350 0.00905" size="0.02100 0.00450 0.00175" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 0.00075 -0.00690" size="0.00900 0.00175 0.01770" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 0.00250 -0.00535" size="0.00610 0.01350 0.01135" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="coxa_b" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="servo" pos="0.02400 0.01600 0.00000" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" xyaxes="0 0 1 -1 0 0"/>
+<body name="L1_leg" pos="0.02400 -0.01590 0.00000">
+<joint name="L1_lift" axis="0 -1 0" range="-36 36"/>
+<geom type="capsule" fromto="0.00000 0.00000 0.00000 0.01400 0.00000 0.03900" size="0.00260" mass="0.00146" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom type="capsule" fromto="0.01400 0.00000 0.03900 0.03400 0.00000 -0.04100" size="0.00200" mass="0.00201" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom name="L1_foot" type="sphere" pos="0.03400 0.00000 -0.04100" size="0.003" mass="0.000183" rgba="0.9 0.05 0.05 1"/>
+<geom type="mesh" mesh="leg_b" pos="0.00000 0.00170 0.00000" mass="0" rgba="0.12 0.09 0.11 1" contype="0" conaffinity="0" group="1" />
+</body></body>
+<geom type="box" pos="0.06600 -0.01865 -0.00940" size="0.00610 0.01135 0.01350" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="servo" pos="0.06600 -0.02400 -0.02290" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" euler="0 0 -90"/>
+<body name="R1_coxa" pos="0.06600 -0.02400 0.00000" euler="0 0 -62.0000">
+<joint name="R1_swing" axis="0 0 1" range="-18.0 18.0"/>
+<geom type="box" pos="0.01200 -0.00350 0.00905" size="0.02100 0.00450 0.00175" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 -0.00075 -0.00690" size="0.00900 0.00175 0.01770" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 -0.00250 -0.00535" size="0.00610 0.01350 0.01135" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="coxa_a" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="servo" pos="0.02400 -0.01600 0.00000" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" xyaxes="0 0 1 1 0 0"/>
+<body name="R1_leg" pos="0.02400 0.01590 0.00000">
+<joint name="R1_lift" axis="0 -1 0" range="-36 36"/>
+<geom type="capsule" fromto="0.00000 0.00000 0.00000 0.01400 0.00000 0.03900" size="0.00260" mass="0.00146" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom type="capsule" fromto="0.01400 0.00000 0.03900 0.03400 0.00000 -0.04100" size="0.00200" mass="0.00201" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom name="R1_foot" type="sphere" pos="0.03400 0.00000 -0.04100" size="0.003" mass="0.000183" rgba="0.9 0.05 0.05 1"/>
+<geom type="mesh" mesh="leg_a" pos="0.00000 -0.00170 0.00000" mass="0" rgba="0.12 0.09 0.11 1" contype="0" conaffinity="0" group="1" />
+</body></body>
+<geom type="box" pos="0.02300 0.01865 -0.00940" size="0.00610 0.01135 0.01350" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="servo" pos="0.02300 0.02400 -0.02290" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" euler="0 0 90"/>
+<body name="L2_coxa" pos="0.02300 0.02400 0.00000" euler="0 0 84.0000">
+<joint name="L2_swing" axis="0 0 1" range="-18.0 18.0"/>
+<geom type="box" pos="0.01200 0.00350 0.00905" size="0.02100 0.00450 0.00175" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 0.00075 -0.00690" size="0.00900 0.00175 0.01770" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 0.00250 -0.00535" size="0.00610 0.01350 0.01135" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="coxa_b" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="servo" pos="0.02400 0.01600 0.00000" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" xyaxes="0 0 1 -1 0 0"/>
+<body name="L2_leg" pos="0.02400 -0.01590 0.00000">
+<joint name="L2_lift" axis="0 -1 0" range="-36 36"/>
+<geom type="capsule" fromto="0.00000 0.00000 0.00000 0.01400 0.00000 0.03900" size="0.00260" mass="0.00146" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom type="capsule" fromto="0.01400 0.00000 0.03900 0.03400 0.00000 -0.04100" size="0.00200" mass="0.00201" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom name="L2_foot" type="sphere" pos="0.03400 0.00000 -0.04100" size="0.003" mass="0.000183" rgba="0.9 0.05 0.05 1"/>
+<geom type="mesh" mesh="leg_b" pos="0.00000 0.00170 0.00000" mass="0" rgba="0.12 0.09 0.11 1" contype="0" conaffinity="0" group="1" />
+</body></body>
+<geom type="box" pos="0.02300 -0.01865 -0.00940" size="0.00610 0.01135 0.01350" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="servo" pos="0.02300 -0.02400 -0.02290" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" euler="0 0 -90"/>
+<body name="R2_coxa" pos="0.02300 -0.02400 0.00000" euler="0 0 -84.0000">
+<joint name="R2_swing" axis="0 0 1" range="-18.0 18.0"/>
+<geom type="box" pos="0.01200 -0.00350 0.00905" size="0.02100 0.00450 0.00175" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 -0.00075 -0.00690" size="0.00900 0.00175 0.01770" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 -0.00250 -0.00535" size="0.00610 0.01350 0.01135" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="coxa_a" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="servo" pos="0.02400 -0.01600 0.00000" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" xyaxes="0 0 1 1 0 0"/>
+<body name="R2_leg" pos="0.02400 0.01590 0.00000">
+<joint name="R2_lift" axis="0 -1 0" range="-36 36"/>
+<geom type="capsule" fromto="0.00000 0.00000 0.00000 0.01400 0.00000 0.03900" size="0.00260" mass="0.00146" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom type="capsule" fromto="0.01400 0.00000 0.03900 0.03400 0.00000 -0.04100" size="0.00200" mass="0.00201" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom name="R2_foot" type="sphere" pos="0.03400 0.00000 -0.04100" size="0.003" mass="0.000183" rgba="0.9 0.05 0.05 1"/>
+<geom type="mesh" mesh="leg_a" pos="0.00000 -0.00170 0.00000" mass="0" rgba="0.12 0.09 0.11 1" contype="0" conaffinity="0" group="1" />
+</body></body>
+<geom type="box" pos="-0.02300 0.01865 -0.00940" size="0.00610 0.01135 0.01350" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="servo" pos="-0.02300 0.02400 -0.02290" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" euler="0 0 90"/>
+<body name="L3_coxa" pos="-0.02300 0.02400 0.00000" euler="0 0 96.0000">
+<joint name="L3_swing" axis="0 0 1" range="-18.0 18.0"/>
+<geom type="box" pos="0.01200 -0.00350 0.00905" size="0.02100 0.00450 0.00175" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 -0.00075 -0.00690" size="0.00900 0.00175 0.01770" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 -0.00250 -0.00535" size="0.00610 0.01350 0.01135" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="coxa_a" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="servo" pos="0.02400 -0.01600 0.00000" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" xyaxes="0 0 1 1 0 0"/>
+<body name="L3_leg" pos="0.02400 0.01590 0.00000">
+<joint name="L3_lift" axis="0 -1 0" range="-36 36"/>
+<geom type="capsule" fromto="0.00000 0.00000 0.00000 0.01400 0.00000 0.03900" size="0.00260" mass="0.00146" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom type="capsule" fromto="0.01400 0.00000 0.03900 0.03400 0.00000 -0.04100" size="0.00200" mass="0.00201" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom name="L3_foot" type="sphere" pos="0.03400 0.00000 -0.04100" size="0.003" mass="0.000183" rgba="0.9 0.05 0.05 1"/>
+<geom type="mesh" mesh="leg_a" pos="0.00000 -0.00170 0.00000" mass="0" rgba="0.12 0.09 0.11 1" contype="0" conaffinity="0" group="1" />
+</body></body>
+<geom type="box" pos="-0.02300 -0.01865 -0.00940" size="0.00610 0.01135 0.01350" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="servo" pos="-0.02300 -0.02400 -0.02290" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" euler="0 0 -90"/>
+<body name="R3_coxa" pos="-0.02300 -0.02400 0.00000" euler="0 0 -96.0000">
+<joint name="R3_swing" axis="0 0 1" range="-18.0 18.0"/>
+<geom type="box" pos="0.01200 0.00350 0.00905" size="0.02100 0.00450 0.00175" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 0.00075 -0.00690" size="0.00900 0.00175 0.01770" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 0.00250 -0.00535" size="0.00610 0.01350 0.01135" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="coxa_b" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="servo" pos="0.02400 0.01600 0.00000" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" xyaxes="0 0 1 -1 0 0"/>
+<body name="R3_leg" pos="0.02400 -0.01590 0.00000">
+<joint name="R3_lift" axis="0 -1 0" range="-36 36"/>
+<geom type="capsule" fromto="0.00000 0.00000 0.00000 0.01400 0.00000 0.03900" size="0.00260" mass="0.00146" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom type="capsule" fromto="0.01400 0.00000 0.03900 0.03400 0.00000 -0.04100" size="0.00200" mass="0.00201" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom name="R3_foot" type="sphere" pos="0.03400 0.00000 -0.04100" size="0.003" mass="0.000183" rgba="0.9 0.05 0.05 1"/>
+<geom type="mesh" mesh="leg_b" pos="0.00000 0.00170 0.00000" mass="0" rgba="0.12 0.09 0.11 1" contype="0" conaffinity="0" group="1" />
+</body></body>
+<geom type="box" pos="-0.06600 0.01865 -0.00940" size="0.00610 0.01135 0.01350" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="servo" pos="-0.06600 0.02400 -0.02290" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" euler="0 0 90"/>
+<body name="L4_coxa" pos="-0.06600 0.02400 0.00000" euler="0 0 118.0000">
+<joint name="L4_swing" axis="0 0 1" range="-18.0 18.0"/>
+<geom type="box" pos="0.01200 -0.00350 0.00905" size="0.02100 0.00450 0.00175" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 -0.00075 -0.00690" size="0.00900 0.00175 0.01770" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 -0.00250 -0.00535" size="0.00610 0.01350 0.01135" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="coxa_a" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="servo" pos="0.02400 -0.01600 0.00000" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" xyaxes="0 0 1 1 0 0"/>
+<body name="L4_leg" pos="0.02400 0.01590 0.00000">
+<joint name="L4_lift" axis="0 -1 0" range="-36 36"/>
+<geom type="capsule" fromto="0.00000 0.00000 0.00000 0.01400 0.00000 0.03900" size="0.00260" mass="0.00146" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom type="capsule" fromto="0.01400 0.00000 0.03900 0.03400 0.00000 -0.04100" size="0.00200" mass="0.00201" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom name="L4_foot" type="sphere" pos="0.03400 0.00000 -0.04100" size="0.003" mass="0.000183" rgba="0.9 0.05 0.05 1"/>
+<geom type="mesh" mesh="leg_a" pos="0.00000 -0.00170 0.00000" mass="0" rgba="0.12 0.09 0.11 1" contype="0" conaffinity="0" group="1" />
+</body></body>
+<geom type="box" pos="-0.06600 -0.01865 -0.00940" size="0.00610 0.01135 0.01350" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="servo" pos="-0.06600 -0.02400 -0.02290" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" euler="0 0 -90"/>
+<body name="R4_coxa" pos="-0.06600 -0.02400 0.00000" euler="0 0 -118.0000">
+<joint name="R4_swing" axis="0 0 1" range="-18.0 18.0"/>
+<geom type="box" pos="0.01200 0.00350 0.00905" size="0.02100 0.00450 0.00175" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 0.00075 -0.00690" size="0.00900 0.00175 0.01770" mass="0.00151" rgba="0.07 0.06 0.08 1" group="3"/>
+<geom type="box" pos="0.02400 0.00250 -0.00535" size="0.00610 0.01350 0.01135" mass="0.00900" rgba="0.16 0.17 0.22 1" group="3"/>
+<geom type="mesh" mesh="coxa_b" pos="0 0 0" mass="0" rgba="0.07 0.06 0.08 1" contype="0" conaffinity="0" group="1" />
+<geom type="mesh" mesh="servo" pos="0.02400 0.01600 0.00000" mass="0" rgba="0.16 0.17 0.22 1" contype="0" conaffinity="0" group="1" xyaxes="0 0 1 -1 0 0"/>
+<body name="R4_leg" pos="0.02400 -0.01590 0.00000">
+<joint name="R4_lift" axis="0 -1 0" range="-36 36"/>
+<geom type="capsule" fromto="0.00000 0.00000 0.00000 0.01400 0.00000 0.03900" size="0.00260" mass="0.00146" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom type="capsule" fromto="0.01400 0.00000 0.03900 0.03400 0.00000 -0.04100" size="0.00200" mass="0.00201" rgba="0.12 0.09 0.11 1" group="3"/>
+<geom name="R4_foot" type="sphere" pos="0.03400 0.00000 -0.04100" size="0.003" mass="0.000183" rgba="0.9 0.05 0.05 1"/>
+<geom type="mesh" mesh="leg_b" pos="0.00000 0.00170 0.00000" mass="0" rgba="0.12 0.09 0.11 1" contype="0" conaffinity="0" group="1" />
+</body></body>
+</body></worldbody>
+<actuator>
+<position name="L1_swing" joint="L1_swing" kp="3" forcerange="-0.12 0.12"/>
+<position name="L1_lift" joint="L1_lift" kp="3" forcerange="-0.12 0.12"/>
+<position name="R1_swing" joint="R1_swing" kp="3" forcerange="-0.12 0.12"/>
+<position name="R1_lift" joint="R1_lift" kp="3" forcerange="-0.12 0.12"/>
+<position name="L2_swing" joint="L2_swing" kp="3" forcerange="-0.12 0.12"/>
+<position name="L2_lift" joint="L2_lift" kp="3" forcerange="-0.12 0.12"/>
+<position name="R2_swing" joint="R2_swing" kp="3" forcerange="-0.12 0.12"/>
+<position name="R2_lift" joint="R2_lift" kp="3" forcerange="-0.12 0.12"/>
+<position name="L3_swing" joint="L3_swing" kp="3" forcerange="-0.12 0.12"/>
+<position name="L3_lift" joint="L3_lift" kp="3" forcerange="-0.12 0.12"/>
+<position name="R3_swing" joint="R3_swing" kp="3" forcerange="-0.12 0.12"/>
+<position name="R3_lift" joint="R3_lift" kp="3" forcerange="-0.12 0.12"/>
+<position name="L4_swing" joint="L4_swing" kp="3" forcerange="-0.12 0.12"/>
+<position name="L4_lift" joint="L4_lift" kp="3" forcerange="-0.12 0.12"/>
+<position name="R4_swing" joint="R4_swing" kp="3" forcerange="-0.12 0.12"/>
+<position name="R4_lift" joint="R4_lift" kp="3" forcerange="-0.12 0.12"/>
+</actuator>
+</mujoco>

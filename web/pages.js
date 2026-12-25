@@ -12,7 +12,7 @@ export const number = t => { const m = /\d+(?:\.\d+)?/.exec(String(t ?? '').repl
 /** A link back into the tool with this servo. If the visitor came from there, `hash` holds his question, and only the servo in it changes. */
 export function askLink(servo, hash = '') {
   const m = /^#ask=([\w%. -]+),[^,]*((?:,[^,]*){0,3})$/.exec(hash)
-  return `./#ask=${m ? m[1] : 'dog12'},${encodeURIComponent(servo).replaceAll('%40', '@').replaceAll('%20', '')}${m ? m[2] : ''}`
+  return `lab.html#ask=${m ? m[1] : 'dog12'},${encodeURIComponent(servo).replaceAll('%40', '@').replaceAll('%20', '')}${m ? m[2] : ''}`
 }
 
 /** The servo in '#ask=dog12,MG996R@70%25,2kg', or ''. */

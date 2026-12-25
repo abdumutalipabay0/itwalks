@@ -1,0 +1,59 @@
+<mujoco model="dino"><compiler angle="degree" meshdir="mesh"/>
+<asset><mesh name="trunk" file="trunk.msh" inertia="shell"/><mesh name="head" file="head.msh" inertia="shell"/><mesh name="tail" file="tail.msh" inertia="shell"/><mesh name="spikes" file="spikes.msh" inertia="shell"/><mesh name="arm" file="arm.msh" inertia="shell"/><mesh name="leg" file="leg.msh" inertia="shell"/><mesh name="foot_left" file="foot_left.msh" inertia="shell"/><mesh name="foot_right" file="foot_right.msh" inertia="shell"/><mesh name="armR" file="arm.msh" scale="1 -1 1" inertia="shell"/></asset>
+<worldbody><light pos="0 0 2"/><geom type="plane" size="2 2 .1"/>
+<body name="trunk" pos="0.00000 0.00000 0.05070"><freejoint/>
+<geom type="box" pos="0.00200 0.00000 0.01000" size="0.03600 0.03200 0.01400" mass="0.00001" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="0.00200 0.00000 0.04575" size="0.03770 0.03360 0.02175" mass="0.00001" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="0.06205 0.00000 0.06300" size="0.02250 0.01300 0.01700" mass="0.00001" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="-0.05630 0.00000 0.01400" size="0.02250 0.00700 0.01200" mass="0.00001" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="sphere" size="0.004" pos="0.00241 0.00000 0.00941" contype="0" conaffinity="0" group="3" mass="0.02947" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="0.00200 -0.00007 0.05099" contype="0" conaffinity="0" group="3" mass="0.02624" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="0.05967 0.00000 0.06291" contype="0" conaffinity="0" group="3" mass="0.01157" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="-0.05818 -0.00000 0.01611" contype="0" conaffinity="0" group="3" mass="0.00631" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="0.00912 0.00000 0.07151" contype="0" conaffinity="0" group="3" mass="0.00092" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="0.03300 0.00000 0.01300" contype="0" conaffinity="0" group="3" mass="0.00092" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="0.00200 0.00000 0.05750" contype="0" conaffinity="0" group="3" mass="0.06800" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="0.00200 0.00000 0.02500" contype="0" conaffinity="0" group="3" mass="0.02000" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="0.00200 0.00000 0.03400" contype="0" conaffinity="0" group="3" mass="0.00700" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="0.00200 0.00000 0.04200" contype="0" conaffinity="0" group="3" mass="0.01600" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="-0.00540 0.01900 0.00800" contype="0" conaffinity="0" group="3" mass="0.01340" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="-0.00540 -0.01900 0.00800" contype="0" conaffinity="0" group="3" mass="0.01340" rgba="0 0 0 0"/>
+<geom type="mesh" mesh="trunk" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="2" mass="0" rgba="0.36 0.70 0.33 1"/>
+<geom type="mesh" mesh="head" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="2" mass="0" rgba="0.36 0.70 0.33 1"/>
+<geom type="mesh" mesh="tail" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="2" mass="0" rgba="0.36 0.70 0.33 1"/>
+<geom type="mesh" mesh="spikes" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="2" mass="0" rgba="0.95 0.55 0.15 1"/>
+<geom type="mesh" mesh="arm" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="2" mass="0" rgba="0.22 0.50 0.22 1"/>
+<geom type="mesh" mesh="armR" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="2" mass="0" rgba="0.22 0.50 0.22 1"/>
+<geom type="sphere" size="0.0036" pos="0.05855 0.01250 0.07250" contype="0" conaffinity="0" group="2" mass="0" rgba="0.97 0.97 0.97 1"/><geom type="sphere" size="0.0022" pos="0.05955 0.01480 0.07280" contype="0" conaffinity="0" group="2" mass="0" rgba="0.05 0.05 0.05 1"/>
+<geom type="sphere" size="0.0036" pos="0.05855 -0.01250 0.07250" contype="0" conaffinity="0" group="2" mass="0" rgba="0.97 0.97 0.97 1"/><geom type="sphere" size="0.0022" pos="0.05955 -0.01480 0.07280" contype="0" conaffinity="0" group="2" mass="0" rgba="0.05 0.05 0.05 1"/>
+<body name="leg_L" pos="0.00000 0.01900 0.00000"><joint name="hip_L" axis="0 0 1" range="-40 40"/>
+<geom type="box" pos="-0.00305 0.00000 -0.02540" size="0.01245 0.00850 0.01610" mass="0.00001" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="0.01370 0.00000 -0.03000" size="0.00430 0.00600 0.00850" mass="0.00001" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="sphere" size="0.004" pos="-0.00379 0.00000 -0.02446" contype="0" conaffinity="0" group="3" mass="0.00680" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="0.00500 0.00000 -0.02810" contype="0" conaffinity="0" group="3" mass="0.01340" rgba="0 0 0 0"/>
+<geom type="mesh" mesh="leg" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="2" mass="0" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="0.00600 0.00000 -0.02810" size="0.00750 0.00620 0.01140" contype="0" conaffinity="0" group="2" mass="0" rgba="0.13 0.20 0.45 1"/><geom type="box" pos="0.01020 0.00000 -0.02810" size="0.00120 0.00620 0.01600" contype="0" conaffinity="0" group="2" mass="0" rgba="0.13 0.20 0.45 1"/>
+<body name="foot_L" pos="0.00000 0.00000 -0.03350"><joint name="ankle_L" axis="1 0 0" range="-40 40"/>
+<geom type="box" pos="0.00200 0.00500 -0.01560" size="0.02700 0.01800 0.00160" mass="0.00571" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="0.03600 0.00625 -0.01560" size="0.00700 0.01275 0.00160" mass="0.00151" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="0.02335 0.00000 -0.00500" size="0.00275 0.00760 0.00900" mass="0.00185" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="-0.01780 0.00000 -0.00500" size="0.00170 0.00600 0.00900" mass="0.00117" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="mesh" mesh="foot_left" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="2" mass="0" rgba="0.22 0.50 0.22 1"/>
+</body></body>
+<body name="leg_R" pos="0.00000 -0.01900 0.00000"><joint name="hip_R" axis="0 0 1" range="-40 40"/>
+<geom type="box" pos="-0.00305 0.00000 -0.02540" size="0.01245 0.00850 0.01610" mass="0.00001" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="0.01370 0.00000 -0.03000" size="0.00430 0.00600 0.00850" mass="0.00001" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="sphere" size="0.004" pos="-0.00379 0.00000 -0.02446" contype="0" conaffinity="0" group="3" mass="0.00680" rgba="0 0 0 0"/>
+<geom type="sphere" size="0.004" pos="0.00500 0.00000 -0.02810" contype="0" conaffinity="0" group="3" mass="0.01340" rgba="0 0 0 0"/>
+<geom type="mesh" mesh="leg" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="2" mass="0" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="0.00600 0.00000 -0.02810" size="0.00750 0.00620 0.01140" contype="0" conaffinity="0" group="2" mass="0" rgba="0.13 0.20 0.45 1"/><geom type="box" pos="0.01020 0.00000 -0.02810" size="0.00120 0.00620 0.01600" contype="0" conaffinity="0" group="2" mass="0" rgba="0.13 0.20 0.45 1"/>
+<body name="foot_R" pos="0.00000 0.00000 -0.03350"><joint name="ankle_R" axis="1 0 0" range="-40 40"/>
+<geom type="box" pos="0.00200 -0.00500 -0.01560" size="0.02700 0.01800 0.00160" mass="0.00571" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="0.03600 -0.00625 -0.01560" size="0.00700 0.01275 0.00160" mass="0.00151" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="0.02335 0.00000 -0.00500" size="0.00275 0.00760 0.00900" mass="0.00185" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="box" pos="-0.01780 0.00000 -0.00500" size="0.00170 0.00600 0.00900" mass="0.00117" group="3" rgba="0.22 0.50 0.22 1"/>
+<geom type="mesh" mesh="foot_right" pos="0.00000 0.00000 0.00000" contype="0" conaffinity="0" group="2" mass="0" rgba="0.22 0.50 0.22 1"/>
+</body></body>
+</body></worldbody>
+<actuator><position name="hip_L" joint="hip_L" kp="1"/><position name="ankle_L" joint="ankle_L" kp="1"/><position name="hip_R" joint="hip_R" kp="1"/><position name="ankle_R" joint="ankle_R" kp="1"/></actuator>
+</mujoco>

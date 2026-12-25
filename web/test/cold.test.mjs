@@ -8,13 +8,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {missing, sleep, start} from './chrome.mjs'
 
-const LATE = 1500, FILES = {'index.html': ['presets.json', 'power.json', 'mujoco.js', 'mujoco.wasm', 'worker.js'], 'servos.html': ['servos.json'], 'known.html': ['known.json', 'presets.json'], 'test-your-servo.html': ['servos.json']}
+const LATE = 1500, FILES = {'lab.html': ['presets.json', 'power.json', 'mujoco.js', 'mujoco.wasm', 'worker.js'], 'servos.html': ['servos.json'], 'known.html': ['known.json', 'presets.json'], 'test-your-servo.html': ['servos.json']}
 /** Each file at another time, always the same for one file: the order in which they arrive must not matter. */
 const SHUFFLED = [{file: p => /\.(js|json|wasm)$/.test(p), late: p => 80 + [...p.split('/').pop()].reduce((s, c) => (31 * s + c.charCodeAt(0)) % 997, 7)}]
 const CASES = Object.entries(FILES).flatMap(([page, files]) => [[page, 'as it is', []], [page, 'every file at its own time', SHUFFLED],
   ...files.flatMap(f => [[page, `${f} late`, [{file: f, late: LATE}]], [page, `${f} missing`, [{file: f, missing: true}]]])])
-// the front page once more from a link: then the first question comes from the address, not from somebody who types
-CASES.push(...['presets.json', 'power.json', 'mujoco.wasm'].map(f => ['index.html', `${f} late, from a link`, [{file: f, late: LATE}], '#ask=spider12,SG90,350g,8.5cm+out,4+AA']))
+// the calculator once more from a link: then the first question comes from the address, not from somebody who types
+CASES.push(...['presets.json', 'power.json', 'mujoco.wasm'].map(f => ['lab.html', `${f} late, from a link`, [{file: f, late: LATE}], '#ask=spider12,SG90,350g,8.5cm+out,4+AA']))
 
 let chrome
 test.before(async () => { if (!missing) chrome = await start() })
@@ -22,7 +22,7 @@ test.after(() => chrome?.stop())
 
 /** What the page must show at the end, by page and by what was taken away. Texts, not states: that is what somebody reads. */
 const CHECK = {
-  async 'index.html'(p, gone, link) {
+  async 'lab.html'(p, gone, link) {
     if (gone === 'mujoco.js' || gone === 'mujoco.wasm') {
       await p.until(() => /did not load/.test(document.querySelector('#news').textContent + document.querySelector('#head').textContent), 20000, 'the message that the physics did not load')
       return
@@ -49,14 +49,14 @@ const CHECK = {
 }
 /** Somebody types while the page is still loading. */
 const VISITOR = {
-  async 'index.html'(p) { await p.until(() => document.querySelector('#supply') && window.lab, 20000, 'the fields'); await p.type('#supply', '4 AA'); await p.type('#total', '2') },
+  async 'lab.html'(p) { await p.until(() => document.querySelector('#supply') && window.lab, 20000, 'the fields'); await p.type('#supply', '4 AA'); await p.type('#total', '2') },
   async 'servos.html'(p) { await p.until(() => document.readyState !== 'loading', 5000); await p.type('#q', 'mg 996r') },
   async 'known.html'() {},
   async 'test-your-servo.html'(p) { await p.until(() => document.readyState !== 'loading', 5000); await p.type('#servo', 'MG996R', false); await p.type('#g1', '850', false); await p.type('#arm', '10', false) },
 }
 
 test('one screen, one number: what a robot that sinks measures while it sags is no share of its strength', {skip: missing, timeout: 60000}, async () => {
-  const p = await chrome.open('web/index.html', {hash: '#ask=spider12,SG90,350g,12.5cm+out', width: 1440, height: 900})
+  const p = await chrome.open('web/lab.html', {hash: '#ask=spider12,SG90,350g,12.5cm+out', width: 1440, height: 900})
   try {
     await p.until(() => lab.A.res && !lab.A.first && lab.A.tips?.some(t => /instead: standing takes/.test(t.text)), 45000, 'the advice to take another servo')
     const [meter, tips] = await p.js(() => [document.querySelector('#gLoad').textContent, lab.A.tips.map(t => t.text).join(' ')])

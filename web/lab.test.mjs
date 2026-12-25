@@ -142,8 +142,8 @@ test('a link brings back the whole race, and a bad one is refused', async () => 
 const mg = Ask.takeServo('mg996r'), ids = [...Ask.BODIES.map(b => b.id), 'sesame', 'spotmicro']
 
 test('the page fetches the physics that the engine asks for', () => {
-  const html = fs.readFileSync(new URL('index.html', import.meta.url), 'utf8'), url = fs.readFileSync(new URL('engine.js', import.meta.url), 'utf8').match(/MUJOCO_JS = '([^']+)'/)[1]
-  for (const u of [url, url.replace(/mujoco\.js$/, 'mujoco.wasm')]) assert.ok(html.includes(`href="${u}"`), `index.html preloads another version than ${u}: then everybody loads it twice`)
+  const html = fs.readFileSync(new URL('lab.html', import.meta.url), 'utf8'), url = fs.readFileSync(new URL('engine.js', import.meta.url), 'utf8').match(/MUJOCO_JS = '([^']+)'/)[1]
+  for (const u of [url, url.replace(/mujoco\.js$/, 'mujoco.wasm')]) assert.ok(html.includes(`href="${u}"`), `lab.html preloads another version than ${u}: then everybody loads it twice`)
 })
 
 test('the bodies of the front page are the robot files of the skill', () => {

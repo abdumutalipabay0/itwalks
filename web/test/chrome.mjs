@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url'
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), MUJOCO = process.env.ITWALKS_MUJOCO && path.resolve(process.env.ITWALKS_MUJOCO)
 export const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p))
 export const missing = !MUJOCO || !CHROME ? 'needs ITWALKS_MUJOCO (the unpacked @mujoco/mujoco package) and Chrome' : false
-const TYPES = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.html': 'text/html', '.css': 'text/css', '.png': 'image/png'}
+const TYPES = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.html': 'text/html', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4'}
 export const sleep = ms => new Promise(ok => setTimeout(ok, ms))
 
 /** What a rule does to a request. rules: [{file: 'power.json' or a function of the path, late: ms or a function of the path} or {file, missing: true}]. -> null, 'missing', or ms to wait. */
