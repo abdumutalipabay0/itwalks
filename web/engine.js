@@ -189,6 +189,8 @@ export const SERVOS = {
 
 /** Something the person can fix; the message is written for them. */
 export class Problem extends Error { constructor(m) { super(m); this.name = 'Problem' } }
+/** A name out of somebody's file, where it must stay a name: not C, HTML or a path. share.js already refuses such robots; this one also holds for whoever calls the engine directly. */
+const harmless = s => String(s).replace(/[^\p{L}\p{N}_ .,'()+-]+/gu, '-').replace(/^[ .-]+|[ .-]+$/g, '').slice(0, 40).replace(/[ .-]+$/, '')
 
 // ------------------------------------------------------------------ small math
 
@@ -400,7 +402,7 @@ export function servo(ref) {
   if (isObject(ref)) {
     const missing = ['mass', 'speed', 'torque'].filter(k => !has(ref, k))
     if (missing.length) throw new Problem(`custom servo needs ${repr(missing)} (N*m, rad/s, kg)`)
-    if (!['torque', 'speed', 'mass', 'lift'].filter(k => has(ref, k)).every(k => typeof ref[k] === 'number' && ref[k] > 0)) throw new Problem('custom servo: torque, speed and mass must be numbers above 0 (N*m, rad/s, kg)')
+    if (!['torque', 'speed', 'mass', 'lift', 'volts', 'volts_max', 'amps', 'holds', 'rated', 'listed'].filter(k => has(ref, k)).every(k => typeof ref[k] === 'number' && ref[k] > 0)) throw new Problem('custom servo: torque, speed and mass must be numbers above 0 (N*m, rad/s, kg)')
     return {size: [.03, .02, .03], name: 'custom', basis: 'yours', ...ref}
   }
   const name = spellings().get(plain(ref))
@@ -691,7 +693,7 @@ export class Robot {
       if (e instanceof Problem) throw e
       throw new Problem(`this robot.json has a value of the wrong kind (${e.message})`)
     }
-    this.name = this.tree.name; this.servos = this.tree.servos; this.about = source.about || ''
+    this.name = harmless(this.tree.name) || 'robot'; this.servos = this.tree.servos; this.about = source.about || ''
     this.play = 2                             // degrees of free play in every servo: hobby gears have some
     this.fq = this.fv = 0; this.root = 1; this.excludes = []
     // parts that overlap as drawn may do so while it walks
@@ -2416,12 +2418,13 @@ export function judge(robot, r) {
     + 'Lower the body, widen the stance, enlarge the feet, or search longer.')
   else if (share(D.walked, D.worlds) < E.clean) {
     const alone = D.worlds - D.calm, why = D.fell ? `${alone} fell by themselves, ${D.fell - alone} after a nudge of ${E.nudge} m/s` : 'in the others it stays up but hardly gets on'
-    warn.push(`Fragile: with all faults at once it kept walking in only ${D.walked} of ${D.worlds} changed worlds (${why}). Lower the body, widen the stance, or search longer.`)
+    const few = share(D.walked, D.worlds) < E.half
+    ;(few ? bad : warn).push(`${few ? 'It fails more often than it walks' : 'Fragile'}: with all faults at once it kept walking in only ${D.walked} of ${D.worlds} changed worlds (${why}). Lower the body, widen the stance, or search longer.`)
   }
   if (!bad.length && v < Math.max(E.slow[0], E.slow[1] * L)) (v < Math.max(E.still[0], E.still[1] * L) ? bad : warn).push(
     `It only creeps: ${fixed(Math.max(v, 0) * 100, 1)} cm/s in a typical changed world, less than ${v < E.still[1] * L ? 'a twentieth' : 'a tenth'} of its length per second or not much more than the play in its gears. Longer steps: more joint range, longer links, less weight.`)
-  const st = r.stand, up = st.rise, held = pose(st)
-  bad.push(...held.bad); warn.push(...held.warn)
+  const st = r.stand, up = st.rise, held = pose(st), cooks = heat(st.load, 'just standing', robot.nu)
+  bad.unshift(...held.bad.length ? held.bad : cooks.bad); warn.push(...held.warn)          // who cannot stand cannot walk: that comes first
   if (up && !bad.length) {
     const first = up.from_floor ? 'from lying on its trunk' : 'from its lowest pose'
     if (Math.min(up.slippery, up.grippy) < E.clean) {
@@ -2429,7 +2432,7 @@ export function judge(robot, r) {
       warn.push(`It cannot get up by itself ${first} ${floor}. Lift it into its pose, also after every fall, or use stronger servos or shorter thighs.`)
     } else if (Math.min(up.slippery_weak, up.grippy_weak) < E.clean) warn.push(`It gets up ${first} only with fresh servos and a full battery, not at 70% of their torque. Stronger servos or less weight.`)
   }
-  for (const h of [heat(r.load, 'walking', robot.nu), heat(st.load, 'just standing', robot.nu)]) { bad.push(...h.bad); warn.push(...h.warn) }
+  for (const h of [heat(r.load, 'walking', robot.nu), cooks]) { bad.push(...h.bad.filter(x => !bad.includes(x))); warn.push(...h.warn) }
   if (bad.length) return {verdict: 'DOES NOT WALK', problems: [...bad, ...warn]}
   const s = r.stop, ride = r.steering, b = r.bumps, fp = r.fine_physics
   if (!s) {}                                                     // not tested, and the list says so

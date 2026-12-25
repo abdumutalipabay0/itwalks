@@ -40,7 +40,7 @@ def stranger(folder, name="somebody"):
 
 
 def result(verdict="WALKS", walked=97, problems=(), **more):
-    return dict(verdict=verdict, problems=list(problems), distance_10s=1.234, speed=.1234, disturbed=dict(walked=walked, worlds=100), load={"FL_lift": .31, "RR_swing": .12}, **more)
+    return dict(verdict=verdict, problems=list(problems), distance_10s=1.234, speed=.1234, disturbed=dict(walked=walked, worlds=100, median_distance=.98), load={"FL_lift": .31, "RR_swing": .12}, **more)
 
 
 def tape(r, seconds=2.0, tip=None):
@@ -79,6 +79,8 @@ class Words(unittest.TestCase):
         self.assertIn("no battery", says)          # nobody may think that a battery was tested
         v, says, how = w.figures(result(supply=dict(text="4 AA NiMH", volts=[2.5, 5.2], amps=2.9, strength=[.4, 1], says="")))[3]
         self.assertEqual((v, says, how), ("2.5 to 5.2 V", "bad to good 4 AA NiMH, at 2.9 A", "hot"))
+        way = w.figures(result(supply=dict(text="4 AA NiMH", volts=[2.5, 5.2], amps=2.9, strength=[.4, 1], says="")))[0]
+        self.assertEqual(way[:2], ["0.98 m", "in 10 seconds, typical with this battery"])                  # not what it does in the ideal world at full volts
 
     def test_a_folder_name_becomes_a_name(self):
         self.assertEqual([w.shown(x) for x in ("shoebox-walker", "my_robot  2", "", "R2")], ["Shoebox walker", "My robot 2", "Robot", "R2"])

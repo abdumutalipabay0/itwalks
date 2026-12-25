@@ -220,7 +220,7 @@ def exam(name, gait, servo, threads):
             res, _ = w.evaluate(r, gait, threads)
     finally:
         w.EXAM.update(keep)
-    for k in ("seconds_to_learn", "walks_tried", "_fall", "supply"):       # the page has no battery in its exam and shows no fall yet
+    for k in ("seconds_to_learn", "walks_tried", "_fall", "supply", "begins"):       # the page has no battery and no stairs in its exam and shows no fall yet
         res.pop(k)
     return dict(servo=servo, result=res, rows=w.exam_rows(res))
 
@@ -266,6 +266,9 @@ def main():
             o["sketch"] = w.sketch(r, o["gait"])
             if "steered" in o:
                 o["steered"]["sketch"] = w.sketch(r, dict(o["gait"], drive=o["steered"]["drive"]))
+            for x in o["exams"]:                    # and the numbers of their exams, but they are judged by today's rules
+                x["result"].update(w.judge(w.Robot(r.source | dict(servo=x["servo"])) if x["servo"] else r, x["result"]))
+        out["high"]["result"].update(w.judge(w.Robot(out["high"]["robot"]), out["high"]["result"]))
     else:
         trained(out, a.threads)
     rest(out)

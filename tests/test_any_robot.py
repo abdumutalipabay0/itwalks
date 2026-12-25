@@ -170,20 +170,20 @@ class Battery(unittest.TestCase):
         self.assertGreater(good["strength"][0], .8)
         self.assertEqual(set(few) & {"text", "volts", "amps", "strength", "says"}, {"text", "volts", "amps", "strength", "says"})
         self.assertRegex(much["says"], r"[\d.]+ to [\d.]+ V at 3\.5 A")
-        self.assertIn("reach the servo", " ".join(w.feeding(r, "3S LiPo 2200 mAh", 2.0)[0]["warn"]))
+        self.assertIn("reach the servo", " ".join(w.feeding(r, "5 AA NiMH", 1.0)[0]["warn"]))              # a little above its limit
 
     def test_no_alarm_that_rests_on_the_upper_end_of_a_guess(self):
         """Plain r8, the best robot of the round: 18 MG996R may ask for 9.4 A or for 7.6, nobody knows, and its regulator gives about 8.5."""
         r = w.load_robot("hexapod", servo_name="MG996R")
         x, _ = w.feeding(r, "2S LiPo 5000 mAh 30C, 6 V 10 A BEC", 9.4)
-        self.assertEqual((x["warn"], x["gives_up"]), ([], False))
+        self.assertEqual((x["warn"], x["fails"], x["gives_up"]), ([], [], False))
         self.assertIn("Perhaps they ask for 9.4 A", " ".join(x["unsure"]))
         x, _ = w.feeding(r, "2S LiPo 5000 mAh 30C, 6 V 3 A BEC", 9.4)
         self.assertTrue(x["gives_up"])
-        self.assertIn("switches off", " ".join(x["warn"]))
+        self.assertIn("switches off", x["fails"][0])
         r = w.load_robot("dog8", servo_name=w.servo_from_text("ST3215-HS 20 kg cm, 11.1 rad/s, 69 g, 12 V, 2.7 A"))      # a full 3S pack gives 12.6 V, and nobody said what this servo may get
-        self.assertEqual(w.feeding(r, "3S LiPo 2200 mAh", 3.0)[0]["warn"], [])
-        self.assertIn("reach the servo", " ".join(w.feeding(r, "6S LiPo 2200 mAh", 3.0)[0]["warn"]))
+        self.assertEqual([w.feeding(r, "3S LiPo 2200 mAh", 3.0)[0][k] for k in ("warn", "fails")], [[], []])
+        self.assertIn("Too many volts", w.feeding(r, "6S LiPo 2200 mAh", 3.0)[0]["fails"][0])
 
     def test_all_servos_of_a_world_hang_on_the_same_battery(self):
         r = w.load_robot("dog8", servo_name="MG90S")
@@ -225,11 +225,11 @@ class Battery(unittest.TestCase):
             seen.append((robot.supply, robot.fed))
             raise w.Problem("enough")
         with unittest.mock.patch.object(w, "practise", spy), tempfile.TemporaryDirectory() as t:
-            run("walk", "dog8", "--servo", "MG90S", "--power", "4 AAA", "-o", t)
-            run("walk", "dog8", "--servo", "MG90S", "-o", t)
+            run("walk", "dog8", "--servo", "MG996R", "--power", "4 AA NiMH", "-o", t)
+            run("walk", "dog8", "--servo", "MG996R", "-o", t)
             Path(t, "q.xml").write_text(box_dog())
-            run("walk", f"{t}/q.xml", "--servo", "MG90S", "--power", "4 AAA", "-o", t)                 # a file of somebody else too
-        self.assertEqual(seen[0][0], "4 AAA")
+            run("walk", f"{t}/q.xml", "--servo", "MG90S", "--power", "4 AA NiMH", "-o", t)                 # a file of somebody else too
+        self.assertEqual(seen[0][0], "4 AA NiMH")
         self.assertLess(seen[0][1][0].max(), 1)
         self.assertEqual(seen[1], (None, None))
         self.assertLess(seen[2][1][0].max(), 1)

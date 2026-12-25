@@ -26,7 +26,7 @@ itwalks.py walk robot.xml --servo MG90S --power "4 AA NiMH"    # gait, exam, a f
 
 1. **Body first.** A `robot.xml`, a URDF, or our short [robot.json](references/robot-json.md), quickest to draft.
    For a printer, one script writes parts and `robot.xml`: copy [this dog](examples/pup/parts.py). Give servos, battery and boards their real weight. In a step one foot carries up to half of the
-   robot: that (kg) times its distance along the floor to the servo that lifts the leg (cm) gives kg cm. The servo should have 2 to 3 times as much.
+   robot: that (kg) times its distance along the floor to the servo that lifts the leg (cm) gives kg cm. The servo should have at least 3 times as much.
 2. `check`, then look at the picture.
 3. `walk`, with the battery they will use.
 4. Problems? **Change the body, not the gait**: feet closer, less weight, stronger servo or battery. Then `check` and `walk` again.
