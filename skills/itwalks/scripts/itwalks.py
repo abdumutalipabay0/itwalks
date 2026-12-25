@@ -4188,7 +4188,8 @@ def in_words(res):
     if res["verdict"] == "WALKS":
         return "good", "It walks.", kept
     n = len(todo)
-    return "warn", f"It walks, with {'one thing' if n == 1 else f"{next((k for k in WORDS if WORDS[k] == n and k != 'dual'), n)} things"} to look at.", kept
+    many = "one thing" if n == 1 else f"{next((k for k in WORDS if WORDS[k] == n and k != 'dual'), n)} things"
+    return "warn", f"It walks, with {many} to look at.", kept
 
 
 def figures(res):
@@ -6116,6 +6117,7 @@ def parts(robot, gait, res, board="pca9685", no_sketch=""):
     if no_sketch:
         lines += [f"**There is no program for the board: {no_sketch}.**", ""]
     fed = res.get("supply")
+    gives = fed and fed["says"].removesuffix(f" ({fed['read']})")
     verdict = res.get("verdict", "WALKS")
     if verdict != "WALKS":
         lines += ["**This robot does not walk yet, not even in simulation. Do not buy anything for it.**" if verdict == "DOES NOT WALK" else
@@ -6124,9 +6126,9 @@ def parts(robot, gait, res, board="pca9685", no_sketch=""):
         lines += ["**This robot mixes PWM and serial-bus servos. The sketch can only drive the PWM ones; use one kind.**", ""]
     lines += ["## Shopping list" if ours else "## What the walk and its program need", "", "| Part | How many | Notes |", "|---|---|---|", *(f"| {a} | {b} | {c} |" for a, b, c in buy), "",
               "Also wire that carries the current, plugs, screws, and the printed or cut parts of the body." if ours else
-              "Everything else is in your own design. " + (f"Its supply as you named it, {fed['read']}, gives the servos {fed['says'].removesuffix(f" ({fed['read']})")}." if fed else f"Its supply has to give the servos {p['volts']:g} V and at least {p['regulator']:g} A." if p else f"Its supply has to give the servos {v}."), ""]
+              "Everything else is in your own design. " + (f"Its supply as you named it, {fed['read']}, gives the servos {gives}." if fed else f"Its supply has to give the servos {p['volts']:g} V and at least {p['regulator']:g} A." if p else f"Its supply has to give the servos {v}."), ""]
     if fed and ours:
-        lines += [f"You named another supply for the servos: {fed['read']}. The simulation counted with that one: {fed['says'].removesuffix(f" ({fed['read']})")}. With it, leave out the regulator and the lithium battery with its fuse, alarm and charger, unless they are what you named.", ""]
+        lines += [f"You named another supply for the servos: {fed['read']}. The simulation counted with that one: {gives}. With it, leave out the regulator and the lithium battery with its fuse, alarm and charger, unless they are what you named.", ""]
     kg = res.get("weights")
     if not ours:
         lines += [f"The simulation counted {robot.mass * 1000:.0f} g for the whole robot, as in your file. If the finished one weighs more, put the real figure into the file and run `walk` again."
@@ -6156,7 +6158,7 @@ def parts(robot, gait, res, board="pca9685", no_sketch=""):
     steps += ["Capacitor across the servo supply, stripe to minus."] * ours + [f"All grounds together: {', '.join(grounds)}."]
     steps += ["Bluetooth module, if used: its TX to the controller's RX, its RX through a divider to TX. Unplug it while you upload."] * ours
     lines += [f"{i + 1}. {t}" for i, t in enumerate(steps)]
-    lines += ["", "## Check before the first step", "", f"- Set the regulator to {v} with a meter before any servo is connected." if ours else f"- Measure the servo supply with a meter before any servo is connected: it was counted with {f"{fed['volts'][0]:.1f} to {fed['volts'][1]:.1f} V while it walks, a little more at rest" if fed else v}.",
+    lines += ["", "## Check before the first step", "", f"- Set the regulator to {v} with a meter before any servo is connected." if ours else f"- Measure the servo supply with a meter before any servo is connected: it was counted with " + (f"{fed['volts'][0]:.1f} to {fed['volts'][1]:.1f} V while it walks, a little more at rest." if fed else f"{v}."),
               "- Move every joint by hand through its whole range: nothing may rub, no cable may pull tight.",
               "- Robot in the air, Serial Monitor at 9600 baud. The new sketch moves nothing by itself. Send `c`: all joints go to their middle, one leg after another.",
               ("- Screw the horns on so that every joint stands in its middle: the column Middle above" if turned else "- Screw the horns on so that the robot looks like the drawing") + ". Then go through the servos with `n`: `+` and `-` put each one straight, `t` moves it and says which way it should go, `f` reverses it.",
@@ -6265,7 +6267,8 @@ def power_table(res):
     if p:
         est = " (estimate: no believable stall current is listed for this servo)" if p["estimated"] else ""
         fed = res.get("supply")
-        named = f"\nYou named the supply: {fed['read']}. The exam counted with it: {fed['says'].removesuffix(f" ({fed['read']})")}. The table is for a supply that is still to be bought: a lithium pack with a regulator.\n" if fed else ""
+        gives = fed and fed["says"].removesuffix(f" ({fed['read']})")
+        named = f"\nYou named the supply: {fed['read']}. The exam counted with it: {gives}. The table is for a supply that is still to be bought: a lithium pack with a regulator.\n" if fed else ""
         out += f"""## Power
 {named}
 | | |

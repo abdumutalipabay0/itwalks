@@ -8,6 +8,7 @@ import re
 import shlex
 import sys
 import tempfile
+import tokenize
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -171,6 +172,21 @@ class Texts(unittest.TestCase):
             np.testing.assert_allclose(a.speed, w.servo("MG90S")["speed"])
             np.testing.assert_allclose(a.stall, w.servo("MG90S")["torque"])
 
+    def test_python_3_11_can_read_the_script(self):
+        """Up to 3.11 the braces of an f-string may hold neither its own quote nor a backslash. A newer Python says nothing, and the script then stops on the first line."""
+        if sys.version_info < (3, 12):
+            return                                                              # it was imported
+        for path in (SKILL / "scripts/itwalks.py", *sorted((ROOT / "tests").glob("*.py"))):
+            open_, bad = [], []
+            with open(path, "rb") as f:
+                for t in tokenize.tokenize(f.readline):
+                    kind, quote = tokenize.tok_name[t.type], re.sub(r"^[a-zA-Z]*", "", t.string)
+                    quote = quote[:3] if quote[:3] in ('"""', "'''") else quote[:1]
+                    if kind in ("STRING", "FSTRING_START") and any(quote[0] == q[0] and (len(q) == 1 or len(quote) == 3) for q in open_) or open_ and kind == "STRING" and "\\" in t.string:
+                        bad.append(t.start[0])
+                    open_ = open_ + [quote] if kind == "FSTRING_START" else open_[:-1] if kind == "FSTRING_END" else open_
+            self.assertEqual(bad, [], path.name)
+
     def test_the_skill_is_read_in_seconds(self):
         text = TEXTS[0].read_text(encoding="utf-8")
         self.assertLessEqual(len(text.split()), 700)
@@ -224,8 +240,9 @@ class Model(unittest.TestCase):
     def test_the_lines_for_mujoco_behave_like_the_servo(self):
         out = w.servo_model(w.servo("MG90S"))
         joint, act = out["mujoco"]["joint"], out["mujoco"]["actuator"]
-        xml = lambda grams: (f'<mujoco><compiler angle="radian"/><option timestep=".001" integrator="implicitfast"/><worldbody><body>{joint.replace("<joint", "<joint name=\"j\" axis=\"0 -1 0\"")}'
-                             f'<geom type="sphere" pos=".04 0 0" size=".001" mass="{grams / 1000}"/></body></worldbody><actuator>{act.replace("<position", "<position joint=\"j\"")}</actuator></mujoco>')
+        joint, act = joint.replace("<joint", '<joint name="j" axis="0 -1 0"'), act.replace("<position", '<position joint="j"')
+        xml = lambda grams: (f'<mujoco><compiler angle="radian"/><option timestep=".001" integrator="implicitfast"/><worldbody><body>{joint}'
+                             f'<geom type="sphere" pos=".04 0 0" size=".001" mass="{grams / 1000}"/></body></worldbody><actuator>{act}</actuator></mujoco>')
         top = out["model"]["torque"]["value"] / 9.81 / .04 * 1000                  # grams at 4 cm that it can just lift
         for grams, lifts in ((.85 * top, True), (1.15 * top, False)):
             m = mujoco.MjModel.from_xml_string(xml(grams))
