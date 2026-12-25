@@ -195,6 +195,14 @@ class Texts(unittest.TestCase):
         self.assertEqual(plugin["name"], market["plugins"][0]["name"])
 
 
+    def test_how_many_servos_each_board_takes(self):
+        if not hasattr(w, "PINS"):
+            self.skipTest("--board pins comes with the board part of 0.2")
+        text = (SKILL / "references/sketch.md").read_text(encoding="utf-8")
+        for board, (_, pins) in w.PINS.items():
+            self.assertRegex(text, rf"{board.split(', ')[-1]} up to {len(pins)}\b")
+
+
 class Model(unittest.TestCase):
     """`servo NAME --model`: agents opened 6,000 lines of code to copy these numbers, or took them from a shop."""
 

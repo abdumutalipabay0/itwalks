@@ -5,7 +5,7 @@ The order of work, from [SKILL.md](../SKILL.md): `check`, `walk` with the batter
 | Command | Takes | Leaves |
 |---|---|---|
 | `check robot.xml --servo MG90S` | 1 s | a picture, feet, weight, legs that cut into each other |
-| `walk robot.xml --servo MG90S --power "4 AA NiMH"` | one to three minutes on four cores or more, up to five on two | the folder `robot-walk` |
+| `walk robot.xml --servo MG90S --power "4 AA NiMH"` | one to three minutes on four cores or more; on two threads of a busy laptop 2.5 minutes with 8 servos, 5 with 18 | the folder `robot-walk` |
 | `exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o robot-exam` | under a minute | the verdict, a page and a video in `robot-exam` |
 | `motors robot.json` | about five minutes for four legs, longer for others | the weakest servo that walks |
 
@@ -99,6 +99,7 @@ Give the numbers to change, the distance before and after, and how many settings
 ## Options
 
 - `--terrain slope:10`, `stairs:0.02`, `rough:0.015` (degrees or meters)
+- `--walks 2000 --no-steer --no-video`: a quick round while the body still changes, 40 s with 8 servos on two threads. The gait is slower, the exam is the same. The last run without these three.
 - `--walks 40000`: a longer search. `--seed 1`: another try. The same seed gives the same gait. `--start folder/gait.json`: continue from an earlier gait after a small change.
 - `--max-load 1`: speed above all. The default 0.33 keeps servos cool and costs more than half the speed (our dog, one run each: 0.17 m/s, not 0.65). Only for somebody who wants the fastest walk in simulation: expect DOES NOT WALK, because
   the servos cook, and a robot with that verdict learns no steering. With 0.45 the dog got WALKS, WITH PROBLEMS at 0.26 m/s.

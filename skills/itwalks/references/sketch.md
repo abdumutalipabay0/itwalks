@@ -8,15 +8,15 @@ A new robot moves nothing until asked. Letters go over the serial port: Serial M
 
 ## How the servos are plugged in: `--board`
 
-`walk` prints which of the two it took. Change it with `walk robot.xml --servo MG90S --board pca9685`, and look at the pin list at the top of the sketch.
+`walk` prints which of the two it took. Change it with `walk robot.xml --servo MG90S --board pca9685`, and look at the list `PINS` in the sketch: joint 0 first, `p` in the setup shows them.
 
 | | When | Boards |
 |---|---|---|
-| `--board pins` | servos straight on the pins; taken by itself for up to 8 PWM servos | Uno, Nano, Mega, ESP32, Raspberry Pi Pico |
+| `--board pins` | servos straight on the pins; taken by itself for up to 8 PWM servos | Uno and Nano up to 12 servos, ESP32 up to 13, Raspberry Pi Pico up to 16, Mega up to 24 |
 | `--board pca9685` | servos on PCA9685 boards, 16 each; taken by itself for more than 8 | the same, over two wires |
 
 - **The board never feeds the servos.** Their plus wire goes to the servo supply, and the minus of the supply and of the board are joined. That holds for both ways.
-- Uno and Nano: the Servo library takes timer 1, so no `analogWrite` on pins 9 and 10, and it stops at 12 servos.
+- Uno and Nano: the Servo library takes timer 1, so no `analogWrite` on pins 9 and 10.
 - Bus servos (Feetech, DYNAMIXEL) sit on their own bus with an adapter; `--board` does not matter for them.
 
 ## When there is no sketch
