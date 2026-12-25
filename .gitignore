@@ -5,3 +5,6 @@ MUJOCO_LOG.TXT
 *-walk/
 *-check.png
 *-motors.json
+skills/itwalks/examples/*/*
+!skills/itwalks/examples/*/parts.py
+!skills/itwalks/examples/*/*.webp

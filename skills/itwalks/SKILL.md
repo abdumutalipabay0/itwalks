@@ -48,7 +48,7 @@ The verdict is "WALKS", "WALKS, WITH PROBLEMS" or "DOES NOT WALK". Pass it on wi
 ## A design is finished when the person has
 
 - [ ] the 3D page `robot.html`, **opened for them**, and the video `walk.mp4`
-- [ ] print files that you draw, or for wood a drawing with sizes: [print.md](references/print.md)
+- [ ] print files, made like [this dog](examples/pup/parts.py), or for wood a drawing: [print.md](references/print.md)
 - [ ] the program for their board: [sketch.md](references/sketch.md)
 - [ ] what to buy, with a sum. `parts.md` is a start. With lithium: fuse, charger, alarm
 - [ ] the first three steps: test one servo, print one test piece, build one leg
@@ -60,7 +60,7 @@ The verdict is "WALKS", "WALKS, WITH PROBLEMS" or "DOES NOT WALK". Pass it on wi
 |---|---|
 | [walk-and-exam.md](references/walk-and-exam.md) | a problem to solve, options, their own controller, `motors` (the weakest servo that works) |
 | [robot-json.md](references/robot-json.md) | before you write a `robot.json` |
-| [print.md](references/print.md) | before you draw parts: servo sizes, test piece, working with a CAD skill |
+| [print.md](references/print.md) | before you draw parts: our library for them, servo sizes, test piece, a CAD skill |
 | [sketch.md](references/sketch.md) | before you hand over the program |
 | [limits.md](references/limits.md) | no body yet, just "will these servos carry it?": `itwalks.py limits dog --servo MG996R --weight 2` |
 | [diagnose.md](references/diagnose.md) | a built robot sinks, shakes, resets or gets hot: `itwalks.py diagnose dog --servo MG996R --symptom shakes` |
