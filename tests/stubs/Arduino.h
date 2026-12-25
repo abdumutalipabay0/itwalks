@@ -18,8 +18,9 @@ using std::sqrt; using std::atan2; using std::fmod; using std::fabs; using std::
 #define pgm_read_word(p) (*(const uint16_t *)(p))
 #define pgm_read_byte(p) (*(const uint8_t *)(p))
 #define F(text) text
-enum { INPUT, HIGH = 1, A0 = 14 };
+enum { INPUT, HIGH = 1, OUTPUT = 1, LOW = 0, A0 = 14, A1, A2, A3, A4, A5 };
 inline void pinMode(int, int) {}
+inline void digitalWrite(int, int) {}
 inline int analogRead(int) { return (int)(pin_volts / 3.3 * 1023); }
 inline unsigned long pulseIn(int, int, unsigned long) { return (unsigned long)pulse[0]; }     // the wire goes to servo 0
 struct HardwareSerial { std::string in; double sent = 0; void begin(long) {} int available() { return (int)in.size(); }
@@ -33,3 +34,17 @@ struct HardwareSerial { std::string in; double sent = 0; void begin(long) {} int
 extern HardwareSerial Serial, Serial1;
 inline void drive(int i, double us) { if (us && !pulse[i]) printf("# start %d %lu\n", i, now_ms); pulse[i] = us; }
 inline void record(int id, double turns_from_middle) { drive(id - 1, 1500 + 636.6 * turns_from_middle * 6.283185307); }
+// Servos on the pins of the board itself: whoever gets a signal first is servo 0. "# pin SERVO PIN" when a pin is used for the first time.
+extern int pins_used[64];
+inline int on_pin(int pin) { for (int i = 0; i < 64; i++) { if (pins_used[i] == pin + 1) return i; if (!pins_used[i]) { pins_used[i] = pin + 1; printf("# pin %d %d\n", i, pin); return i; } } return 63; }
+#if defined(ESP32)                  // its own pulse maker, with the names of version 3 and of version 2
+extern int channel_pin[16];
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+inline bool ledcAttach(int pin, int hz, int bits) { on_pin(pin); return hz == 50 && bits == 16; }
+inline void ledcWrite(int pin, unsigned duty) { drive(on_pin(pin), duty / 65536.0 * 20000); }
+#else
+inline double ledcSetup(int, int hz, int) { return hz; }
+inline void ledcAttachPin(int pin, int channel) { channel_pin[channel] = pin; on_pin(pin); }
+inline void ledcWrite(int channel, unsigned duty) { drive(on_pin(channel_pin[channel]), duty / 65536.0 * 20000); }
+#endif
+#endif

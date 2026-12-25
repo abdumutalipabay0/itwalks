@@ -5,6 +5,7 @@
 #include "Wire.h"
 unsigned long now_ms = 0; float pulse[64], pin_volts = 0; double real_clock = 25e6, tilt = 0; bool deaf = false, asleep = true;
 TwoWire Wire; HardwareSerial Serial, Serial1;
+int pins_used[64] = {0}, channel_pin[16] = {0}, top[8] = {0}; float level[8][2] = {{0}}, divider_[8] = {0}; bool running[8] = {false}, given[30] = {false};
 #include SKETCH
 int main(int argc, char **argv) {
   if (getenv("CLOCK")) real_clock = atof(getenv("CLOCK"));

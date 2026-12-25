@@ -1,0 +1,384 @@
+"""What goes to the board: servos on its own pins, bodies whose files put 0 anywhere, the playback of every sketch, controller.py by name.
+Run: python tests/test_board.py"""
+import importlib.util
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+from test_itwalks import BUILT_IN, dog, drive_for, gait_for, law, run, w  # noqa: E402
+
+BOARDS = {"Uno, Nano": ["-D__AVR_ATmega328P__"], "Mega": ["-D__AVR_ATmega2560__"], "Pico": ["-DARDUINO_ARCH_RP2040"],
+          "ESP32": ["-DESP32", "-DARDUINO_ARCH_ESP32", "-DCONFIG_IDF_TARGET_ESP32", "-DESP_ARDUINO_VERSION_MAJOR=3"],
+          "ESP32, old core": ["-DESP32", "-DARDUINO_ARCH_ESP32", "-DCONFIG_IDF_TARGET_ESP32", "-DESP_ARDUINO_VERSION_MAJOR=2"]}
+STUBS = Path(__file__).parent / "stubs"
+
+
+def stranger(folder, hip=(-20, 100, 35), knee=(-150, -30, -80), name="robot"):
+    """A dog as other people draw it: legs named FL_hip, FL_knee, and zero is the straight leg, far outside of the middle of the range. Low, high, standing, in degrees."""
+    legs = "".join(f"""
+      <body name="{leg}_thigh" pos="{x} {y} 0"><joint name="{leg}_hip" axis="0 1 0" range="{hip[0]} {hip[1]}"/>
+        <geom type="capsule" fromto="0 0 0 0 0 -.06" size=".006" mass=".02"/>
+        <body name="{leg}_shank" pos="0 0 -.06"><joint name="{leg}_knee" axis="0 1 0" range="{knee[0]} {knee[1]}"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -.06" size=".005" mass=".008"/><geom type="sphere" pos="0 0 -.06" size=".008" mass=".002"/></body></body>"""
+                   for leg, x, y in (("FL", .05, .04), ("FR", .05, -.04), ("RL", -.05, .04), ("RR", -.05, -.04)))
+    pose = " ".join(f"{math.radians(hip[2]):.4f} {math.radians(knee[2]):.4f}" for _ in range(4))
+    drives = "".join(f'<position joint="{leg}_{j}" kp="2"/>' for leg in ("FL", "FR", "RL", "RR") for j in ("hip", "knee"))
+    path = Path(folder, f"{name}.xml")
+    path.write_text(f"""<mujoco><compiler angle="degree" autolimits="true"/><worldbody><body name="trunk" pos="0 0 .12"><freejoint/>
+      <geom type="box" size=".07 .035 .015" mass=".16"/>{legs}</body></worldbody>
+      <actuator>{drives}</actuator><keyframe><key name="home" qpos="0 0 .12 1 0 0 0 {pose}"/></keyframe></mujoco>""", encoding="utf-8")
+    return str(path)
+
+
+def still(r, **k):
+    return dict(gait_for(r, **k), fb=np.zeros((r.nu, 6)).tolist())
+
+
+def loaded(r, g):
+    """controller.py as a module of its own."""
+    with tempfile.TemporaryDirectory() as t:
+        Path(t, "controller.py").write_text(w.controller(r, g), encoding="utf-8")
+        spec = importlib.util.spec_from_file_location("c", Path(t, "controller.py"))
+        c = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(c)
+    return c
+
+
+class Compiled(unittest.TestCase):
+    """The sketch on a simulated board."""
+
+    def build(self, text, flags, ok=True):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        ino = Path(t.name, "s.ino")
+        ino.write_text(text, encoding="utf-8")
+        self.exe, self.env = str(Path(t.name, "s")), dict(os.environ, EEPROM=str(Path(t.name, "rom")))
+        p = subprocess.run(["c++", "-std=c++17", *flags, "-I", str(STUBS), f'-DSKETCH="{ino.as_posix()}"', str(STUBS / "run.cpp"), "-o", self.exe], capture_output=True, text=True)
+        self.assertEqual(p.returncode == 0, ok, p.stderr[:2000])
+        return p.stderr
+
+    def play(self, steps, *events):
+        """Angles of the servos from their middle, nan = no pulse."""
+        p = subprocess.run([self.exe, str(steps), *events], capture_output=True, text=True, check=True, env=self.env)
+        lines = p.stdout.splitlines()
+        said = lambda what: [tuple(map(int, l.split()[2:])) for l in lines if l.startswith(f"# {what}")]
+        self.said, self.pins, self.starts, self.jumps = p.stderr, dict(said("pin")), dict(said("start")), said("jump")
+        us = np.array([[float(v) for v in l.split()] for l in lines if l[0] != "#"])[:, 1:]
+        return np.where(us, (us - 1500) * math.pi / 2000, np.nan)
+
+    def ready(self):
+        self.play(150, "5:c", "100:S")
+        self.assertIn("Saved.", self.said)
+
+
+@unittest.skipUnless(shutil.which("c++"), "no C++ compiler")
+class Pins(Compiled):
+    def test_every_board_walks_like_the_controller(self):
+        r = w.load_robot("dog8")
+        g = still(r, drive=drive_for(r))
+        text = w.sketch(r, g, "pins")
+        self.assertNotIn("Wire", text)
+        for name, flags in BOARDS.items():
+            with self.subTest(name):
+                self.build(text, flags)
+                self.ready()
+                got = self.play(200, "10:w", "60:a", "110:x")
+                self.assertEqual(self.jumps, [])                    # no servo is switched on before it was told where to go
+                self.assertEqual(self.pins, dict(enumerate((x if x != "A1" else 15) for x in w.PINS[name.split(", old")[0]][1][:8])))
+                e = w.commands(np.array([(1, 0, 0, 1)] * 50 + [(0, 0, 1, 1)] * 50 + [(0, 0, 0, 0)] * 90, float)[:, None], 190)[:, 0]
+                np.testing.assert_allclose(got[:10], np.tile(r.home[r.qadr], (10, 1)), atol=.002)
+                np.testing.assert_allclose(got[10:], [law(r, g, i, e[i]) for i in range(190)], atol=.002)
+                got = self.play(100, "10:w", "40:o", "70:g")
+                self.assertTrue(np.isnan(got[40:70]).all())         # off: no pulse at all
+                np.testing.assert_allclose(got[-1], r.home[r.qadr], atol=.002)
+                self.play(60, "0:c", "20:p")
+                self.assertIn(f"0 fore0_L  pin {self.pins[0]}", self.said)
+
+    def test_the_lists_hold_only_free_pins(self):
+        taken = {"Uno, Nano": {0, 1, "A0", "A4", "A5"}, "Mega": {0, 1, 20, 21}, "ESP32": {0, 1, 2, 3, 5, 12, 15, 21, 22, *range(6, 12), *range(34, 40)}, "Pico": {0, 1, 4, 5, 23, 24, 25, 26, 29}}
+        for name, (_, pins) in w.PINS.items():
+            self.assertEqual(len(set(pins)), len(pins), name)
+            self.assertFalse(set(pins) & taken[name], name)
+        pico = w.PINS["Pico"][1]
+        self.assertEqual(len({(p // 2 % 8, p % 2) for p in pico}), len(pico))      # each has a pulse of its own
+
+    def test_too_many_servos_for_the_board(self):
+        r = w.load_robot("hexapod")
+        text = w.sketch(r, still(r), "pins")
+        self.assertIn("// Boards: Mega.", text)
+        self.assertIn("not enough free pins", self.build(text, BOARDS["Uno, Nano"], ok=False))
+        self.build(text, BOARDS["Mega"])
+        self.ready()
+        self.assertEqual(len(self.starts), 18)
+        self.assertIn("does not know the pins of your board", self.build(text, [], ok=False))
+        self.assertEqual((w.board_for(r), w.board_for(r, "pins")), ("pca9685", "pins"))
+        r.nu = 25
+        with self.assertRaisesRegex(w.Problem, "no board .* 25 servos.*pca9685"):
+            w.board_for(r, "pins")
+
+    def test_a_motion_sensor_has_its_own_pins(self):
+        r = w.load_robot("biped")
+        text = w.sketch(r, gait_for(r), "pins")
+        self.assertIn("#include <Wire.h>", text)
+        for flags in BOARDS.values():
+            self.build(text, flags)
+            self.ready()
+            self.assertFalse(np.isnan(self.play(100, "10:w")).any())
+            self.assertTrue(np.isnan(self.play(400, "10:w", "60!tilt=80")[-1]).all())
+
+    def test_which_board_is_the_default(self):
+        self.assertEqual([w.board_for(w.load_robot(n)) for n in ("dog8", "spider8", "sesame", "dog", "spider")], ["pins"] * 3 + ["pca9685"] * 2)
+        self.assertEqual(w.board_for(w.load_robot("dog8"), "pca9685"), "pca9685")
+        self.assertIsNone(w.board_for(w.load_robot("dog8", servo_name="STS3215"), "pins"))
+
+
+class Foreign(Compiled):
+    def robot(self, **k):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        return w.Robot(stranger(t.name, **k), "flat", "MG90S")
+
+    def test_the_middle_of_the_servo_is_the_middle_of_the_range(self):
+        r = self.robot()
+        np.testing.assert_allclose(np.degrees(w.middles(r)), [40, -90] * 4, atol=.1)
+        for name in BUILT_IN:
+            self.assertFalse(w.middles(w.load_robot(name)).any(), name)        # ours are drawn with all servos in the middle
+
+    @unittest.skipUnless(shutil.which("c++"), "no C++ compiler")
+    def test_a_foreign_body_walks_like_its_controller(self):
+        """Its knees stand at 80 degrees and bend to 150: counted from the zero of the file a servo could not follow."""
+        r = self.robot()
+        g, mid = still(r, drive=drive_for(r)), w.middles(r)
+        for board, flags in (("pins", BOARDS["Uno, Nano"]), ("pca9685", [])):
+            text = w.sketch(r, g, board)
+            self.assertIn("LEG_END[] = {2, 4, 6, 8}", text)               # FL_hip and FL_knee are one leg
+            self.assertIn("in the angles of robot.xml: FL_hip 40, FL_knee -90,", text)
+            self.build(text, flags)
+            np.testing.assert_allclose(self.play(80, "5:c")[-1], np.zeros(8), atol=.005)
+            self.ready()
+            got, c = self.play(200, "10:w", "100:d") + mid, loaded(r, g)
+            np.testing.assert_allclose(got[:10], np.tile(r.home[r.qadr], (10, 1)), atol=.005)
+            for i in range(190):
+                u = c.act(i * .02, np.r_[np.zeros(3), 1, np.zeros(r.model.nq)], np.zeros(r.model.nv), *((1, 0, 0) if i < 90 else (0, 0, -1)))
+                np.testing.assert_allclose(got[10 + i], [u[n] for n in r.names], atol=.005, err_msg=f"step {i}")
+
+    def test_joint_words_start_from_the_middle(self):
+        r = self.robot()
+        w.mujoco.mj_kinematics(r.model, d := w.mujoco.MjData(r.model))
+        for i, (deg, words) in enumerate(w.joint_ways(r)):
+            at = []
+            for a in (0, deg):
+                d.qpos[:] = r.home
+                d.qpos[r.qadr] = w.middles(r)
+                d.qpos[r.qadr[i]] += math.radians(a)
+                w.mujoco.mj_kinematics(r.model, d)
+                at.append(d.geom_xpos[r.feet[i // 2][2][-1]].copy())
+            v = at[1] - at[0]
+            for word in words.split(" goes ")[1].split(" and "):
+                self.assertGreater(dict(forward=v[0], back=-v[0], left=v[1], right=-v[1], up=v[2], down=-v[2])[word], 0, (r.names[i], words))
+
+    def test_a_walk_beyond_the_servo_gets_no_sketch(self):
+        r = self.robot(hip=(-120, 120, 35))
+        g = still(r)
+        g["sin"][0] = 1.9                                          # the front left hip swings from -74 to over 100 degrees
+        with self.assertRaisesRegex(w.Problem, r"servo of FL_hip up to 1\d\d degrees away from its middle.*90 each way.*at most 180 degrees"):
+            w.sketch(r, g)
+        with tempfile.TemporaryDirectory() as t:
+            ino, why = w.write_sketch(r, still(r), t, "pins")
+            self.assertTrue(ino.is_file())
+            self.assertEqual((ino.name, why), ("robot.ino", ""))
+            none, why = w.write_sketch(r, g, t, "pins")
+            self.assertIsNone(none)
+            self.assertIn("FL_hip", why)
+            self.assertFalse(ino.exists())                         # the old one belongs to another walk
+            self.assertIn(f"no program for the board: {why}", w.parts(r, g, {}, "pins", why))
+        w.sketch(w.Robot(r.source, "flat", "STS3215"), g)          # a bus servo turns further
+
+    def test_a_gear_turns_the_servo_further_than_the_joint(self):
+        r = self.robot(knee=(-110, -30, -80))
+        for n in r.names[1::2]:
+            r.servos[n]["gear"] = [2, .9]
+        g = still(r)
+        text = w.sketch(r, g, "pins")
+        got = w.replay(text, [(1, 0, 0, 1)] * 100)
+        want = [(law(r, g, i) - w.middles(r)) * ([1, 2] * 4) for i in range(100)]
+        np.testing.assert_allclose(got, want, atol=.003)
+        for n in r.names[1::2]:
+            r.servos[n]["gear"] = [3, .9]                          # 40 degrees each way at the knee are 120 at the servo
+        g["sin"][1] = .7
+        with self.assertRaisesRegex(w.Problem, "FL_knee"):
+            w.sketch(r, g)
+
+    def test_a_name_with_spaces_makes_a_folder_that_the_ide_opens(self):
+        r, g = dog()
+        r.name = "My dog, 2nd"
+        with tempfile.TemporaryDirectory() as t:
+            ino, _ = w.write_sketch(r, g, t, "pca9685")
+            self.assertEqual(ino.relative_to(t).as_posix(), "arduino/My_dog__2nd/My_dog__2nd.ino")
+
+
+class Playback(Compiled):
+    def test_a_wrong_sketch_is_not_handed_out(self):
+        r = w.load_robot("dog8")
+        g = gait_for(r, drive=drive_for(r))
+        text = w.sketch(r, g)
+        row = re.search(r"GAIT\[BLOCKS\]\[5\]\[N\] PROGMEM = \{\n \{\n  \{.*?\},\n  (\{.*?\}),", text)[1]
+        for what, broken in (("sign", text.replace(row, re.sub(r"(-?)(\d+)", lambda m: ("" if m[1] else "-") + m[2], row), 1)),
+                             ("frequency", re.sub(r"FREQ = [\d.]+", "FREQ = 1.5", text)),
+                             ("standing pose", re.sub(r"(HOME_\[N\] PROGMEM = )\{.*?\}", r"\1{" + ", ".join(["1500"] * 8) + "}", text)),
+                             ("limits", re.sub(r"(HIGH_\[N\] PROGMEM = )\{.*?\}", r"\1{" + ", ".join(["500"] * 8) + "}", text)),
+                             ("pulses", text.replace("PULSE_MAX = 2400", "PULSE_MAX = 1550").replace("PULSE_MIN = 600", "PULSE_MIN = 1450")),
+                             ("degrees per pulse", text.replace("US_PER_RAD = 636.6", "US_PER_RAD = 424.4")),
+                             ("sensor", re.sub(r"(GAIN\[N\]\[6\] PROGMEM = )\{.*?\};", lambda m: m[1] + "{" + ", ".join(["{900, 900, 0, 0, 0, 0}"] * 8) + "};", text))):
+            with self.subTest(what):
+                self.assertNotEqual(broken, text)
+                with self.assertRaisesRegex(w.Problem, "does not do what controller.py does"):
+                    w.same_walk(broken, r, g)
+
+    @unittest.skipUnless(shutil.which("c++"), "no C++ compiler")
+    def test_the_playback_is_what_the_board_does(self):
+        r = w.load_robot("dog8")
+        g = still(r, drive=drive_for(r))
+        for board, flags in (("pins", BOARDS["Uno, Nano"]), ("pca9685", [])):
+            text = w.sketch(r, g, board)
+            self.build(text, flags)
+            self.ready()
+            got = self.play(300, "0:w", "60:wa", "120:sd", "180:x", "240:e")
+            stick = [(1, 0, 0, 1)] * 60 + [(1, 0, 1, 1)] * 60 + [(-.7, 0, -1, 1)] * 60 + [(0, 0, 0, 0)] * 60 + [(0, -1, 0, 1)] * 60
+            np.testing.assert_allclose(got, w.replay(text, stick), atol=2e-3)
+
+    def test_all_our_bodies_pass(self):
+        for name in BUILT_IN:
+            r = w.load_robot(name)
+            for g in (still(r), gait_for(r, drive=drive_for(r))):
+                for board in ["pca9685"] + ["pins"] * bool(w.pins_for(r.nu)):
+                    middle, worst = w.same_walk(w.sketch_text(r, g, board), r, g)
+                    self.assertLess(middle, .2, (name, board))
+                    self.assertLess(worst, .6, (name, board))
+
+
+class ByName(unittest.TestCase):
+    """controller.py: act(t, qpos, qvel, forward) -> {joint: angle}"""
+
+    def setUp(self):
+        self.r = w.load_robot("dog8")
+        self.q, self.v = self.r.home.copy(), np.zeros(self.r.model.nv)
+
+    def walk(self, c, times, **say):
+        return np.array([[u[n] for n in self.r.names] for u in (c.act(t, self.q, self.v, **say) for t in times)])
+
+    def test_it_is_the_same_walk(self):
+        g = still(self.r)
+        u = self.walk(loaded(self.r, g), np.arange(150) * .02)
+        np.testing.assert_allclose(u, [law(self.r, g, i) for i in range(150)], atol=1e-4)
+
+    def test_it_starts_smoothly_whatever_the_clock_says(self):
+        g, home = still(self.r), self.r.home[self.r.qadr]
+        c = loaded(self.r, g)
+        a = self.walk(c, 7.3 + np.arange(100) * .02)
+        np.testing.assert_allclose(a[0], home, atol=1e-4)
+        self.assertLess(np.abs(np.diff(a, axis=0)).max(), .2)
+        np.testing.assert_allclose(self.walk(c, np.arange(100) * .02), a, atol=1e-4)             # the clock was set back: from the start again
+        c.act(9.9, self.q, self.v)
+        self.assertEqual(c.act(9.9, self.q, self.v), c.act(9.9, self.q, self.v))                 # asked twice at the same moment, it says the same
+        fast = self.walk(loaded(self.r, g), np.arange(1000) * .002)
+        np.testing.assert_allclose(fast[::10], a, atol=1e-3)                                     # called ten times as often, it does not walk ten times as fast
+
+    def test_it_stands_until_it_is_told_and_stops(self):
+        g, home = still(self.r, drive=drive_for(self.r)), self.r.home[self.r.qadr]
+        c = loaded(self.r, g)
+        np.testing.assert_allclose(self.walk(c, np.arange(50) * .02, forward=0), np.tile(home, (50, 1)), atol=1e-4)
+        a = self.walk(c, 1 + np.arange(100) * .02, turn=1, forward=0)
+        self.assertLess(np.abs(np.diff(np.vstack([home, a]), axis=0)).max(), .25)
+        self.assertGreater(np.ptp(a, axis=0).max(), .2)
+        np.testing.assert_allclose(self.walk(c, 3 + np.arange(50) * .02, forward=0)[-1], home, atol=1e-4)
+
+    def test_it_takes_only_what_the_robot_can_do(self):
+        r, names = self.r, lambda g: re.search(r"def act\(t, qpos, qvel, (.*)\):", w.controller(r, g))[1]
+        self.assertEqual(names(still(r)), "forward=1")                                           # `exam` then says: not tested, turning
+        self.assertEqual(names(still(r, drive=drive_for(r, side=0))), "forward=1, turn=0")
+        self.assertEqual(names(still(r, drive=drive_for(r))), "forward=1, side=0, turn=0")
+        g = still(r, drive=drive_for(r, back=0))
+        np.testing.assert_allclose(self.walk(loaded(r, g), np.arange(60) * .02, forward=-1), np.tile(r.home[r.qadr], (60, 1)), atol=1e-4)
+
+    def test_the_exam_takes_it_as_it_is(self):
+        r, g = dog()
+        with tempfile.TemporaryDirectory() as t:
+            w.export_xml(r, Path(t, "robot.xml"))
+            Path(t, "controller.py").write_text(w.controller(r, g), encoding="utf-8")
+            f = w.Robot(str(Path(t, "robot.xml")), "flat", "MG996R", foreign=True)
+            c = w.Outside(Path(t, "controller.py"), f)
+            self.assertEqual((c.stops, c.turns), (True, bool(w.steers(g) and g["drive"]["turn"])))
+            far = []
+            for robot, walker in ((r, w.Own(g)), (f, c)):
+                sim = w.Sim(robot, 2)
+                far.append(walker.run(sim, 2, 3.0)["distance"])
+                sim.close()
+            np.testing.assert_allclose(*far, atol=.03)
+
+
+class Lists(unittest.TestCase):
+    def test_a_foreign_body_gets_only_what_the_walk_needs(self):
+        with tempfile.TemporaryDirectory() as t:
+            r = w.Robot(stranger(t), "flat", "MG90S")
+        res = dict(power=w.power_plan(r, 2., 3.), weights=w.weights(r))
+        for board in ("pins", "pca9685"):
+            text = w.parts(r, still(r), res, board)
+            for word in ("Step-down", "lithium", "Fuse", "Bluetooth", "Capacitor", "MPU6050", "spare |", "Shopping"):
+                self.assertNotIn(word, text)
+            self.assertEqual("PCA9685" in text, board == "pca9685")
+            self.assertEqual("V+" in text, board == "pca9685")
+            self.assertIn("| FL_knee | MG90S |", text)
+            self.assertIn("| -90 degrees |", text)
+            self.assertRegex(text, r"has to give the servos 5 V and at least [\d.]+ A")
+            self.assertIn("walk robot.xml --servo MG90S --servo-test", text)
+        self.assertIn("MPU6050", w.parts(r, gait_for(r), res, "pins"))
+        lifts = lambda x: re.search(r"\| MG90S \| (4 cm \| \d+ g \| \d+ g) \|", x)[1]
+        for n in r.names[1::2]:                                     # as --servos writes a servo behind a gear
+            r.servos[n] = dict(r.servos[n], name="MG90S 2:1", gear=[2, .9], torque=r.servos[n]["torque"] * 1.8)
+        geared = w.parts(r, still(r), res, "pins")
+        self.assertIn("| MG90S servo | 8 |", geared)                # that is what one buys, and what one tests on the table
+        self.assertEqual(lifts(geared), lifts(text))
+
+    def test_the_table_names_the_pins_of_the_sketch(self):
+        r = w.load_robot("dog8")
+        g = still(r)
+        text, ino = w.parts(r, g, dict(power=w.power_plan(r, 2., 3.), weights=w.weights(r)), "pins"), w.sketch(r, g, "pins")
+        self.assertNotIn("PCA9685", text)
+        self.assertNotIn("servo board", text.replace("no servo board", ""))
+        self.assertIn("lithium battery", text)
+        rows = {l.split("|")[1].strip(): [x.strip() for x in l.split("|")[3:7]] for l in text.splitlines() if re.match(r"\| (fore|hind)", l)}
+        lists = [m.split(", ") for m in re.findall(r"const byte PINS\[\] = \{(\d.*?)\};", ino)]
+        for i, name in enumerate(r.names):
+            self.assertEqual([re.sub("^(pin |GP)", "", x) for x in rows[name]], [p[i] for p in lists], name)
+
+
+class Walk(unittest.TestCase):
+    def test_a_foreign_body_from_file_to_board(self):
+        with tempfile.TemporaryDirectory() as t:
+            args = ("walk", stranger(t), "--servo", "MG90S", "--walks", "300", "--once", "--threads", "2", "--no-video", "--no-steer", "-o", f"{t}/out")
+            code, out, err = run(*args)
+            self.assertIn(code, (0, 1), err)
+            self.assertIn("Board program: ", out)
+            self.assertIn("pins of an Uno, Nano, Mega, ESP32 or Pico", out)
+            self.assertIn("--board pca9685", out)
+            ino = Path(t, "out/arduino/robot/robot.ino").read_text(encoding="utf-8")
+            self.assertIn("PINS[]", ino)
+            self.assertIn("arduino/robot/robot.ino", Path(t, "out/report.md").read_text(encoding="utf-8"))
+            self.assertNotIn("PCA9685", Path(t, "out/parts.md").read_text(encoding="utf-8"))
+            r, g = w.Robot(f"{t}/robot.xml", "flat", "MG90S"), json.loads(Path(t, "out/gait.json").read_text(encoding="utf-8"))
+            self.assertEqual(w.sketch(r, g, "pins"), ino)
+
+
+if __name__ == "__main__":
+    unittest.main()
