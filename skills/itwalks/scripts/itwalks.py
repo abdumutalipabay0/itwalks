@@ -6551,7 +6551,7 @@ def load_robot(ref, terrain="flat", servo_name=None, test=None):
     if p.suffix == ".json":
         try:
             src = json.loads(p.read_text(encoding="utf-8-sig"))
-        except json.JSONDecodeError as e:
+        except ValueError as e:
             raise Problem(f"{p}: not valid JSON: {e}")
         if legs:
             src = {**with_legs(src, int(legs[2]) / 2), "name": str(ref)}

@@ -27,7 +27,7 @@ Do not sleep for a fixed time: run them in the foreground, or in the background 
 - `--servo-test "300 g at 4 cm"` for `walk`: what the person's own servo lifted. It replaces the strength in our table. Ask for it before they buy the full set, cheap copies can have half of it.
 - `walk robot.xml --servos servos.json`, also for `check` and `exam`: one servo per joint, with a gear if there is one: `{"FL_hip": "MG996R", "*_knee": {"name": "MG996R", "ratio": 2}}`. In a `robot.json` each link can have its own `servo`.
 - `--power "2S LiPo 2200 mAh 25C, 6 V 10 A BEC"`: what feeds the servos and what sits between, in the person's words. The amps of the walk pull the volts down, and the servos get weaker and slower with them. Without it the servos get full volts, and the
-  answer says so. Always give it: of 16 robots in our test two failed at a second judge. With full volts one of them still walked in 96 of 100 worlds here, with its own battery in 81.
+  answer says so. Always give it: of 16 robots in our test two failed at a second judge. With full volts one of them still walked in 97 of 100 worlds here, with its own battery in 88.
   A battery that it cannot read stops it; that is no all-clear.
 
 ## What `walk` writes
@@ -46,7 +46,8 @@ A gait that walks is then taught to go back, turn and step sideways, and tested 
 Every gait takes the same exam. Limits and reasons: `validation/EXAM.md` in the repository.
 
 - **DOES NOT WALK**: it falls in the ideal world; or falls by itself in more than half of 100 worlds with all faults at once (friction, weights, weak and soft servos, delay, loose gears, noise, a small nudge); or hardly moves;
-  or cannot hold its own standing pose; or a servo averages more than 50% of its stall torque.
+  or cannot hold its own standing pose; or a servo averages more than 50% of its stall torque; or walks in fewer than 50 of the 100 worlds;
+  or the battery named with `--power` burns the servos, gives up, or leaves them less than half of their strength. If body or battery alone decide it, `walk` says so in seconds and does not search.
 - **WALKS, WITH PROBLEMS**: it walks, but at least one thing is wrong. For example: fewer than 90 of the 100 worlds, falls when it stops, starts or turns, fails on 6 mm bumps, a servo above 36%, cannot get up, stands only with
   fresh servos, creeps, no weight left for the battery, parts that go through each other.
 - **WALKS**: none of that.
@@ -102,7 +103,7 @@ Give the numbers to change, the distance before and after, and how many settings
 
 - `--terrain slope:10`, `stairs:0.02`, `rough:0.015` (degrees or meters)
 - `--walks 2000 --no-steer --no-video`: a quick round while the body still changes, 40 s with 8 servos on two threads. The gait is slower, the exam is the same. The last run without these three.
-- `--walks 40000`: a longer search. `--seed 1`: another try. The same seed gives the same gait. `--start folder/gait.json`: continue from an earlier gait after a small change.
+- `--walks 40000`: a longer search. `--seed 1`: another try. The same seed gives the same gait. `--start folder/gait.json`: continue from an earlier gait after a small change; that gait stays if the search finds none that does better in 100 new worlds.
 - `--max-load 1`: speed above all. The default 0.33 keeps servos cool and costs more than half the speed (our dog, one run each: 0.17 m/s, not 0.65). Only for somebody who wants the fastest walk in simulation: expect DOES NOT WALK, because
   the servos cook, and a robot with that verdict learns no steering. With 0.45 the dog got WALKS, WITH PROBLEMS at 0.26 m/s.
 - `--board pins` or `--board pca9685`: how the servos are plugged in, see [sketch.md](sketch.md).
