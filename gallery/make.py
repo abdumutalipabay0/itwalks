@@ -6,7 +6,7 @@
     python gallery/make.py --pages               only the 3D pages and the front page (after a change of viewer.html)
     python gallery/make.py --take NAME robot.xml gait.json     copy a finished robot into gallery/NAME, its meshes packed small
 
-gallery/NAME/ holds robot.json or robot.xml with mesh/, gait.json, and about.json: the sentence, and what the agent answered. Nothing is learned again.
+gallery/NAME/ holds robot.json or robot.xml with mesh/, gait.json, and about.json: the message, and what the agent answered. Nothing is learned again.
 The exam runs again; if its verdict is no longer the one in about.json, the script says so and stops, because then the caption is wrong.
 
 It writes web/robots/NAME/: index.html, walk.mp4 and still.webp, both also for a dark page; the list between the two marks in web/index.html,
@@ -98,7 +98,7 @@ def open_robot(name):
     return about, r, itw.Outside(str(own), r) if own.exists() else json.loads((HERE / name / "gait.json").read_text(encoding="utf-8"))
 
 
-# what a page of the gallery has and a page of `walk` has not: the way back, and the sentence. In a low window the sentence makes room for the robot
+# what a page of the gallery has and a page of `walk` has not: the way back, and the message. In a low window the message makes room for the robot
 ASKED = """<style>#home{display:inline-block;pointer-events:auto;color:var(--dim);font-size:14px;padding:6px 0;margin:-6px 0 6px;text-underline-offset:3px}#home::before{content:"\\2190";display:inline-block;margin-right:6px}#home:hover{color:var(--ink)}
 #asked{margin:0 0 12px;max-width:39ch;line-height:1.42;text-wrap:pretty}@media(max-width:720px){#home{margin-bottom:0}#asked{font-size:14px;margin-bottom:7px;max-width:none}[data-view=build] #asked{display:none}}@media(max-height:720px) and (max-width:720px),(max-height:620px){#asked{display:none}}</style>"""
 
@@ -114,7 +114,7 @@ def page(name, about, robot, gait, threads):
         left = itw.leave_page(t, robot, states, res, fall, itw.live(robot, gait) if isinstance(gait, dict) else None, video=False)
         text = Path(left["page"]).read_text(encoding="utf-8")
     says = html.escape(about["sentence"], quote=True)
-    head = (f'<meta name="description" content="Asked for in one sentence: {says}"><meta property="og:title" content="{html.escape(about["name"])}, made with itwalks">'
+    head = (f'<meta name="description" content="Asked for in one message: {says}"><meta property="og:title" content="{html.escape(about["name"])}, made with itwalks">'
             f'<meta property="og:description" content="{says}"><meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/card.png">')
     text = text.replace("</title>", "</title>" + head + ASKED, 1)
     a, b = text.index("<h1 id=\"title\">"), text.index("<p id=\"verdict\">")
@@ -307,7 +307,7 @@ def small_films(names, keep):
 
 
 def six(robots, keep, seconds=6, fps=12, cols=3):
-    """All of them in one quiet grid, each with its sentence, for the README."""
+    """All of them in one quiet grid, each with its message, for the README."""
     w, h, words, edge = 400, 300, 128, 22
     rows, font = math.ceil(len(robots) / cols), ImageFont.load_default(18.5)
     back = Image.new("RGB", (cols * w, rows * (h + words) + 10), LIGHT)
