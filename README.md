@@ -36,15 +36,18 @@ Then ask for a robot, in one sentence. itwalks runs on your laptop's processor: 
 
 ## Six robots, one sentence each
 
-A fresh Claude with the skill got each sentence once and could not ask back. Everything here is simulation. The prices come from web searches and, in part, from guesses.
+A fresh Claude with the skill got each sentence once and could not ask back. Prices come from the web, some are guesses.
 
 | | asked for | servos | parts | in simulation | minutes |
 |---|---|---|---|---|---|
-| [<img src="assets/crab.webp" width="140" alt="crab">](https://abdumutalipabay0.github.io/itwalks/robots/crab/) | Scuttles sideways across the kitchen table, 70 dollars | 12 SG90 | $70 | WALKS, 10 cm a second, cannot turn | 43 |
-| [<img src="assets/dino.webp" width="140" alt="dino">](https://abdumutalipabay0.github.io/itwalks/robots/dino/) | A dinosaur on two legs, for a boy who turns 8 | 4 MG90S | $41 | WALKS, 5 cm a second | 29 |
-| [<img src="assets/cola.webp" width="140" alt="cola">](https://abdumutalipabay0.github.io/itwalks/robots/cola/) | Brings a full can of cola across the desk, 150 euros | 12 MG996R | 144 to 187 euros | WALKS, 10 cm a second | 21 |
-| [<img src="assets/turtle.webp" width="140" alt="turtle">](https://abdumutalipabay0.github.io/itwalks/robots/turtle/) | A slow turtle for a classroom, on AA batteries, 60 dollars | 8 MG90S | $58 | WALKS, 3 cm a second | 32 |
-| [<img src="assets/spider.webp" width="140" alt="spider">](https://abdumutalipabay0.github.io/itwalks/robots/spider/) | A creepy hand-sized spider with eight legs, 120 dollars | 16 SG90 | $117 | WALKS, 6 cm a second with its pauses | 38 |
+| [<img src="assets/crab.webp" width="140" alt="crab">](https://abdumutalipabay0.github.io/itwalks/robots/crab/) | A crab that scuttles sideways, 70 dollars | 12 SG90 | $70 | WALKS, 10 cm a second, cannot turn | 43 |
+| [<img src="assets/dino.webp" width="140" alt="dino">](https://abdumutalipabay0.github.io/itwalks/robots/dino/) | A small dinosaur on two legs | 4 MG90S | $41 | WALKS, 5 cm a second | 29 |
+| [<img src="assets/cola.webp" width="140" alt="cola">](https://abdumutalipabay0.github.io/itwalks/robots/cola/) | Six legs that bring a can of cola across the desk, 150 euros | 12 MG996R | 144 to 187 euros | WALKS, 10 cm a second | 21 |
+| [<img src="assets/turtle.webp" width="140" alt="turtle">](https://abdumutalipabay0.github.io/itwalks/robots/turtle/) | A slow classroom turtle on AA batteries, 60 dollars | 8 MG90S | $58 | WALKS, 3 cm a second | 32 |
+| [<img src="assets/spider.webp" width="140" alt="spider">](https://abdumutalipabay0.github.io/itwalks/robots/spider/) | A creepy spider with eight legs, 120 dollars | 16 SG90 | $117 | WALKS, 6 cm a second | 38 |
+| [<img src="assets/dog.webp" width="140" alt="dog">](https://abdumutalipabay0.github.io/itwalks/robots/dog/) | A dog with 12 servos and an ESP32, 100 dollars | 12 MG90S | $93 | WALKS, 11 cm a second | 64 |
+
+The dog is a close call: it walked in 93 of 100 test worlds, and with weak copies of its servos in 14 of 40. The others walked in all 100. One search for a walk takes 1 to 15 minutes, and most agents ran several.
 
 ## What you get
 
@@ -55,12 +58,10 @@ A fresh Claude with the skill got each sentence once and could not ask back. Eve
 - `solid.py` helps your agent draw printed parts with pockets, screw holes and horn seats that fit your servo. <!-- CHECK-SOLID: only if v0.2-f-solid is merged -->
 - With `walk --phone`, an ESP32 opens its own WiFi and you steer from your phone. Not tried on a real board yet. <!-- CHECK-PHONE: only if v0.2-f-phone is merged -->
 
-All of it takes your agent 20 to 45 minutes. One search for a walk takes 1 to 15 of them.
-
 ## What the exam does
 
-Every robot has to walk in 100 worlds that the search never saw. Each one is wrong in its own way: a slippery floor, parts heavier than planned, weak and late servos, loose gears, a nudge, your
-battery sagging. Then it has to stand, get up, stop, turn, cross small bumps and keep its servos cool. [All rules](validation/EXAM.md).
+Every robot has to walk in 100 worlds that the search never saw. Each one is wrong in its own way: a slippery floor, parts heavier than planned, weak and late servos, loose gears, a nudge, a
+sagging battery. Then it has to stand, get up, stop, turn, cross small bumps and keep its servos cool. [All rules](validation/EXAM.md).
 
 ## Why not just ask Claude?
 
@@ -79,16 +80,16 @@ robots: all 13 passed, against 11 with the agents' own walks. That was a first l
 
 ## You already have a robot
 
-MuJoCo and URDF files work, also with a controller of your own:
+MuJoCo and URDF files work:
 
 ```bash
 git clone https://github.com/abdumutalipabay0/itwalks && cd itwalks
 pip install mujoco numpy pillow          # Python 3.11 or newer, in a virtual environment
 alias itwalks="python '$PWD/skills/itwalks/scripts/itwalks.py'"
 
-itwalks walk crab                                                                # one of ours
-itwalks walk my_robot.xml --servo MG90S --power "4 AA NiMH"                      # yours
-itwalks exam my_robot.xml my_controller.py --servo MG90S --power "4 AA NiMH"     # your robot, your walk
+itwalks walk crab
+itwalks walk my_robot.xml --servo MG90S --power "4 AA NiMH"
+itwalks exam my_robot.xml my_controller.py --servo MG90S --power "4 AA NiMH"     # with your own walk
 ```
 
 With [uv](https://docs.astral.sh/uv/) you can skip `pip`: `uv run skills/itwalks/scripts/itwalks.py walk crab`.
@@ -99,7 +100,7 @@ Will your servos carry it? Ask the [calculator](https://abdumutalipabay0.github.
 
 It is a simulation, and **nobody has built one of these robots yet**. Plastic does not bend in it and cables do not pull. "WALKS" means worth a prototype, not more.
 
-It does not do wheels, drones, arms or full-size humanoids.
+Not for wheels, drones, arms or full-size humanoids.
 
 ## How it works
 

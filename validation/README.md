@@ -4,6 +4,19 @@ Everything here is simulation. Laptop with an Apple M6 (12 cores), no GPU.
 
 [Version 0.2](#our-robots-with-version-02) · [version 0.1](#eight-robots-three-runs-each-version-01) · [48 robots by Claude](#design-test-48-robots-half-of-them-with-itwalks) · [advice](#advice-test-12-questions-from-robot-forums) · [the exam and its rules](EXAM.md)
 
+## Our robots with version 0.2
+
+One run each with the first seed, 25 December 2026. In 0.2 every world of the exam has more faults, and the search practises with them. So robots walk sturdier, but slower than in 0.1.
+
+| robot | speed | 0.1, same seed | changed worlds | hottest servo | loose gears | verdict |
+|---|---|---|---|---|---|---|
+| lizard | 0.52 | 0.62 | 100/100 | 32% | 0.53 / 0.52 | WALKS |
+| hexapod | 0.35 | 0.52 | 100/100 | 24% | 0.37 / 0.38 | WALKS |
+| dog | 0.17 | 0.25 | 100/100 | 23% | 0.17 / 0.19 | WALKS |
+| crab | 0.15 | 0.23 | 100/100 | 36% | 0.15 / 0.15 | WALKS |
+
+Speeds in m/s. Repeat it: `python validation/bench.py out.json --seeds 0 --robots lizard hexapod dog crab`. The biped, the spider, Go2 and ANYmal have not been run again.
+
 ## Eight robots, three runs each, version 0.1
 
 `results.json` holds every run, with nothing left out. The exam was easier then. Speeds in m/s; "loose gears" is the speed with free play in every servo
