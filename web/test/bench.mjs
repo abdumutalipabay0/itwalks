@@ -1,4 +1,4 @@
-// Every built-in robot learns from scratch, to compare with the table in README.md.   ITWALKS_MUJOCO=... node web/test/bench.mjs robot,robot seed,seed [workers] [out.json]
+// Every built-in robot learns from scratch, to compare with the table in validation/README.md.   ITWALKS_MUJOCO=... node web/test/bench.mjs robot,robot seed,seed [workers] [out.json]
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath, pathToFileURL} from 'node:url'

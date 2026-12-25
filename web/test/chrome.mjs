@@ -32,7 +32,7 @@ export async function start() {
   process.once('exit', () => child.kill())    // also when a test fails in between, or when somebody stops it
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, () => process.exit(1))
   const ws = new WebSocket(await new Promise((ok, no) => {
-    let s = ''; child.stderr.on('data', d => { s += d; const m = s.match(/DevTools listening on (ws:\S+)/); if (m) ok(m[1]) }); child.once('exit', () => no(new Error('Chrome ended: ' + s))); setTimeout(() => no(new Error('Chrome did not start: ' + s)), 20000).unref()
+    let s = ''; child.stderr.on('data', d => { s += d; const m = s.match(/DevTools listening on (ws:\S+)/); if (m) ok(m[1]) }); child.once('exit', () => no(new Error('Chrome ended: ' + s))); setTimeout(() => no(new Error('Chrome did not start: ' + s)), 60000).unref()
   }).catch(async e => { await stop(); throw e }))
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no })
   const waits = new Map(), heard = new Map(); let id = 0

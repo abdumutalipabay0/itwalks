@@ -7,7 +7,7 @@
     {
       "name": "itwalks",
       "source": "./",
-      "description": "Your agent draws a legged robot, itwalks teaches it to walk: in simulation, in one to three minutes, on your laptop."
+      "description": "Say what robot you want. Your agent draws it, itwalks teaches it to walk in simulation, examines it with weak servos, loose gears and its real battery, and leaves a 3D page, a video and the program for its board."
     }
   ]
 }
