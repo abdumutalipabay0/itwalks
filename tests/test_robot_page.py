@@ -11,12 +11,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import mujoco
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "skills/itwalks/scripts"))
 import itwalks as w  # noqa: E402
+
+mujoco = w.mujoco             # the tool loads it: on a Linux without a screen it first says how to draw
 
 LEG = """<body name="{n}_hip" pos="{x} {y} 0"><joint name="{n}_swing" axis="0 0 1" range="-40 40"/><geom name="{n}_a" type="box" size=".012 .02 .01" mass=".02"/>
 <body name="{n}_shin" pos="0 {s} 0"><joint name="{n}_lift" axis="{ax} 0 0" range="20 140"/><geom name="{n}_b" type="mesh" mesh="shin" euler="{e} 0 0" mass=".01"/>

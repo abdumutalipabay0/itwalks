@@ -13,13 +13,14 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-import mujoco
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "skills/itwalks"
 sys.path.insert(0, str(SKILL / "scripts"))
 import itwalks as w  # noqa: E402
+
+mujoco = w.mujoco             # the tool loads it: on a Linux without a screen it first says how to draw
 
 TEXTS = [SKILL / "SKILL.md", *sorted((SKILL / "references").glob("*.md"))]
 NAMES = ("check", "limits", "diagnose", "walk", "servo", "motors", "exam", "race")

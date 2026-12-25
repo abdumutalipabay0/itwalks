@@ -24,6 +24,12 @@ jobs:
         with:
           node-version: 24
       - run: python -m pip install mujoco numpy pillow
+      - name: Linux without a graphics library, like a server or a container
+        if: runner.os == 'Linux'
+        run: python skills/itwalks/scripts/itwalks.py check crab -o "$RUNNER_TEMP"
+      - name: A graphics library, for the tests that look at pictures
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri
       - run: python -m unittest discover -s tests
 
   # The calculator and the quiet pages: the engine against the Python tool, and every page in headless Chrome. One system is enough, the browser is the same everywhere.

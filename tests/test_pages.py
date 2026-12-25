@@ -10,12 +10,13 @@ import sys
 import unittest
 from pathlib import Path
 
-import mujoco
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "skills/itwalks/scripts"))
 import itwalks as w  # noqa: E402
+
+mujoco = w.mujoco             # the tool loads it: on a Linux without a screen it first says how to draw
 
 
 def load(path):

@@ -574,6 +574,23 @@ class Diaries(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn("cannot read the supply", err)
 
+    def test_a_computer_that_cannot_draw_still_gets_an_answer(self):
+        """A server or container with Linux often has no graphics library: `check`, the first command of all, ended in a traceback. A second try in the same process made MuJoCo abort it."""
+        self.addCleanup(w.NO_GRAPHICS.clear)
+        with tempfile.TemporaryDirectory() as t, unittest.mock.patch.object(w.mujoco, "Renderer", side_effect=ImportError("PyOpenGL found no EGL library. Install one.")) as asked:
+            xml = self.dog(t, "box-dog")
+            for _ in range(2):
+                code, said, err = run("check", xml, "--servo", "MG90S", "-o", f"{t}/new")
+                self.assertEqual(code, 0, err)
+                self.assertIn("8 joints", said)
+                self.assertIn("No picture: this computer cannot draw", said)
+                self.assertIn("(PyOpenGL found no EGL library)", said)
+                self.assertNotIn("Now LOOK", said)
+            self.assertEqual(asked.call_count, 1)
+            self.assertEqual(list(Path(t, "new").iterdir()), [])
+            with self.assertRaises(w.NoGraphics):
+                w.write_video(w.load_robot("dog"), np.zeros((4, 99)), f"{t}/film")
+
     def test_the_note_about_servo_weights_comes_only_when_they_are_missing(self):
         """It came at every run, also when the file had them: noise that hides the runs where it matters."""
         with tempfile.TemporaryDirectory() as t:

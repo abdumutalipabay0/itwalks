@@ -164,6 +164,10 @@ class Problem(Exception):
     """Something the person or their agent can fix; printed without a traceback."""
 
 
+class NoGraphics(Problem):
+    """This computer cannot draw. Everything but pictures and video still works."""
+
+
 # ------------------------------------------------------------------ robot.json -> MuJoCo model
 
 def harmless(name, most=40):
@@ -4527,6 +4531,20 @@ def caption(size, title, line):
     return a[..., :3], a[..., 3:] / 255
 
 
+NO_GRAPHICS = []            # why this computer cannot draw. A second try in the same process may end it for good: MuJoCo aborts
+
+
+def canvas(m, height, width):
+    """Something to draw on. Servers and containers with Linux often have no graphics library: then say so, and how to get one."""
+    if not NO_GRAPHICS:
+        try:
+            return mujoco.Renderer(m, height, width)
+        except Exception as e:
+            why = str(e).strip().split("\n")[0].split(". ")[0][:200]
+            NO_GRAPHICS.append("this computer cannot draw" + (". On Debian and Ubuntu this helps: sudo apt-get install libegl1 libgl1-mesa-dri" if sys.platform.startswith("linux") else "") + f" ({why})")
+    raise NoGraphics(NO_GRAPHICS[0])
+
+
 def write_video(robot, states, path, fps=30, size=(1280, 720), seconds=None, title=None, line=(), then=None):
     """mp4 when ffmpeg is there, GIF otherwise. title, line: words in the picture; line is a list of (text, up to which state). then: a second scene."""
     m, d = robot.model, mujoco.MjData(robot.model)
@@ -4539,7 +4557,7 @@ def write_video(robot, states, path, fps=30, size=(1280, 720), seconds=None, tit
     if not ff:
         size, fps = (480, 270), 20
         n = int(min(len(states) * dt, 6) * fps)
-    ren = mujoco.Renderer(m, size[1], size[0])
+    ren = canvas(m, size[1], size[0])
     cam = mujoco.MjvCamera()
     cam.distance, cam.elevation = 2.7 * robot.size, -14
     look, words = None, []
@@ -4591,7 +4609,7 @@ def snapshot(robot, path, q=None):
     m, d = robot.model, mujoco.MjData(robot.model)
     d.qpos[:] = robot.home if q is None else q
     mujoco.mj_forward(m, d)
-    ren = mujoco.Renderer(m, 420, 560)
+    ren = canvas(m, 420, 560)
     ims = []
     for name, az, el in (("three-quarter", 135, -20), ("side (it goes right)", 90, -5), ("front (comes at you)", 180, -5), ("top (it goes up)", 0, -89)):
         cam = mujoco.MjvCamera()
@@ -7016,7 +7034,11 @@ def cmd_check(a):
     if png.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp") or png.is_dir():         # a folder, as for `walk` and `exam`
         png = png / f"{r.name}-check.png"
     png.parent.mkdir(parents=True, exist_ok=True)
-    snapshot(r, png)
+    blind = None
+    try:
+        snapshot(r, png)
+    except NoGraphics as e:                              # the numbers below still count
+        blind = str(e)
     sim = Sim(r, a.threads)
     z = np.zeros((1, r.nu))
     M = sim.run(dict(off=z, sin=z, cos=z, sin2=z, cos2=z, fb=np.zeros((1, r.nu, 6)), freq=np.ones(1)), 2.0)
@@ -7055,15 +7077,16 @@ def cmd_check(a):
     notes += stance(r)
     if horns(r):
         middle = png.with_name(f"{png.stem.removesuffix('-check')}-horns{png.suffix}")
-        snapshot(r, middle, horn_pose(r))
-        notes.append(f"{horns(r)} {middle} shows the pose in which they go on.")
+        if not blind:
+            snapshot(r, middle, horn_pose(r))
+        notes.append(horns(r) + ("" if blind else f" {middle} shows the pose in which they go on."))
     if a.power:
         notes.append("Battery, before the first step: " + feeding(r, a.power, 0.0 if r.amps is None else float((r.amps * (r.idle + (1 - r.idle) * sum(QUICK["walk"]) / 2)).sum()))[0]["says"] + ". `walk` counts with its own amps.")      # as in `walk`
     if r.overlaps:
         notes.append("Parts that overlap as drawn (fine at a joint): " + ", ".join("+".join(p) for p in r.overlaps[:6]))
     for n in notes:
         print(" -", n)
-    print(f"Now LOOK at {png}: is it the robot you meant?")
+    print(f"No picture: {blind}. Without one, look at robot.html after `walk`: is it the robot you meant?" if blind else f"Now LOOK at {png}: is it the robot you meant?")
     return 1 if M["fell"][0] else 0
 
 
