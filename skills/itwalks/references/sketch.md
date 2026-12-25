@@ -4,7 +4,7 @@ Read this before you hand over `arduino/NAME/NAME.ino`, or when somebody asks ho
 
 **Say this with it:** the sketch has only been compiled on a computer and run against simulated servo pulses and commands, never on a real board. On the first run hold the robot in the air, and go through the setup (`c`) first.
 
-A new robot moves nothing until asked. Letters go over the serial port: Serial Monitor at 9600 baud, or a Bluetooth module such as an HC-05 (unplug it while you upload).
+A new robot moves nothing until asked. Letters go over the serial port: Serial Monitor at 9600 baud, a Bluetooth module such as an HC-05 (unplug it while you upload), or the page of an ESP32 (`--phone`, below).
 
 ## How the servos are plugged in: `--board`
 
@@ -61,6 +61,23 @@ Once a setup is saved the robot stands up leg by leg when it gets power, and wai
 | `g` | get up |
 
 It stops 5 s after the last letter, and on a low battery if that is wired. It lets go after a fall if it has a motion sensor. If a power dip left servos limp: `o`, then `g`.
+
+## From the phone: `--phone`, and with a button: `--button PIN`
+
+**Say this with it:** the page has been tried with Chrome at the size of a phone, against a computer that stood in for the board. No real ESP32 and no real phone has run it yet.
+
+`walk robot.xml --servo MG90S --phone` writes the program for an ESP32 (the usual DevKit with a WROOM-32; SDA is pin 21, SCL pin 22). It opens its own WiFi; `walk` prints its name and password. Hand over the whole
+folder `arduino/NAME`: `phone.h` belongs to the sketch.
+
+1. Join the WiFi with the phone. "No internet" is right: stay connected. If the page does not open, switch off mobile data.
+2. Open `http://192.168.4.1`: STOP, hold to walk, turn or step sideways, stand up, servos off, the setup, the battery volts (only with `BATTERY_PIN`, a pin from 32 to 39), the words of the sketch.
+
+- It walks while a finger holds a button. Let go, and it stops; if the phone is gone, it stops after 1.5 s and waits for a new press. STOP works from every phone in the WiFi and goes before everything that waits. Only while it stands up leg by leg (1 to 2 s) or makes a test move does it hear nothing.
+- The password is random, a new one for each robot, and stays the same when you run `walk` again into the same folder. Take it out before the sketch is published.
+- WiFi pulls up to half an ampere for moments: the board needs a regulator of its own.
+- `#define PHONE 0` at the top switches it off. An Uno, Nano, Mega or Pico cannot do this: there an HC-05.
+
+`--button 4`: a push button between pin 4 and ground, for a toy without a computer. A press, and it walks for 10 seconds (`BUTTON_WALK`); a press while it walks, and it stops. After a fall: set it up, press, and it stands. It works on every board, but only after the setup was saved once. `walk` says no when the pin is taken.
 
 ## Which board and servo
 
