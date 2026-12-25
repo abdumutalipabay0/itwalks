@@ -42,7 +42,7 @@ export async function start() {
     if (m.id) { const [ok, no, what] = waits.get(m.id); waits.delete(m.id); m.error ? no(new Error(`${what}: ${m.error.message}`)) : ok(m.result) } else heard.get(m.sessionId)?.(m)
   }
 
-  /** Opens a page of the site. -> {js, until, errors, asked, click, type, close}. errors: whatever Chrome or the page itself calls an error, also in the workers; what the test takes away on purpose does not count. */
+  /** Opens a page of the site, or a file:// address. -> {js, until, errors, asked, click, type, close}. errors: whatever Chrome or the page itself calls an error, also in the workers; what the test takes away on purpose does not count. */
   async function open(file, {rules = [], hash = '', width = 1280, height = 800, mobile = false, reduced = false, cores = 3} = {}) {
     const key = 'p' + (pages.size + 1), errors = [], all = [], taken = u => told(rules, new URL(u, 'http://x').pathname) === 'missing'
     pages.set(key, Object.assign(rules.slice(), {asked: all}))
@@ -73,7 +73,7 @@ export async function start() {
     if (mobile) await send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5}, s)
     await send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference'}, ...mobile ? [{name: 'hover', value: 'none'}] : []]}, s)
     await send('Emulation.setHardwareConcurrencyOverride', {hardwareConcurrency: cores}, s)
-    const url = `http://127.0.0.1:${site.address().port}/${key}/${file}${hash}`, t0 = performance.now(), nav = await send('Page.navigate', {url}, s)
+    const url = /^file:/.test(file) ? file + hash : `http://127.0.0.1:${site.address().port}/${key}/${file}${hash}`, t0 = performance.now(), nav = await send('Page.navigate', {url}, s)
     if (nav.errorText) throw new Error(`${file}: ${nav.errorText}`)
     const js = async (f, ...a) => {
       const r = await send('Runtime.evaluate', {expression: typeof f === 'string' ? f : `(${f})(...${JSON.stringify(a)})`, awaitPromise: true, returnByValue: true, userGesture: true}, s)
