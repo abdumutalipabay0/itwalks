@@ -32,7 +32,7 @@ No part has a rotated frame. Joint angle 0 is the pose you draw.
   Without `to` it is a second servo at the same spot. Also `range` (degrees, must contain 0; without it -60 to 60), `radius`, `servo`, `foot` or `extra` shapes, `color`, `mass`.
 - `"on": "spine1"` attaches a limb to an earlier link (limb name + link number, counted from 0) instead of the body: tails, bending spines.
 - `travel`: `forward`, `left`, `right`, `backward`. A crab goes `left`.
-- `servo`: a name from the table, such as SG90, MG90S, MG996R, DS3218, STS3215 or XL330 (some 70 in all: look it up with `itwalks.py servo NAME`), or `{"torque": N*m, "speed": rad/s, "mass": kg}`
+- `servo`: a name from the table, such as SG90, MG90S, MG996R, DS3218, STS3215 or XL330 (some 70 in all: look it up with `itwalks.py servo MG90S`), or `{"torque": N*m, "speed": rad/s, "mass": kg}`
   (add `"bus": "feetech"` or `"dynamixel"` for a serial-bus servo). Its weight is added for you at each joint. For a few bus servos there is no sketch, `servo` says so.
 - `servo_test`: what the person's own servo lifted, like `"300 g at 4 cm"`. It replaces our torque for `servo`.
 - An unknown key is an error, so that a misspelled `mass` cannot pass unnoticed. For remarks use `name` or `about`, on any part.
@@ -50,4 +50,4 @@ No part has a rotated frame. Joint angle 0 is the pose you draw.
 
 Open the PNG. Is it the animal that was asked for? Do the feet reach the floor, do left and right match? Fix the drawing now: no search can repair a wrong body.
 `check` also prints where the weight is: servos, legs, trunk. The trunk's figure has to cover frame, battery and electronics; ask yourself whether it can.
-Then `limits robot.json --power "..."`: if it does not say `race`, change servo, legs, weight or battery before you run `walk`.
+Then `walk robot.json --power "4 AA NiMH"`, with the battery they will use. If it finds problems, change the drawing, not the gait.

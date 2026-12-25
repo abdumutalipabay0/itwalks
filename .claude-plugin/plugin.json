@@ -1,7 +1,7 @@
 {
   "name": "itwalks",
-  "version": "0.1.0",
-  "description": "Describe a robot, and it learns to walk. Design legged robots, find out if they walk and which servos they need, before building them.",
+  "version": "0.2.0",
+  "description": "Your agent draws a legged robot. itwalks teaches it to walk in simulation, examines it with weak servos and its real battery, and leaves a 3D page, a video and the program for its board.",
   "homepage": "https://abdumutalipabay0.github.io/itwalks/",
   "repository": "https://github.com/abdumutalipabay0/itwalks",
   "license": "MIT"
