@@ -1,7 +1,28 @@
 # Print files: servo sizes, clearances, a test piece
 
-itwalks does not draw printed parts. You do, with whatever you like: OpenSCAD, CadQuery, build123d, a script that writes STL. Other agents needed 2 to 6 minutes for it.
+You draw the parts. No CAD program here? **Do not write a geometry kernel of your own**: `scripts/solid.py` has solids, servo pockets, horn seats, closed STL files, weights, clashes and pictures, and needs only numpy.
 For wood or craft sticks give a drawing instead: every length, every hole, and where each servo sits.
+
+```python
+import sys; sys.path.insert(0, "/path/to/skills/itwalks/scripts")
+import solid as s
+m = s.servo("MG90S")                                          # reads the table below. Yours differs? s.servo("MG90S", ear=18.9)
+plate = s.box((-24, -10, -4), (13, 10, 0), round=1) - m.pocket()
+plate.save("print/plate.stl", down="-z")                      # prints size, grams, open edges, loose pieces, what hangs over, what is not flat below
+m.test_piece().save("print/TEST_FIRST.stl")
+s.picture("look.png", plate, m.body, m.horn())                # then look at it
+# run: python parts.py       or: uv run --with numpy parts.py
+```
+
+**Copy from [examples/pup/parts.py](../examples/pup/parts.py)**: a dog with 8 MG90S in under 120 lines, print files, clash check and `robot.xml` from the same numbers; in the simulation it walks, but it did not learn to turn or to step sideways.
+Hand `parts.py` over with the STL files, so that the person can type in what they measured. Put `solid.py`, `servos.json` and this page next to it: then it needs no path, and yours does not go out with it.
+
+| | |
+|---|---|
+| Solids | `box(a, b, round=)`, `cylinder(a, b, r)`, `rod(a, b, r, r2)` with round ends, `ball(at, r)` or an egg with three radii, `prism(points, lo, hi, axis)`, `ngon(6, 6.1)` for a nut |
+| Mix | `a + b`, `a - b`, `a & b`, `a.blend(b, 4)` for a soft joint, `a.grow(.3)` for play, `a.hollow(1.6)`, `.move(x, y, z)`, `.turn("z", 30)`, `.mirror("y")` |
+| A servo | shaft = z axis, ears rest on z = 0, long end to -x. `m.body`, `m.horn()`, `m.pocket()`, `m.cable()`, `m.seat()` for a limb whose inner face is at z = `m.low`, `m.test_piece()` |
+| Check | `s.clash(moving, still, range(-40, 31, 5), axis, at)` gives `[]` when nothing meets, `s.shared(a, b)` in mm3, `part.grams()`, `part.mesh().cuts(start, way)` measures a hole on the mesh |
 
 **Nobody has printed from the numbers on this page yet.** Say that, and let the person print the test piece first.
 
@@ -26,25 +47,39 @@ Behind a name `~` means: listed with the same case, its own drawing was not open
 Copies differ. A builder measured 28.7 instead of 26.8 under the ears of his MG996R, two shops draw the SG90 with 15.6 and 16 instead of 17, and hole distances from 27.1 to 29 exist for the small ones.
 So make slots or play in that direction, and ask for calipers. Another servo: its maker's drawing; no drawing, no print files, only a drawing with "measure yours" on it.
 
-**Horns.** Large servos: a round metal horn with 25 teeth, 20 across, four M3 threads on a circle of 14 (d), plate 2.5 thick (d). It is not in the bag: put it on the shopping list, one per servo.
-Small servos: the plastic arm from the bag, about 15 long, 1.8 thick, 7 wide at the shaft and 4 at the tip. All four are estimates from a photo: measure yours.
+| Horn | length from the shaft | wide at the shaft | wide at the tip | thick | outer face above the shaft tip | hub wide |
+|---|---|---|---|---|---|---|
+| plastic arm | 15 e | 7 e | 4 e | 1.8 e | 0.3 e | 7 e |
+| round metal | 10 d | 20 d | 14, circle of the four M3 threads d | 2.5 d | 1.3 e | 9 e |
+
+Large servos take the round metal horn with 25 teeth. It is not in the bag: put it on the shopping list, one per servo. Small servos use the plastic arm from the bag; its numbers are estimates from photos: measure yours.
 
 ## Drawing
 
 - **Draw every servo in the middle of its travel**, the pose in which the horns go on. With 25 teeth a horn fits only every 14 degrees; the setup of the sketch trims the rest.
-- Gap between the print and what goes into it: 0.3 on every side. An M3 screw gets a hole of 3.6, its nut a bed of 6.1 across the flats.
+- Gap between the print and what goes into it: 0.3 on every side. An M3 screw gets a hole of 3.6, its nut a bed of 6.1 across the flats, a small screw from the servo bag 1.6.
+- The side that lies on the bed: cut it flat last, after `blend()`, which swells a flat face by up to a quarter of its k.
 - Plates 3.5 to 4 thick for small servos, 5 for large ones, no wall under 0.8.
-- The cable leaves at the short side next to the shaft, low on the case: leave a gap there.
+- The cable leaves at the short side next to the shaft, low on the case. `pocket()` has a notch so that it can pass a plate; where a wall stands there, take `m.cable()` away too.
+- **Can it be put together?** A horn goes on from above: the limb needs 4 mm of free way along the shaft. A limb held on both sides of the servo cannot get there: screw its second arm on afterwards.
 - A straight way for the screwdriver to the middle screw of every horn, with the servo in its place.
 - Feet: round, with rubber or TPU. The simulation counts on that grip.
-- Weigh what you drew: 1.24 g per cm3 where PLA is solid; with usual walls and infill we count 0.6 g per cm3 of volume. Put that weight into the robot file and run `walk` again: the walk has to be learned with the real weights.
+- `H` of the small servos includes the gear tower; the box ends about 5 lower (our estimate).
+- Weight: small parts are nearly all wall, 0.8 to 1.2 g per cm3 of volume, not the 0.4 of a filled block. `grams()` counts 0.9 mm of solid PLA skin and 15% infill; for four walls `grams(skin=1.8)`.
+  Nobody has put a print on a scale to check it.
+
+## The same parts in robot.xml
+
+So that the simulated robot weighs what the printed one weighs, and the 3D page and the video show it. `look = s.Look("mesh")` writes coarse meshes; `look.geom("thigh", part, grams, "#e8a33d")` gives the `<geom>`, `look.assets` the `<asset>` lines.
+
+- What one sees: meshes with `group="2" contype="0" conaffinity="0"`, with the weight, servos and battery too.
+- What touches: simple shapes with `group="3"` and `mass="0"`, a sphere for every foot and a capsule for every thigh and shin. Meshes touch nothing, so without the capsules two legs walk through each other and nobody notices. The page hides group 3 as soon as there is a mesh in group 2. In another group your boxes stand in front of the drawing.
 
 ## Do the parts meet?
 
-1. Every STL closed: each edge belongs to exactly two triangles.
-2. Put each part and each servo as a box into `robot.xml`, on the body it moves with. `itwalks.py check robot.xml --servo MG90S` draws them, and names legs that are drawn into each other. A mesh counts there as its convex hull,
-   so a servo in its pocket always looks like a collision: check pockets in your CAD program, by the volume two parts share.
-3. The same with every joint at both ends of its walk, not only in the standing pose. One agent found its legs 23 mm inside each other after two searches for a gait: look before you run `walk`.
+1. `s.clash` for every joint over its whole travel, with the servos in their places: limb against body, limb against the next limb, front leg against rear leg. Then give the joints in `robot.xml` only the range that is free, and the same both ways from the pose you drew: the sketch takes the middle of the range as the pose in which the horns go on.
+2. See it find something once: turn the hip too far on purpose, until the thigh hits the body. A check that always says "free" may be looking at nothing. (A shin beside its thigh, as in pup, never meets it.)
+3. `itwalks.py check robot.xml --servo MG90S`, and look at the picture. Its own search for legs inside each other sees boxes, capsules and balls, no meshes. One agent found its legs 23 mm inside each other after two searches for a gait: look before you run `walk`.
 
 ## The test piece, before anything else
 

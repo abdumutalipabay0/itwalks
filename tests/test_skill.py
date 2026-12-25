@@ -176,7 +176,7 @@ class Texts(unittest.TestCase):
         """Up to 3.11 the braces of an f-string may hold neither its own quote nor a backslash. A newer Python says nothing, and the script then stops on the first line."""
         if sys.version_info < (3, 12):
             return                                                              # it was imported
-        for path in (SKILL / "scripts/itwalks.py", *sorted((ROOT / "tests").glob("*.py"))):
+        for path in (*sorted(SKILL.glob("*/*.py")), *sorted(SKILL.glob("examples/*/*.py")), *sorted((ROOT / "tests").glob("*.py"))):
             open_, bad = [], []
             with open(path, "rb") as f:
                 for t in tokenize.tokenize(f.readline):

@@ -24,11 +24,12 @@ itwalks.py check robot.xml --servo MG90S                       # 1 s: a picture,
 itwalks.py walk robot.xml --servo MG90S --power "4 AA NiMH"    # 1 to 5 min: gait, exam, a folder with all of it
 ```
 
-1. **Body first.** A `robot.xml`, a URDF, or our short [robot.json](references/robot-json.md), the quickest to write. Give servos, battery and boards their real weight. In a step one foot carries up to half of the
+1. **Body first.** A `robot.xml`, a URDF, or our short [robot.json](references/robot-json.md), quickest to draft.
+   For a printer, one script writes parts and `robot.xml`: copy [this dog](examples/pup/parts.py). Give servos, battery and boards their real weight. In a step one foot carries up to half of the
    robot: that (kg) times its distance along the floor to the servo that lifts the leg (cm) gives kg cm. The servo should have 2 to 3 times as much.
 2. `check`, then look at the picture.
 3. `walk`, with the battery they will use.
-4. Problems? **Change the body, not the gait**: feet closer, less weight, stronger servo or battery. Then `check` and `walk` again. Two or three rounds are normal.
+4. Problems? **Change the body, not the gait**: feet closer, less weight, stronger servo or battery. Then `check` and `walk` again.
 
 ## A gait of their own
 
@@ -48,7 +49,7 @@ The verdict is "WALKS", "WALKS, WITH PROBLEMS" or "DOES NOT WALK". Pass it on wi
 ## A design is finished when the person has
 
 - [ ] the 3D page `robot.html`, **opened for them**, and the video `walk.mp4`
-- [ ] print files that you draw, or for wood a drawing with sizes: [print.md](references/print.md)
+- [ ] print files, or for wood a drawing: [print.md](references/print.md)
 - [ ] the program for their board: [sketch.md](references/sketch.md)
 - [ ] what to buy, with a sum. `parts.md` is a start. With lithium: fuse, charger, alarm
 - [ ] the first three steps: test one servo, print one test piece, build one leg
@@ -60,7 +61,7 @@ The verdict is "WALKS", "WALKS, WITH PROBLEMS" or "DOES NOT WALK". Pass it on wi
 |---|---|
 | [walk-and-exam.md](references/walk-and-exam.md) | a problem to solve, options, their own controller, `motors` (the weakest servo that works) |
 | [robot-json.md](references/robot-json.md) | before you write a `robot.json` |
-| [print.md](references/print.md) | before you draw parts: servo sizes, test piece, working with a CAD skill |
+| [print.md](references/print.md) | before you draw parts: our library, servo sizes, test piece, CAD skill |
 | [sketch.md](references/sketch.md) | before you hand over the program |
 | [limits.md](references/limits.md) | no body yet, just "will these servos carry it?": `itwalks.py limits dog --servo MG996R --weight 2` |
 | [diagnose.md](references/diagnose.md) | a built robot sinks, shakes, resets or gets hot: `itwalks.py diagnose dog --servo MG996R --symptom shakes` |
