@@ -2,6 +2,7 @@
 import contextlib
 import io
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -97,6 +98,9 @@ class Shapes(unittest.TestCase):
     def test_loose_pieces_and_empty_parts(self):
         two = s.ball((0, 0, 0), 3) + s.ball((9, 0, 0), 3)
         self.assertEqual(two.mesh().pieces(), 2)
+        ball = s.ball((0, 0, 0), 10).hollow(2)
+        self.assertEqual(ball.mesh(1).pieces(), 1)                                       # the skin of the hollow inside is no part of its own
+        self.assertEqual((ball + s.ball((0, 0, 0), 4)).mesh(1).pieces(), 2)              # but a ball that rattles in it is
         with self.assertRaisesRegex(ValueError, "nothing is left"):
             (s.ball((0, 0, 0), 3) - s.ball((0, 0, 0), 5)).mesh()
 
@@ -192,6 +196,17 @@ class Files(unittest.TestCase):
             self.assertIn("2 LOOSE PIECES", out.getvalue())
             self.assertIn("TOO BIG", out.getvalue())
 
+    def test_a_face_that_a_blend_lifted(self):
+        """The blend swells the flat side where the two parts overlap, so the rest of it hangs a quarter of a millimetre above the bed: said, and gone when the side is cut last."""
+        part = s.box((-20, -10, 0), (20, 10, 5)).blend(s.box((10, -8, -4), (18, 8, 5)), 1)
+        with tempfile.TemporaryDirectory() as d:
+            for flat, p in ((False, part), (True, part & s.box((-30, -30, -9), (30, 30, 5))), (True, s.box((0, 0, 0), (20, 20, 9), round=2)), (True, s.ball((0, 0, 0), 12)), (True, s.servo("MG90S").test_piece())):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    f = p.save(Path(d, "a.stl"), down="+z")
+                self.assertEqual("NOT FLAT BELOW" in out.getvalue(), not flat, out.getvalue())
+                self.assertEqual(f["lifted_mm2"] > 500, not flat, f)
+
     def test_grams(self):
         """0.9 mm of solid skin and 15% inside, against the sum by hand."""
         cube = s.box((0, 0, 0), (20, 20, 20))
@@ -200,6 +215,23 @@ class Files(unittest.TestCase):
         thin = s.box((0, 0, 0), (40, 20, 1.6))
         self.assertAlmostEqual(thin.grams(), 1.24e-3 * 1280, delta=.12)
         self.assertAlmostEqual(cube.grams(infill=1), 9.92, delta=.3)
+
+    def test_drawings_of_thin_slanted_walls(self):
+        """The coarse mesh for the page and the video: a slanted wall of 1.6 mm had grooves half as deep as itself, and stood in 20 pieces."""
+        with tempfile.TemporaryDirectory() as d:
+            for thick in (1.6, 1.0):
+                block = s.prism([(0, 0), (30, 0), (30, 30)], -10, 10, "y")
+                wall = block - block.move(thick * 2 ** .5)
+                look = s.Look(d)
+                look.geom("wall", wall, 5)
+                t = read(Path(d, "wall.stl"))
+                V, F = np.unique(t.reshape(-1, 3), axis=0, return_inverse=True)
+                m = s.Mesh(V, F.reshape(-1, 3))
+                with self.subTest(thick):
+                    self.assertGreater(wall.mesh(1.2, .1).strays(wall), .1)                   # the test can see it
+                    self.assertLess(m.strays(wall), .01)
+                    self.assertEqual((m.open_edges(), m.pieces()), (0, 1))
+                    self.assertLess(look.names["wall"], 3000)
 
     def test_picture(self):
         from PIL import Image
@@ -238,6 +270,14 @@ class Example(unittest.TestCase):
             self.assertEqual({g["t"] for g in drawn}, {7, 6})                            # and two boxes, battery and board: nothing that only touches
             self.assertEqual(len(meshes), 4 + 2 * 3)
             np.testing.assert_allclose(robot.range.mean(1), 0, atol=1e-6)                 # the horns go on in the pose that was drawn
+            for q, meet in (((0, 0, 0, 0), False), ((30, 30, -30, 30), True), ((0, 30, -30, 0), True), ((-30, -30, 30, 30), False)):          # its legs can reach each other: the simulation knows it
+                p = mujoco.MjData(robot.model)
+                p.qpos[:] = robot.home
+                p.qpos[2] += .3
+                for name, deg in zip(("FL_hip", "FL_knee", "RL_hip", "RL_knee"), q):
+                    p.joint(name).qpos[0] = np.radians(deg)
+                mujoco.mj_forward(robot.model, p)
+                self.assertEqual({robot.model.body(robot.model.geom_bodyid[g]).name for c in p.contact[:p.ncon] for g in c.geom}, {"FL_shin", "RL_shin"} if meet else set(), q)
             Path(d, "sent").mkdir()                                                      # the folder that the person gets: whole, and without a path of this computer
             w.export_xml(robot, Path(d, "sent/robot.xml"))
             Path(d, "sent").rename(Path(d, "far"))
@@ -245,6 +285,17 @@ class Example(unittest.TestCase):
             self.assertNotIn(Path(d).name, text)
             self.assertEqual(mujoco.MjModel.from_xml_path(str(Path(d, "far/robot.xml"))).nmesh, 10)
             robot.spec.compile()                                                         # and the robot in memory still knows its own files
+
+
+    def test_a_copy_needs_no_path(self):
+        """What the person gets: parts.py with solid.py, print.md and servos.json next to it. The same servo, the same weight, and no word about a place on this computer."""
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("examples/pup/parts.py", "scripts/solid.py", "references/print.md", "references/servos.json"):
+                shutil.copy(SKILL / f, d)
+            r = subprocess.run([sys.executable, "-c", "import parts as p; print(p.s.__file__, p.m.grams, p.s.servo('SG90').grams)"], cwd=d, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr[-500:])
+            self.assertEqual(Path(r.stdout.split()[0]).parent.resolve(), Path(d).resolve())
+            self.assertEqual([float(x) for x in r.stdout.split()[1:]], [s.servo("MG90S").grams, s.servo("SG90").grams])
 
 
 class Texts(unittest.TestCase):

@@ -118,11 +118,13 @@ class Solid:
         n, A = m.normals()
         z = m.V[m.F][:, :, 2]
         facts = dict(file=str(path), size=np.ptp(m.V, axis=0).round(1).tolist(), triangles=len(m.F), open_edges=m.open_edges(), pieces=m.pieces(), cm3=round(m.volume() / 1000, 2),
-                     grams=round(self.grams(**print_like), 1), on_bed_mm2=round(A[(z.max(1) < .05) & (n[:, 2] < -.9)].sum()), hangs_mm2=round(A[(n[:, 2] < -.72) & (z.min(1) > .3)].sum()))
+                     grams=round(self.grams(**print_like), 1), on_bed_mm2=round(A[(z.max(1) < .05) & (n[:, 2] < -.9)].sum()),
+                     lifted_mm2=round(A[(n[:, 2] < -.999) & (z.min(1) > .05) & (z.max(1) < .35)].sum()), hangs_mm2=round(A[(n[:, 2] < -.72) & (z.min(1) > .3)].sum()))
         if not quiet:
             x, y, h = facts["size"]
             print(f"{path.name:<22}{x:6.1f} x {y:.1f} x {h:.1f} mm {facts['grams']:6.1f} g {facts['cm3']:7.2f} cm3 {len(m.F):7d} triangles, {facts['on_bed_mm2']} mm2 on the bed, {facts['hangs_mm2']} mm2 hang over"
                   + (f"  NOT CLOSED: {facts['open_edges']} open edges" if facts["open_edges"] else "") + (f"  {facts['pieces']} LOOSE PIECES" if facts["pieces"] > 1 else "")
+                  + (f"  NOT FLAT BELOW: {facts['lifted_mm2']} mm2 stay up to 0.3 mm above the bed. Cut the flat side last, after blend()" if facts["lifted_mm2"] > 5 else "")
                   + ("  TOO BIG for a bed of 220 x 220 x 250" if (np.sort([x, y]) > np.sort(BED[:2])).any() or h > BED[2] else ""))
         return facts
 
@@ -256,9 +258,13 @@ def _table(text, first, second):
     return out
 
 
+def _beside(name):
+    return next((p for p in (HERE.parent / "references" / name, HERE / name) if p.exists()), None)
+
+
 def sizes():
     """The two tables in references/print.md: {servo: numbers}, {horn: numbers}. The only place where they are written down."""
-    path = next((p for p in (HERE.parent / "references/print.md", HERE / "print.md") if p.exists()), None)
+    path = _beside("print.md")
     if path is None:
         raise FileNotFoundError("solid.py reads the servo sizes from print.md: keep it in ../references or next to solid.py")
     text, num = path.read_text(encoding="utf-8"), lambda c: [float(x) for x in re.findall(r"\d+(?:\.\d+)?", c)]
@@ -290,8 +296,8 @@ class Servo:
         self.mid = z["shaft"] - z["L"] / 2                          # x of the middle of the case
         self.bottom, self.top = -z["ear"], z["tip"] - z["ear"] + z["above"]
         self.low = self.top - (z["thick"] if self.small else 1.0)       # an arm lies in the limb, a round horn only 1 mm deep, to find the middle
-        known = HERE.parent / "references/servos.json"              # a copy without it: a usual weight
-        weights = {x["name"]: x["mass"] for x in json.loads(known.read_text(encoding="utf-8"))["servos"]} if known.exists() else {}
+        known = _beside("servos.json")                              # a copy without it: a usual weight
+        weights = {x["name"]: x["mass"] for x in json.loads(known.read_text(encoding="utf-8"))["servos"]} if known else {}
         self.grams = 1000 * weights.get(key, .0134 if self.small else .055)
 
     def _screws(self, r, slot, lo, hi):
@@ -390,6 +396,7 @@ class Mesh:
         return int((c > 1).sum() + (~np.isin(k, b * n + a)).sum())
 
     def pieces(self):
+        """How many separate parts. The inner skin of a hollow is none: seen from outside its volume is negative."""
         at = np.arange(len(self.V))
         while True:
             low = at[self.F].min(1)
@@ -397,8 +404,16 @@ class Mesh:
             np.minimum.at(new, self.F.ravel(), np.repeat(low, 3))
             new = new[new]
             if (new == at).all():
-                return len(np.unique(at[self.F]))
+                a, b, c = (self.V - self.V.mean(0))[self.F].transpose(1, 0, 2)
+                return int((np.bincount(at[self.F[:, 0]], np.einsum("ij,ij->i", a, np.cross(b, c))) > 0).sum())
             at = new
+
+    def strays(self, part, more_than=.25):
+        """Which share of the surface lies further than this (mm) from the part that was meshed? A wall thinner than about 1.7 steps gets grooves and holes."""
+        t = self.V[self.F]
+        off = np.max([np.abs(_chunks(part.f, x)) for x in (t.mean(1), *((t[:, i] + t[:, i - 1]) / 2 for i in range(3)))], 0)
+        area = self.normals()[1]
+        return float(area[off > more_than].sum() / area.sum())
 
     def cuts(self, start, way):
         """Where a line enters and leaves the part: distances from `start` along `way`. The width of a pocket, a hole, a wall: measure what will be printed."""
@@ -663,11 +678,14 @@ class Look:
         """For <asset>."""
         return "\n".join(f'<mesh name="{n}" file="{self.folder.name}/{n}.stl" scale=".001 .001 .001" inertia="exact"/>' for n in self.names)
 
-    def geom(self, name, part, grams, color="#e9c46a", step=1.2):
-        """A <geom> for the body that it moves with. The part must be drawn in the frame of that body, in mm. The same name twice is the same mesh."""
+    def geom(self, name, part, grams, color="#e9c46a", step=.8):
+        """A <geom> for the body that it moves with. The part must be drawn in the frame of that body, in mm. The same name twice is the same mesh. step: halved where a thin slanted wall would get grooves."""
         if name not in self.names:
             self.folder.mkdir(parents=True, exist_ok=True)
-            m = part.mesh(step, off=.1)
+            for fine in (step, step / 2):
+                m = part.mesh(fine, off=.1)
+                if m.strays(part) < .01:
+                    break
             m.write(self.folder / f"{name}.stl")
             self.names[name] = len(m.F)
         rgb = " ".join(f"{int(color[i:i + 2], 16) / 255:.3f}" for i in (1, 3, 5))

@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "scripts"))          # copied to another place? Then write the path of the skill's scripts folder here
+sys.path.insert(0, str(HERE.parent.parent / "scripts"))          # copied to another place? Put solid.py, print.md and servos.json next to this file
 import solid as s  # noqa: E402
 
 m = s.servo("MG90S")                     # after you have measured yours: s.servo("MG90S", ear=18.9, length=14.2)
@@ -81,7 +81,7 @@ if __name__ == "__main__":
                              ("shin_left_2x", shin, "+z"), ("shin_right_2x", shin.mirror(), "+z")):
         g[name.split("_")[0]] = part.save(out / f"{name}.stl", down=down)["grams"]
 
-    # ---- robot.xml: the same parts, their weights, and simple shapes that touch the floor
+    # ---- robot.xml: the same parts, their weights, and simple shapes that touch the floor and each other: a front leg can reach the rear one
     look = s.Look(HERE / "mesh")
     f = lambda *v: " ".join(f"{x / 1000:.5f}" for x in v)
     solid_box = lambda at, size, grams, color: f'<geom type="box" pos="{f(*at)}" size="{f(*(x / 2 for x in size))}" mass="{grams / 1000}" rgba="{color}" contype="0" conaffinity="0" group="2"/>'
@@ -101,6 +101,7 @@ if __name__ == "__main__":
   <geom type="capsule" group="3" fromto="0 {f(side * low)} 0 {f(knee_x, side * low, knee_z)}" size=".006" mass="0"/>
   <body name="{leg_name}_shin" pos="{f(knee_x, side * top, knee_z)}"><joint name="{leg_name}_knee" axis="0 1 0" range="{TRAVEL[0]} {TRAVEL[1]}"/>
     {look.geom("shin_" + lr, turned(shin, -BACK), g["shin"] + 1, GOLD)}
+    <geom type="capsule" group="3" fromto="0 {f(foot_y)} 0 {f(SHIN * math.sin(b), foot_y, -SHIN * math.cos(b))}" size=".005" mass="0"/>
     <geom type="sphere" group="3" pos="{f(SHIN * math.sin(b), foot_y, -SHIN * math.cos(b))}" size="{f(FOOT)}" mass="0"/>
   </body></body>''')
         motors += [f'<position name="{leg_name}_{j}" joint="{leg_name}_{j}" kp="1"/>' for j in ("hip", "knee")]
