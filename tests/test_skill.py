@@ -148,9 +148,10 @@ class Texts(unittest.TestCase):
                         if args[0] == "check":
                             self.assertTrue(list(Path(t).glob("*-check.png")))
                         if args[0] == "walk":
+                            left, = Path(t).glob("*-walk")
                             for f in ("robot.html", "controller.py", "parts.md", "report.md"):
-                                self.assertTrue(Path(t, "robot-walk", f).is_file(), f)
-                            self.assertTrue(list(Path(t, "robot-walk/arduino").glob("*/*.ino")))
+                                self.assertTrue((left / f).is_file(), f)
+                            self.assertTrue(list((left / "arduino").glob("*/*.ino")))
                         if args[0] == "exam":
                             self.assertRegex(out.lstrip().splitlines()[0], "WALK")                 # one agent cut the text and never saw a verdict in line 21
                             if not hasattr(w, "leave_page"):

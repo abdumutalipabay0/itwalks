@@ -5,7 +5,7 @@ The order of work, from [SKILL.md](../SKILL.md): `check`, `walk` with the batter
 | Command | Takes | Leaves |
 |---|---|---|
 | `check robot.xml --servo MG90S` | 1 s | a picture, feet, weight, legs that cut into each other |
-| `walk robot.xml --servo MG90S --power "4 AA NiMH"` | one to three minutes on four cores or more; on two threads of a busy laptop 2.5 minutes with 8 servos, 5 with 18 | the folder `robot-walk` |
+| `walk robot.xml --servo MG90S --power "4 AA NiMH"` | one to three minutes on four cores or more; on two threads of a busy laptop 2.5 minutes with 8 servos, 5 with 18 | a folder, `NAME-walk` or what `-o` says |
 | `exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o robot-exam` | 10 to 40 s | the verdict in the first line, a page and a video in `robot-exam` |
 | `motors robot.json` | about five minutes for four legs, longer for others | the weakest servo that walks |
 

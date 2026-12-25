@@ -21,7 +21,7 @@ Without uv: Python 3.11 or newer with `mujoco numpy pillow`. Below, `itwalks.py`
 ```bash
 itwalks.py servo MG90S                                         # 1 s: what it really lifts, and who measured that
 itwalks.py check robot.xml --servo MG90S                       # 1 s: a picture, feet, weight, legs that cut into each other
-itwalks.py walk robot.xml --servo MG90S --power "4 AA NiMH"    # 1 to 5 min: gait, exam, folder robot-walk
+itwalks.py walk robot.xml --servo MG90S --power "4 AA NiMH"    # 1 to 5 min: gait, exam, a folder with all of it
 ```
 
 1. **Body first.** A `robot.xml`, a URDF, or our short [robot.json](references/robot-json.md), the quickest to write. Give servos, battery and boards their real weight. In a step one foot carries up to half of the
