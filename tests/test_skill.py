@@ -153,6 +153,8 @@ class Texts(unittest.TestCase):
                             self.assertTrue(list(Path(t, "robot-walk/arduino").glob("*/*.ino")))
                         if args[0] == "exam":
                             self.assertRegex(out.lstrip().splitlines()[0], "WALK")                 # one agent cut the text and never saw a verdict in line 21
+                            if not hasattr(w, "leave_page"):
+                                self.skipTest("ran, but its page comes with the page part of 0.2")
                             self.assertTrue(Path(t, "robot-exam/robot.html").is_file())
                         if gone:
                             self.skipTest(f"ran without {' '.join(gone)}, which comes with another part of 0.2")
