@@ -302,7 +302,7 @@ class Texts(unittest.TestCase):
     def test_the_lines_at_the_top_run(self):
         """The first lines that an agent copies out of solid.py."""
         lines = [line[4:] for line in s.__doc__.splitlines() if line.startswith("    ")]
-        code = "\n".join(lines).replace("/path/to/skills/itwalks/scripts", str(SKILL / "scripts"))
+        code = "\n".join(lines).replace("/path/to/skills/itwalks/scripts", (SKILL / "scripts").as_posix())
         with tempfile.TemporaryDirectory() as d:
             r = subprocess.run([sys.executable, "-c", code], cwd=d, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr[-500:])

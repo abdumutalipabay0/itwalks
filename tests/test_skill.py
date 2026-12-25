@@ -171,7 +171,7 @@ class Texts(unittest.TestCase):
                         self.assertIn(code, (0, 1) if args[0] in ("walk", "exam") else (0,), err[-300:])
                         self.assertTrue(out)
                         if args[0] == "check":
-                            self.assertTrue(list(Path(t).glob("*-check.png")))
+                            self.assertEqual(bool(list(Path(t).glob("*-check.png"))), not w.NO_GRAPHICS, out)
                         if args[0] == "walk":
                             left, = Path(t).glob("*-walk")
                             for f in ("robot.html", "controller.py", "parts.md", "report.md"):

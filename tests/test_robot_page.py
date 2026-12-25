@@ -219,9 +219,9 @@ class Page(unittest.TestCase):
     def test_the_film(self):
         r = stranger(self.dir)
         try:
-            mujoco.Renderer(r.model, 48, 64).close()
-        except Exception as e:
-            self.skipTest(f"no graphics here: {e}")
+            w.canvas(r.model, 48, 64).close()
+        except w.NoGraphics as e:
+            self.skipTest(str(e))
         for res, fall in ((result(), None), (result("DOES NOT WALK", walked=6, problems=["It falls."]), self.fall(r))):
             with self.subTest(res["verdict"]):
                 film = w.leave_page(self.dir, r, tape(r, 10), res, fall)["video"]

@@ -389,7 +389,7 @@ class Setup(Compiled):
             code, out, err = run("check", r.source, "--servo", "MG90S", "-o", f"{t}/new/folder")
             self.assertEqual(code, 0, err)
             self.assertIn(says, out)
-            self.assertEqual(sorted(f.name for f in Path(t, "new/folder").iterdir()), [f"{Path(t).name}-check.png", f"{Path(t).name}-horns.png"])
+            self.assertEqual(sorted(f.name for f in Path(t, "new/folder").iterdir()), [] if w.NO_GRAPHICS else [f"{Path(t).name}-check.png", f"{Path(t).name}-horns.png"])
         self.assertEqual(w.horns(even), "")
         self.assertFalse(any("mid" in j for j in w.build_view(even)["joints"]))
         for name in BUILT_IN:

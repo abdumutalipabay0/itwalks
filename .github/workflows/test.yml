@@ -30,7 +30,9 @@ jobs:
         run: python skills/itwalks/scripts/itwalks.py check crab -o "$RUNNER_TEMP"
       - name: A graphics library, for the tests that look at pictures
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri
+        run: |
+          sudo apt-get update && sudo apt-get install -y libegl1 libgl1-mesa-dri
+          python skills/itwalks/scripts/itwalks.py check crab -o "$RUNNER_TEMP/now.png" && test -s "$RUNNER_TEMP/now.png"
       - name: Tests
         shell: bash
         working-directory: tests

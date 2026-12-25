@@ -475,7 +475,7 @@ class Commands(unittest.TestCase):
     def test_no_traceback_and_no_old_film(self):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(run("check", "dog", "-o", f"{t}/a/b")[0], 0)
-            self.assertTrue(Path(t, "a/b/dog-check.png").is_file())
+            self.assertEqual(Path(t, "a/b/dog-check.png").is_file(), not w.NO_GRAPHICS)
             for args in (("--seed", "-1"), ("--threads", "-1"), ("--threads", "0"), ("--walks", "0")):
                 with self.assertRaises(SystemExit) as e:
                     run("walk", "dog", *args)
