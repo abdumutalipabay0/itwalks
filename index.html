@@ -1,55 +1,70 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>itwalks: describe a robot, and it walks</title>
-<meta name="description" content="Describe a legged robot. A minute later it walks in simulation, and you know which servos to buy. Free and open source, runs on a laptop.">
-<meta property="og:title" content="Describe a robot. A minute later, it walks."><meta property="og:description" content="Find out if your robot walks, and which servos it needs, before you build it.">
-<meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/social.png"><meta property="og:url" content="https://abdumutalipabay0.github.io/itwalks/"><meta name="twitter:card" content="summary_large_image">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>itwalks: say what robot you want, and it learns to walk</title>
+<script>/* links that were shared before the calculator moved */if(/^#(ask|walk|race)\b/.test(location.hash))location.replace("lab.html"+location.hash)</script>
+<meta name="description" content="Say what robot you want. Your coding agent draws it, itwalks teaches it to walk in a simulation and examines it. You get a 3D page, print files, the program and a shopping list. Free and open source.">
+<meta name="theme-color" content="#e9edf1" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#14171c" media="(prefers-color-scheme:dark)">
+<meta property="og:type" content="website"><meta property="og:url" content="https://abdumutalipabay0.github.io/itwalks/"><meta property="og:title" content="Say what robot you want">
+<meta property="og:description" content="Your coding agent draws it, itwalks teaches it to walk. See robots that were made from one message each.">
+<meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="An orange robot cat with pointed ears and a raised tail, in a simulation."><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light;--hot:#e4572e;--ink:#17191f;--paper:#fff;--dim:#59606d;--line:#d9dde3}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
-a{color:inherit;text-underline-offset:3px}a:hover{text-decoration-thickness:2px}
-.band{padding:clamp(28px,4.5vw,68px) max(5vw,16px)}.in{max-width:1180px;margin:auto}
-h1,h2{font-stretch:112%;font-weight:800;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
-h1{font-size:clamp(34px,5.6vw,68px);max-width:18ch}h2{font-size:clamp(26px,3.2vw,40px);max-width:20ch;margin-bottom:18px}
-p{max-width:62ch;margin:0 0 16px}
-#top{background:var(--hot);padding-bottom:26px}
-nav{display:flex;justify-content:space-between;align-items:center;font-weight:700;margin-bottom:clamp(24px,4vw,52px)}
-#lead{display:flex;flex-wrap:wrap;gap:20px 48px;align-items:end;justify-content:space-between}#lead p{max-width:40ch;margin:0;font-size:19px;font-weight:500}
-.btn{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:10px;background:var(--ink);color:#fff;font:inherit;font-weight:700;text-decoration:none;border:0;cursor:pointer}
-.btn:hover{background:#000}:focus-visible{outline:3px solid #1d4ed8;outline-offset:3px}
-#tabs{display:flex;gap:8px;overflow-x:auto;background:var(--hot);padding:0 max(5vw,16px) 16px}
-#tabs button{flex:none;min-height:44px;padding:0 16px;border-radius:10px;border:2px solid var(--ink);background:none;color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
-#tabs button:hover{background:rgba(23,25,31,.1)}#tabs [aria-selected=true],#tabs [aria-selected=true]:hover{background:var(--ink);color:#fff}
-iframe{display:block;width:100%;height:clamp(440px,66vh,720px);border:0;background:#e9edf1}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:28px 64px;align-items:center}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:9px 6px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:500}td:nth-child(n+2),th:nth-child(n+2){text-align:right}
-tr.no{color:var(--dim)}tr.pick td{font-weight:800;border-bottom-color:var(--hot);border-top:2px solid var(--hot)}
-#get{background:var(--ink);color:#fff}pre{background:#000;border-radius:12px;padding:18px;margin:0 0 12px;overflow-x:auto;font:15px/1.5 ui-monospace,Menlo,monospace}#get .btn{background:var(--hot);color:var(--ink)}#get .btn:hover{background:#ff6b40}
-footer{color:var(--dim);font-size:15px}
-</style></head><body>
-<header id="top" class="band"><div class="in"><nav><span>itwalks</span><a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a></nav>
-<div id="lead"><h1>Describe a robot.<br>A minute later, it walks.</h1><p>Find out whether your robot walks, and which servos it needs, before you print a part. Free, on your own laptop.</p></div></div></header>
-<div id="tabs" role="tablist" aria-label="Robots"></div>
-<iframe id="stage" title="3D view of the chosen robot, walking" src="race.html"></iframe>
+<link rel="stylesheet" href="front.css">
+</head><body>
+<header><a id="home" href="./"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4572e"/><path d="M7 25l4-8-2-6h14l-2 6 4 8" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>itwalks</a><nav><a href="lab.html">Calculator</a><a href="servos.html">Servo table</a><a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a></nav></header>
 <main>
-<section class="band"><div class="in two"><div><h2>Which servo should you buy?</h2>
-<p>Every servo has its own weight, strength and speed, so every servo gets its own gait. Here is a 22 cm dog with twelve joints. The two weakest servos cannot move it.</p>
-<p>A servo that works too hard burns out, so a gait that leans on one for more than about a third of its strength is marked down.</p></div>
-<table><thead><tr><th>Servo</th><th>Speed</th><th>Hottest</th></tr></thead><tbody>
-<tr class="no"><td>SG90</td><td>stands still</td><td>32%</td></tr><tr class="no"><td>MG90S</td><td>stands still</td><td>22%</td></tr>
-<tr class="pick"><td>XL330-M288, smallest that works</td><td>0.11 m/s</td><td>34%</td></tr><tr><td>MG996R</td><td>0.25 m/s</td><td>23%</td></tr><tr><td>XL430-W250</td><td>0.35 m/s</td><td>24%</td></tr><tr><td>STS3215</td><td>0.44 m/s</td><td>29%</td></tr><tr><td>DS3218</td><td>0.45 m/s</td><td>25%</td></tr></tbody></table></div></section>
-<section class="band" id="get"><div class="in two"><div><h2>Ask your agent for one</h2><p>Install the skill, then say: “Design a robot spider on MG90S servos and make it walk.” You get a 3D page like the ones above, a report and an Arduino sketch.</p></div>
-<div><pre id="cmd">npx skills add abdumutalipabay0/itwalks</pre><button class="btn" id="copy">Copy</button></div></div></section>
-<section class="band"><div class="in two"><h2>It is a simulation, and nobody has built one yet</h2><div><p>Each robot is tested in 100 changed worlds: slippery floors, other weights, weak motors, late signals, loose gears. That earns a prototype, not a guarantee.</p>
-<p>Humanoids do not work, and it does not do wheels, drones or arms. If you build a robot from it, <a href="https://github.com/abdumutalipabay0/itwalks/issues">tell us whether it walked</a>.</p></div></div></section>
+<div id="robots">
+<section id="say">
+<h1>Say what robot you want.</h1>
+<p class="lead">Your coding agent draws it, itwalks teaches it to walk.</p>
+<div id="install"><code>npx skills add abdumutalipabay0/itwalks</code><button type="button">Copy</button></div>
+<p id="then">Then tell your agent: “Make me a robot …” and say what it should be.</p>
+<p class="small">A free skill for Claude Code and other coding agents. It runs on your own computer.</p>
+<p class="small" id="ours"><b>All simulated. Nobody has built one yet.</b> Every robot here came out of one message. The messages are ours, as a test; a fresh agent with this skill did the rest (the one with the cat was also told to use our library for printed parts). “100 of 100 worlds”: so many different simulated test worlds it walked through. Prices are what the agent found or guessed, before shipping.</p>
+</section>
+<!-- robots -->
+<article class="first"><a class="stage" href="robots/cat/index.html" data-film="robots/cat/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/cat/still-dark.webp"><img src="robots/cat/still.webp" width="960" height="720" alt="Robot cat, walking in the simulation" fetchpriority="high"></picture><span class="open">Open in 3D</span></a>
+<blockquote>Can you make me a walking robot cat, about hand-sized? I have a 3D printer and eight MG90S.</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 100 of 100 worlds</span> <span>8 MG90S</span> <span>47 euros plus servos</span> <span>designed in 18 minutes</span></span></p>
+<p class="mind">It cannot turn. With weak copies of the servo it walked in only 24 of 40 worlds. The prices are its agent&#x27;s guess.</p></article>
+<article><a class="stage" href="robots/crab/index.html" data-film="robots/crab/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/crab/still-dark.webp"><img src="robots/crab/still.webp" width="960" height="720" alt="Kitchen crab, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>Make me a little robot crab that scuttles sideways across the kitchen table. I have a 3D printer and maybe 70 dollars.</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 100 of 100 worlds</span> <span>12 SG90</span> <span>70 dollars</span> <span>designed in 43 minutes</span></span></p>
+<p class="mind">It cannot turn, that would take six more servos. It needs good NiMH cells and does not see the edge of the table.</p></article>
+<article><a class="stage" href="robots/dino/index.html" data-film="robots/dino/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/dino/still-dark.webp"><img src="robots/dino/still.webp" width="960" height="720" alt="Dinosaur, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>My son turns 8 and loves dinosaurs. Can we build a small one that walks on two legs? I have an Arduino Nano and some MG90S servos at home.</blockquote>
+<p class="facts"><span><span><b class="look">Walks, with problems</b>, 100 of 100 worlds</span> <span>4 MG90S</span> <span>41 dollars plus servos</span> <span>designed in 29 minutes</span></span></p>
+<p class="mind">Flat floors only: over bumps of 6 mm it walked in 34 of 40 worlds, and we ask for 36. It turns slowly. Carpet and getting up after a fall were not tested.</p></article>
+<article><a class="stage" href="robots/turtle/index.html" data-film="robots/turtle/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/turtle/still-dark.webp"><img src="robots/turtle/still.webp" width="960" height="720" alt="Classroom turtle, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>A slow robot turtle for my classroom please. It should survive kids and run on normal AA batteries. 60 dollars, we have a printer at school.</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 100 of 100 worlds</span> <span>8 MG90S</span> <span>58 dollars</span> <span>designed in 32 minutes</span></span></p>
+<p class="mind">3 to 20 minutes of walking on one set of normal AA. Drops could not be tested.</p></article>
+<article><a class="stage" href="robots/dog/index.html" data-film="robots/dog/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/dog/still-dark.webp"><img src="robots/dog/still.webp" width="960" height="720" alt="Robot dog, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>I want a robot dog with 12 servos, controlled by an ESP32, under 100 dollars all in. What do I need and can you make it walk?</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 99 of 100 worlds</span> <span>12 MG90S</span> <span>93 dollars</span> <span>designed in 64 minutes</span></span></p>
+<p class="mind">Weak copies of the servo are the big risk: at half strength it walked in only 22 of 40 worlds. On 6 mm bumps it is a close call. It cannot step sideways or carry more than about 50 g.</p></article>
+<article><a class="stage" href="robots/spider/index.html" data-film="robots/spider/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/spider/still-dark.webp"><img src="robots/spider/still.webp" width="960" height="720" alt="Creepy spider, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>Build me a hand-sized robot spider with eight legs that looks creepy when it walks. Up to 120 dollars.</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 100 of 100 worlds</span> <span>16 SG90</span> <span>117 dollars</span> <span>designed in 38 minutes</span></span></p>
+<p class="mind">It runs, freezes and feels ahead with its front legs. A little more than a spread hand: 22 by 17 cm.</p></article>
+<article><a class="stage" href="robots/cola/index.html" data-film="robots/cola/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/cola/still-dark.webp"><img src="robots/cola/still.webp" width="960" height="720" alt="Cola carrier, walking in the simulation" loading="lazy"></picture><span class="open">Open in 3D</span></a>
+<blockquote>I want a six-legged robot that brings a full can of cola (355 ml) from one end of my desk to the other. Budget 150 euros, ESP32 would be nice.</blockquote>
+<p class="facts"><span><span><b>Walks</b>, 100 of 100 worlds</span> <span>12 MG996R</span> <span>144 to 187 euros</span> <span>designed in 21 minutes</span></span></p>
+<p class="mind">144 euros needs servos at 4.50 each and a simple charger. It counts seconds and does not see the edge of the desk.</p></article>
+<!-- /robots -->
+</div>
+<dl id="rest">
+<div><dt>What you get</dt><dd>
+<p>A folder. In it the robot in 3D to turn around, a video for your friends, files for the 3D printer with a small test piece, the program for the board, and a shopping list with a sum. Then the first three steps: test one servo, print one piece, build one leg.</p>
+<p>Look into <a href="https://github.com/abdumutalipabay0/itwalks/tree/main/gallery/crab/folder">the folder of the crab</a>, as its agent handed it over.</p></dd></div>
+<div><dt>What the exam does</dt><dd>
+<p>A walk that works once in a perfect world is worth little. So every robot is sent through 100 worlds it has not seen: slippery floors, up to 20% more or less weight, servos at 70 to 100% of their strength, late commands, loose gears and a nudge, all at once. The answer is <b>walks</b>, <b>walks, with problems</b> or <b>does not walk</b>, and what to change.</p></dd></div>
+<div><dt>What it is not</dt><dd>
+<p>Proof. All of this is a simulation, and nobody has built one of these robots yet. Plastic bends, cables pull, cheap servos are weaker than the shop says. A robot that walks here is worth a prototype, not a promise. If you build one, <a href="https://github.com/abdumutalipabay0/itwalks/issues/new?template=i-built-one.md">tell us</a>, also if it falls.</p>
+<p>Its verdict can be wrong. Version 0.1 judged 14 robots that people had built and was right about 8, no better than always saying “it walks”; a coding agent without itwalks was right about 11 to 13. Version 0.2 has no result yet. <a href="known.html">The test, misses included</a>.</p></dd></div>
+<div><dt>Only a question?</dt><dd>
+<p>Whether your servos will carry a robot of two kilograms, and on which battery, the <a href="lab.html">calculator</a> answers in the browser, without an agent.</p></dd></div>
+</dl>
 </main>
-<footer class="band"><div class="in">MIT license. Physics by <a href="https://github.com/google-deepmind/mujoco">MuJoCo</a>. Go2 model by Unitree Robotics, from <a href="https://github.com/google-deepmind/mujoco_menagerie">MuJoCo Menagerie</a> (<a href="robots/go2-LICENSE.txt">license</a>).</div></footer>
-<script>{
-const R=[["The race","race.html"],["One dog learning","practice.html"],["Crab","robots/crab.html"],["Spider","robots/spider.html"],["Hexapod","robots/hexapod.html"],["Lizard","robots/lizard.html"],["Dog","robots/dog.html"],["Biped","robots/biped.html"],["Unitree Go2 (10 MB)","robots/go2.html"]],tabs=document.getElementById('tabs'),stage=document.getElementById('stage');
-R.forEach(([n,u],i)=>{const b=document.createElement('button');b.textContent=n;b.role='tab';b.setAttribute('aria-selected',i==0);b.onclick=()=>{for(const x of tabs.children)x.setAttribute('aria-selected',x==b);stage.contentWindow.location.replace(u)};tabs.append(b)});
-const c=document.getElementById('copy');c.onclick=async()=>{try{await navigator.clipboard.writeText(document.getElementById('cmd').textContent);c.textContent='Copied'}catch{getSelection().selectAllChildren(document.getElementById('cmd'));c.textContent='Selected, press copy'}setTimeout(()=>c.textContent='Copy',1800)};
-}</script></body></html>
+<footer>Free and open source, MIT license: <a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a>. Physics by <a href="https://github.com/google-deepmind/mujoco">MuJoCo</a>. This page sends nothing anywhere.</footer>
+<script src="front.js"></script>
+</body></html>

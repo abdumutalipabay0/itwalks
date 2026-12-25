@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>What cheap servos really lift: a table with sources | itwalks</title>
+<meta name="description" content="Listed and measured strength of 69 hobby servos for walking robots, with a link for each number.">
+<meta name="theme-color" content="#e9edf1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="pages.css"><link rel="modulepreload" href="pages.js">
+</head><body>
+<header><a id="home" href="./"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4572e"/><path d="M7 25l4-8-2-6h14l-2 6 4 8" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>itwalks</a><nav style="display:contents"><a href="lab.html">Calculator</a><a href="servos.html" aria-current="page">Servo table</a><a href="test-your-servo.html">Test your servo</a><a href="known.html">Is it right?</a></nav></header>
+<main id="servos">
+<h1>What cheap servos really lift</h1>
+<p class="lead">Shops list how strong a servo is. Some people put servos on a scale and looked. In <a href="https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/">one test of 16</a>, the middle one gave 74% of its listing. This table shows both numbers, where each comes from, and which one we count with.</p>
+<div id="find"><label for="q">Find a servo</label><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="MG996R, 20kg, 1.9 Nm"><p id="findSays" class="small" role="status"></p></div>
+<div class="card rows"><table><thead><tr>
+<th scope="col"><button type="button" data-by="name">Servo</button></th><th scope="col" class="num"><button type="button" data-by="claimed">Listed, kg cm</button></th><th scope="col" class="num"><button type="button" data-by="measured">Measured, kg cm</button></th><th scope="col" class="num"><button type="button" data-by="torque">We count, kg cm</button></th><th scope="col" class="num"><button type="button" data-by="amps">Amps, blocked</button></th><th scope="col" class="num"><button type="button" data-by="mass">Weight</button></th><th scope="col"><button type="button" data-by="class">Size</button></th><th scope="col"><span class="small">Use it</span></th>
+</tr></thead><tbody></tbody></table></div>
+<section class="card"><h2>How to read it</h2>
+<p><b>kg cm</b> is the strength of a servo. 10 kg cm means: with an arm of 1 cm it can just hold 10 kg, with an arm of 10 cm 1 kg. "kg/cm" in shops means the same.</p>
+<p><span class="tag good">measured</span> somebody tested this servo. Mostly it is one copy, and copies differ. <span class="tag warn">measured on a similar one</span> we use the test of a servo that is built alike. <span class="tag warn">our estimate</span> nobody tested it, and the listing is too good to be true or tests of its brothers say so: we worked out a lower number. <span class="tag">listed only</span> we found no test that says how it was done, so it may be weaker.</p>
+<p><b>Amps, blocked</b> is what one servo draws when it pushes and cannot move. A walking robot needs less, a robot that falls or gets stuck needs this for a moment.</p>
+<p>Is yours weaker? <a href="test-your-servo.html">Test it with a water bottle</a> and tell us. All tests we found, one per row: <a href="https://github.com/abdumutalipabay0/itwalks/blob/main/validation/servos-measured.csv">servos-measured.csv</a>.</p></section>
+<noscript><p>The table needs JavaScript. The same numbers are in <a href="https://github.com/abdumutalipabay0/itwalks/blob/main/skills/itwalks/references/servos.md">servos.md</a>.</p></noscript>
+</main>
+<footer>itwalks is a simulation, and nobody has built a robot from it yet. Free and open source: <a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a>. This page sends nothing anywhere.</footer>
+<script type="module">
+import {amps, askLink, h, inKg, kg, listingOf, load, out, short, sourceOf} from './pages.js'
+const $ = q => document.querySelector(q), body = $('tbody')
+const TAG = {measured: ['good', 'measured'], similar: ['warn', 'measured on a similar one'], estimate: ['warn', 'our estimate'], listed: ['', 'listed only']}, WHAT = {torque: 'strength', claimed: 'listed strength', measured: 'measured strength', lift: 'what it can move', speed: 'speed', mass: 'weight', size: 'size', volts: 'volts', stall_amps: 'amps when blocked', idle: 'amps while turning', rated: 'lasting load', copies: 'copies', holds: 'what it holds', volts_min: 'least volts', volts_max: 'most volts', at: 'other volts', spline: 'shaft teeth', also: 'other names', notes: 'the note'}
+const CLASS = c => ({'9g': '9 g type', mini: 'mini', standard: 'standard', large: 'larger than standard'})[c] ?? 'serial bus'
+const value = {name: s => s.name.toLowerCase(), claimed: s => s.claimed, measured: s => s.measured, torque: s => s.lift ?? s.torque, amps: s => amps(s).amps, mass: s => s.mass, class: s => CLASS(s.class) + String(1e3 + s.mass * 1000)}
+let servos = [], by = 'torque', up = true, hits = null, open = new Set(), asked = 0, lost = ''      // lost: why there is no table
+
+const linked = (x, text) => x?.url ? out(x.url, text) : text
+function row(s, first) {
+  const a = amps(s), [tone, tag] = TAG[s.basis], at = `${s.volts} V`, seen = s.measured && sourceOf(s, 'measured')
+  const strong = h('td', {class: 'num', 'data-label': 'We count, kg cm'}, h('b', {}, kg(s.lift ?? s.torque)), s.lift && h('small', {}, `${kg(s.torque)} for heat`))
+  const measured = h('td', {class: 'num', 'data-label': 'Measured, kg cm'}, s.measured ? linked(seen, kg(s.measured)) : '-', s.measured && h('small', {}, `${Math.round(s.measured / s.claimed * 100)}% of the listing`), s.measured && h('small', {}, s.copies ? s.copies === 1 ? '1 copy' : `${s.copies} copies` : 'copies not said'))
+  const id = 'from-' + s.name, more = h('button', {type: 'button', class: 'srcs', 'aria-expanded': String(open.has(s.name)), 'aria-controls': id, onclick() { open.has(s.name) ? open.delete(s.name) : open.add(s.name); show(); document.getElementById('b-' + s.name)?.focus() }, id: 'b-' + s.name}, open.has(s.name) ? 'Hide sources' : 'All sources')
+  const line = h('tr', {class: open.has(s.name) ? 'open' : null},
+    h('th', {scope: 'row'}, s.name + ' ', h('span', {class: 'tag ' + tone}, tag), h('small', {}, `At ${at}. ${inKg(s.notes)} `, more)),
+    h('td', {class: 'num', 'data-label': 'Listed, kg cm'}, linked(listingOf(s), kg(s.claimed))), measured, strong,
+    h('td', {class: 'num', 'data-label': 'Amps, blocked'}, a.why === 'estimate' ? short(a.amps) : linked(sourceOf(s, 'stall_amps'), String(s.stall_amps)), a.why !== 'given' && h('small', {}, a.why === 'estimate' ? 'estimate' : `we count ${a.amps.toFixed(1)}`)),
+    h('td', {class: 'num', 'data-label': 'Weight'}, linked(sourceOf(s, 'mass'), `${Math.round(s.mass * 1000)} g`), sourceOf(s, 'mass')?.basis === 'estimate' && h('small', {}, 'estimate')),
+    h('td', {'data-label': 'Size'}, CLASS(s.class), h('small', {}, s.size.map(v => Math.round(v)).join(' x ') + ' mm')),
+    h('td', {class: 'act'}, h('a', {class: first ? 'button go' : 'button', href: askLink(s.name, location.hash), 'aria-label': `Use the ${s.name}`}, 'Use this one')))
+  if (!open.has(s.name)) return [line]
+  return [line, h('tr', {class: 'from', id}, h('td', {colSpan: 8}, h('ul', {}, s.sources.map(x => h('li', {}, h('b', {}, x.what.map(w => WHAT[w] || w).join(', ')), `, ${x.basis}. ${inKg(x.read)} `, x.url && out(x.url, 'Source'))))))]
+}
+function show() {
+  let list
+  if (hits) list = hits.map(n => servos.find(s => s.name === n)).filter(Boolean)
+  else list = [...servos].sort((a, b) => { const x = value[by](a), y = value[by](b); return x == null ? y == null ? 0 : 1 : y == null ? -1 : (x < y ? -1 : x > y ? 1 : 0) * (up ? 1 : -1) })       // no number: always last
+  for (const b of document.querySelectorAll('[data-by]')) { const th = b.closest('th'); !hits && b.dataset.by === by ? th.setAttribute('aria-sort', up ? 'ascending' : 'descending') : th.removeAttribute('aria-sort') }
+  body.replaceChildren(...list.flatMap((s, i) => row(s, hits && i === 0)))
+}
+for (const b of document.querySelectorAll('[data-by]')) b.onclick = () => { up = by === b.dataset.by && !hits ? !up : b.dataset.by === 'name' || b.dataset.by === 'class' || b.dataset.by === 'mass'; by = b.dataset.by; if (hits) { hits = null; $('#q').value = ''; $('#findSays').textContent = '' } show() }
+
+/** The same search as in the tool, so that "20kg" and "mg 996r" work here too. */
+async function find() {
+  const text = $('#q').value.trim(), mine = ++asked, says = $('#findSays')
+  if (lost) { says.textContent = lost; return }
+  if (!text) { hits = null; says.textContent = ''; return show() }
+  const {findServo} = await import('./engine.js')
+  if (mine !== asked || lost) return
+  let found = []
+  try { found = findServo(text) } catch (e) { hits = null; says.textContent = e.message; return show() }
+  const own = found.find(x => x.why === 'number')?.servo.torque, about = (v, by) => v && Math.abs(v / own - 1) <= by
+  const names = own ? servos.filter(s => about(s.claimed, .12) || about(s.lift ?? s.torque, .12)).map(s => s.name) : found.filter(x => typeof x.servo === 'string').map(x => x.name)      // who types 20kg has read it in a shop
+  hits = names.length ? names : found[0]?.why === 'test' && found[0].servo.name && servos.some(s => s.name === found[0].name) ? [found[0].name] : null
+  says.textContent = own ? hits ? `Sold as about ${kg(own)} kg cm, or really that strong. Compare the two numbers.` : `None here is sold as about ${kg(own)} kg cm or that strong.`
+    : found[0]?.why === 'test' ? found[0].says : hits ? '' : 'Not in the table. Test one and tell us, or search by strength, like 20kg.'
+  show()
+}
+$('#q').oninput = find
+addEventListener('hashchange', show)
+try { servos = (await load('servos.json')).servos; show(); if ($('#q').value) find() } catch (e) { $('#findSays').textContent = lost = `The table did not load (${e.message}). Reload the page to try again.` }
+</script>
+</body></html>

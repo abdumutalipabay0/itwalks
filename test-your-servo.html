@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Test your servo with a water bottle | itwalks</title>
+<meta name="description" content="One page: a stick, a bottle, three lifts. Find out how strong your hobby servo really is before you buy twelve of them.">
+<meta name="theme-color" content="#e9edf1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="pages.css"><link rel="modulepreload" href="pages.js">
+</head><body>
+<header><a id="home" href="./"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#e4572e"/><path d="M7 25l4-8-2-6h14l-2 6 4 8" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>itwalks</a><nav style="display:contents"><a href="lab.html">Calculator</a><a href="servos.html">Servo table</a><a href="test-your-servo.html" aria-current="page">Test your servo</a><a href="known.html">Is it right?</a></nav></header>
+<main>
+<h1>Test your servo with a water bottle</h1>
+<p class="lead">Some copies lift a third of what their label promises. Before you buy eight or twelve, buy one and see what it lifts. Allow about 20 minutes. <a class="screen narrow" href="#numbers">Already done it?</a></p>
+<div class="sheet">
+<div class="card">
+<h2>You need</h2>
+<ul><li>the servo, and the supply it will get in the robot</li><li>something that moves it: a servo tester, or an Arduino with the example "Sweep"</li><li>a light, stiff stick (15 to 25 cm), a clamp, a bottle with a string, a ruler, a kitchen scale</li><li>a multimeter for volts, if you have one</li></ul>
+<h2>First, so that nothing breaks</h2>
+<ul><li>Feed the servo from its own supply, not from the 5 V pin of the Arduino. Connect the two minus wires (GND).</li><li>Never give it more volts than its data sheet allows.</li><li>Hang the bottle low, over a towel. Keep fingers and face away from the stick.</li><li><b>Do not let it push against a weight it cannot lift for more than a second or two.</b> Then switch it off and let it cool. If it smells or is too hot to touch, stop.</li></ul>
+<h2>The test</h2>
+<svg viewBox="0 0 470 150" role="img" aria-label="A servo clamped to the edge of a table lifts a stick with a bottle on a string, from a little below level to above level"><g fill="none" stroke="#1b1f27" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 62h118v12H10zM30 74v68" fill="#e9edf1"/><rect x="82" y="34" width="54" height="28" rx="3" fill="#1b1f27"/><path d="M130 48L392 78" stroke="#c2410c" stroke-width="5"/><path d="M130 48L392 18" stroke="#c2410c" stroke-width="2" stroke-dasharray="6 6"/><circle cx="130" cy="48" r="5" fill="#fff"/><path d="M330 71v22M322 93h16v7l6 7v32h-28v-32l6-7z" fill="#fff"/><path d="M317 118h26" stroke="#5f6673"/><path d="M130 136h200M130 131v10M330 131v10" stroke-width="1.5"/></g><g font-size="13" fill="#1b1f27" font-family="ui-sans-serif,system-ui,sans-serif"><text x="138" y="129">distance, here 10 cm</text><text x="400" y="22">up</text><text x="400" y="84">start</text></g></svg>
+<ol>
+<li>Weigh the stick and measure it. Screw it to the horn. Mark the distance on it, <b>measured from the middle of the shaft</b>.</li>
+<li>Clamp the servo to the edge of a table. The stick points away from the table and starts a little below level. The servo should move it to a little above level, and back.</li>
+<li>Hang the bottle at the mark, with about half of "should lift". Add water until the servo no longer gets it past level.</li>
+<li>The heaviest it still lifted counts. Weigh it: bottle, water and string together.</li>
+<li>Do that three times, with a pause of a minute. If you can, read the volts at the servo's plug while it lifts.</li></ol>
+<table id="guide"><thead><tr><th scope="col">Servo</th><th scope="col">Distance</th><th scope="col">Should lift about</th></tr></thead><tbody></tbody></table>
+<div class="write"><table><tbody><tr><td>Servo</td><td>Shop, month</td><td>Volts at the plug</td></tr><tr><td>1st try, g</td><td>2nd try, g</td><td>3rd try, g</td></tr><tr><td>Distance, cm</td><td>Stick, g</td><td>Stick, cm</td></tr></tbody></table></div>
+<h2>What it means</h2>
+<p>Heaviest weight in grams x distance in cm / 1000 = <b>kg cm</b>, the number in the shop. The stick pulls too: add its grams x its length in cm / 2000. Example: 600 g at 10 cm, stick of 8 g and 20 cm: 6 + 0.08 = 6.1 kg cm.</p>
+<p>Under 60% of the number you expected? Test a second one before you build with them.</p>
+<p class="write">Then tell us, also if it is weak: abdumutalipabay0.github.io/itwalks/test-your-servo.html</p>
+</div>
+<form id="numbers" class="card calc" autocomplete="off"><h2>Your numbers</h2>
+<div class="fields">
+<div><label for="servo">Servo</label><input id="servo" list="names" placeholder="MG996R" maxlength="40"><datalist id="names"></datalist></div>
+<div class="two"><label for="g1">1st try, g</label><input id="g1" inputmode="decimal" placeholder="620"></div><div class="two"><label for="g2">2nd, g</label><input id="g2" inputmode="decimal"></div><div class="two"><label for="g3">3rd, g</label><input id="g3" inputmode="decimal"></div>
+<div class="two"><label for="arm">Distance, cm</label><input id="arm" inputmode="decimal" placeholder="10"></div><div class="two"><label for="sg">Stick, g</label><input id="sg" inputmode="decimal" placeholder="8"></div><div class="two"><label for="sl">Stick, cm</label><input id="sl" inputmode="decimal" placeholder="20"></div>
+<div class="three"><label for="volts">Volts at the plug</label><input id="volts" placeholder="5.0" maxlength="40"></div><div class="three"><label for="copies">Copies tested</label><input id="copies" inputmode="numeric" value="1" maxlength="4"></div>
+<div><label for="shop">Shop and month</label><input id="shop" placeholder="AliExpress, November 2026" maxlength="80"></div></div>
+<div id="result" role="status"><p style="margin:0">Fill in one try and the distance.</p></div>
+<div class="acts" id="acts" hidden><a class="button go" id="use">Use my number</a><a class="button" id="send" target="_blank" rel="noopener">Send this measurement</a></div>
+<p class="small" style="margin:0">"Send" opens a filled-in form on GitHub. You read it there and send it yourself; it is public and needs an account. Until then nothing leaves this page. Weak results help as much as strong ones.</p>
+<p style="margin:12px 0 0"><button type="button" id="print">Print this page</button></p></form>
+</div></main>
+<footer>itwalks is a simulation, and nobody has built a robot from it yet. Free and open source: <a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a>. This page sends nothing anywhere.</footer>
+<script type="module">
+import {askLink, askServo, h, issueLink, KG_CM, lifted, liftSays, load, number} from './pages.js'
+const $ = q => document.querySelector(q), val = id => $('#' + id).value.trim(), plain = t => t.toLowerCase().replace(/[^a-z0-9]/g, '')
+let servos = [], lost = false                  // lost: our table did not load
+const known = name => servos.find(s => [s.name, ...s.also].some(x => plain(x) === plain(name))), can = s => (s.lift ?? s.torque) / KG_CM
+function show() {
+  const tries = ['g1', 'g2', 'g3'].map(id => number(val(id))), arm = number(val('arm')), got = lifted({lifts: tries, arm, stickGrams: number(val('sg')), stickCm: number(val('sl'))}), s = known(val('servo')), box = $('#result')
+  $('#acts').hidden = got === null; box.classList.remove('warn')
+  if (got === null) return box.replaceChildren(h('p', {style: 'margin:0'}, 'Fill in one try and the distance.'))
+  const {text, odd} = lost ? {text: ' Our servo table did not load, so we cannot compare it. Reload the page to try again.', odd: !(got > .3 && got < 100)} : val('servo') ? liftSays(got, s ? can(s) : null, s?.name) : {text: 'Which servo is it?', odd: !(got > .3 && got < 100)}
+  box.classList.toggle('warn', odd)
+  box.replaceChildren(h('b', {}, `${got.toFixed(got < 1 ? 2 : 1)} kg cm`), text)
+  $('#use').hidden = odd
+  $('#use').href = askLink(s ? `${s.name}@${Math.round(got / can(s) * 100)}%` : `${got.toFixed(1)}kg`, location.hash)
+  $('#send').href = issueLink({servo: val('servo'), lifts: tries.filter(v => v !== null).join(', '), arm: val('arm'), stick: val('sg') && val('sl') ? `${val('sg')} g, ${val('sl')} cm` : '', volts: val('volts'), copies: val('copies'), shop: val('shop')})
+}
+$('form').oninput = show; $('form').onsubmit = e => e.preventDefault(); $('#print').onclick = () => print()
+try {
+  servos = (await load('servos.json')).servos
+  $('#names').append(...servos.map(s => h('option', {value: s.name})))
+  const round = g => Math.round(g / (g < 500 ? 10 : 50)) * (g < 500 ? 10 : 50)
+  $('#guide tbody').append(...[['SG90', 5, 'SG90 or MG90S'], ['MG996R', 10, 'MG995 or MG996R'], ['DS3218', 20, 'DS3218, sold as 20 kg cm'], ['DS3225', 20, 'DS3225, sold as 25 kg cm']].map(([n, cm, words]) => h('tr', {}, h('td', {}, words), h('td', {}, `${cm} cm`), h('td', {}, `${round(can(known(n)) * 1000 / cm)} g`))))
+  if (!val('servo')) $('#servo').value = known(askServo(location.hash))?.name || ''
+} catch { lost = true; $('#guide').hidden = true }
+show()
+</script>
+</body></html>
