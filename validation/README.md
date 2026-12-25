@@ -32,7 +32,7 @@ One run each with the first seed, 25 December 2026. In 0.2 every world of the ex
 
 | robot | speed | 0.1, same seed | changed worlds | hottest servo | loose gears | verdict |
 |---|---|---|---|---|---|---|
-| lizard | 0.52 | 0.62 | 100/100 | 32% | 0.53 / 0.52 | WALKS |
+| lizard | 0.51 | 0.62 | 100/100 | 32% | 0.53 / 0.52 | WALKS |
 | hexapod | 0.35 | 0.52 | 100/100 | 24% | 0.37 / 0.38 | WALKS |
 | dog | 0.17 | 0.25 | 100/100 | 23% | 0.17 / 0.19 | WALKS |
 | crab | 0.15 | 0.23 | 100/100 | 36% | 0.15 / 0.15 | WALKS |
