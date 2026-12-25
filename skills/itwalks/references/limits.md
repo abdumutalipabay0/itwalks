@@ -9,7 +9,7 @@ Read this when a key is unclear, before you put numbers from `limits` into a tex
 
 - **Body.** A `robot.json`, or the closest built-in one. Choose by how the legs stand, not by the name. Under the body: `dog` (12 servos), `dog8` (two per leg), `biped`. Out to the side: `hexapod` (18), `hexapod12`,
   `spider12` (four legs, three servos each), `spider8` (four legs, one servo swings and one lifts), `spider` (8 legs, 24), `crab`, `lizard`. Another number of legs: `hexapod-8legs`. Two published robots: `sesame`, `spotmicro`.
-  MuJoCo and URDF files are not read here.
+  MuJoCo and URDF files are not read here: for these `check` and `walk`.
 - **`--servo`.** A name in any spelling, a strength (`"20kg"`), or what one servo really lifted (`"MG996R 600 g at 10 cm"`). Without it the body's own servo counts, ours, and `ours` does not list that: always give it.
   To see what the table knows, or to find a servo: `itwalks.py servo "mg 996"` (or `"20kg"`, `--json`). It prints strength, volts, amps, how it was measured, and links. Use it instead of reading `servos.json`: that file is long.
 - **`--weight`.** Everything together in kg, battery and servos included.
@@ -54,7 +54,14 @@ Short. Not every key belongs into an answer.
 
 An "ok" is for the servos only. A Raspberry Pi or an ESP32 on the same volts restarts at a dip that no servo notices: it needs its own converter or battery. A supply that switches off the moment it is connected: look at `start_up`, what all
 servos ask for when they start together. Start them one after another; more capacitors make the first rush larger.
-When `walk` is worth its minutes: [walk-and-exam.md](walk-and-exam.md).
+
+## And then `walk`?
+
+`limits` is for the time before there is a body. With a body `check` and `walk` say more, see [walk-and-exam.md](walk-and-exam.md). By the `level`:
+
+- `sinks`: change servo, legs, weight or battery first; `walk` can only say DOES NOT WALK.
+- `doubtful`: change something first. Of 25 such robots that we trained, 14 walked, none without problems.
+- `race`: worth it, before somebody buys a set of servos. Of 79 such robots that we trained 74 walked, but only 39 without problems. With legs out to the side and feet that stay where they are: 22 of 22, 13 without problems.
 
 ## The answer, key by key (`--json`)
 

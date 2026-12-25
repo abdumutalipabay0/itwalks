@@ -1,80 +1,66 @@
 ---
 name: itwalks
-description: Checks a small legged robot (robot dog, quadruped, spider, hexapod, crab, lizard, biped) in a physics simulation before anyone buys parts, and finds the likely fault when a built one misbehaves. Use it when somebody plans, buys for or repairs a walking robot with servos, for example will it walk, are MG996R or 20 kg servos strong enough, how heavy can it be, what can it carry, how many amps, which battery, BEC or buck converter, can I run it from 4 AA, two 18650 or a 2S LiPo; or it can't stand or lift itself up, legs give way or drag, servos jitter, stall, get hot or burn, the Arduino, ESP32 or Raspberry Pi resets when it moves; or they want a gait, a walking Arduino sketch, a parts list, or a test of their own MuJoCo or URDF robot or walking controller. Not for wheels, drones, robot arms or full-size humanoids.
+description: Teaches a small legged robot with servos (robot dog, quadruped, hexapod, spider, crab, lizard, biped) to walk in a MuJoCo simulation, examines it, and writes a 3D page, a video, the program for its board and a parts list. Use it when somebody wants a walking robot designed, simulated, tested or programmed, from one sentence or from their own MuJoCo or URDF file; wants a gait, a walking controller or an Arduino walking sketch; asks whether their legged robot will walk; or has built one that falls, sinks or shakes. Not for wheels, drones, robot arms or full-size humanoids.
 license: MIT
 ---
 
 # itwalks
 
-You design the robot. This tells you what would fail before somebody buys parts, or where to look first when a built robot fails.
-It knows what you cannot know from memory: what cheap servos really lift, what a battery gives under load, whether a body stands and walks.
+You draw the robot. itwalks teaches it to walk, examines it in 100 worlds with weak servos, loose gears and slippery floors, and leaves what the person needs to see and build it.
+
+**Do not write a gait search or a servo simulator of your own.** Agents spent 14 to 40 minutes on that; `walk` needs one to five, also for a `robot.xml` that you drew.
 
 ```bash
-uv run scripts/itwalks.py --help          # path is relative to this file; uv fetches Python and the packages
+uv run scripts/itwalks.py --help          # path relative to this file; uv fetches Python and the packages
 ```
 
-Without uv: Python 3.11 or newer (the `python3` of macOS is 3.9: look for `python3.12`), a virtual environment, `pip install mujoco numpy pillow`. Below, `itwalks.py` stands for this.
+Without uv: Python 3.11 or newer with `mujoco numpy pillow`. Below, `itwalks.py` stands for this.
 
-## First, without the tool
-
-1. **Read what they gave you**: sketch, config, robot file, parts list. A leg that twitches or moves wrong and a sketch at hand: look for the bug before you blame the power ([diagnose.md](references/diagnose.md) lists the usual ones).
-2. **Answer their own sum.** In a step one foot carries up to half of the weight with 4 or 6 legs, a quarter with 8. That times the distance along the floor to the servo that lifts the leg gives kg cm. A servo should really have 2 to 3 times that.
-3. **Check their figures**: 18 servos of 55 g are 1 kg before there is a body.
-4. **Somebody else's robot**: for a code project read its README, config and calibration. For a kit look up the payload, on more than one page before you say that there is none.
-
-If that answers the question, stop there. One run is enough to confirm a servo, a weight or a battery.
-
-## Then the tool
-
-| They | Run | Pass on |
-|---|---|---|
-| **plan it**: servo, weight, amps, battery, what to buy | `limits` (seconds) | dangers, `by_hand`, `change`, one of `supplies`, `test_one` |
-| **built it**, and it sinks, shakes, resets, gets hot, falls, or a leg is weak | `diagnose` (seconds) | `before`, `dangers`, `causes` with their tests, the one `question` |
-| ask **"will it walk?"**, want a gait, a sketch, a parts list | `limits`, then `check`, `walk`, `motors` (minutes) | the verdict with every problem, `robot.html`, the video, `parts.md` |
-| have **their own robot file or controller** | `exam robot.xml controller.py --servo MG90S`, or `walk my.urdf --servo STS3215` | the metres, the verdict, `own_file` |
-| ask about one servo | `servo "mg 996"` | strength, how it was measured, the link |
+## The road
 
 ```bash
-itwalks.py limits dog --servo MG996R --weight 2 --leg 0.14 --power "2S LiPo 2200 mAh 25C, 6 V 10 A BEC" --json
-itwalks.py limits hexapod12 --servo "SG90, MG90S, MG996R" --weight 1.2 --feet 0.07 --json
-itwalks.py diagnose hexapod --servo MG996R --power "4 AA" --symptom "it shakes when it stands" --tried "new cells" --json
+itwalks.py servo MG90S                                         # 1 s: what it really lifts, and who measured that
+itwalks.py check robot.xml --servo MG90S                       # 1 s: a picture, feet, weight, legs that cut into each other
+itwalks.py walk robot.xml --servo MG90S --power "4 AA NiMH"    # 1 to 5 min: gait, exam, a folder with all of it
 ```
 
-- **Body**: their `robot.json`, or the closest built-in one, chosen by how the legs stand. Under the body: `dog` (12 servos), `dog8`, `biped`. Out to the side: `hexapod` (18), `hexapod12`, `spider12` and `spider8` (4 legs),
-  `spider` (8 legs, 24), `crab`, `lizard`. Other leg counts: `hexapod-8legs`. Published robots: `sesame`, `spotmicro`.
-- **`--servo`**: a name, a strength (`"20kg"`), or what one really lifted (`"MG996R 600 g at 10 cm"`). Several with commas: a table. Without it our servo counts.
-- **`--weight`**: the total in kg, battery and servos included. **`--carry`**: a load on top.
-- **`--feet`**, for legs out to the side: how far a foot stands from the servo that lifts its leg, in m. **`--leg`**, for legs under the body: upper plus lower leg, in m.
-- **`--power`**: what feeds the servos and what sits between, in their words. **`--count 9`**: this supply feeds only 9 of them.
+1. **Body first.** A `robot.xml`, a URDF, or our short [robot.json](references/robot-json.md), the quickest to write. Give servos, battery and boards their real weight. In a step one foot carries up to half of the
+   robot: that (kg) times its distance along the floor to the servo that lifts the leg (cm) gives kg cm. The servo should have 2 to 3 times as much.
+2. `check`, then look at the picture.
+3. `walk`, with the battery they will use.
+4. Problems? **Change the body, not the gait**: feet closer, less weight, stronger servo or battery. Then `check` and `walk` again. Two or three rounds are normal.
 
-Run with what you have; what you leave out is ours and stands in `ours`. Ask one question, the one that decides: what feeds the servos, how far out the feet stand, or `question.ask`.
+## A gait of their own
 
-## How to read it
+Only if they bring one or want one:
 
-- `max_kg.race` is an **edge**, never a target: at the edge one of five did not walk in simulation. Say "keep well under", never "fine up to", and give `by_hand.times` beside it. Around 1 is no margin.
-- `level`: `sinks`, `doubtful` (stands, walking is doubtful), `race` (worth a try with `walk`). With `--power` read `supply.level` and `supply.alone` instead. `drops`: it goes down when it walks. `alone`: the same on steady volts.
-- `supply.verdict`: `ok`, `tight`, `no`, `danger`. It counts the servos only: a Raspberry Pi on the same wires can still reset. Null, or a supply that it cannot read, is no all-clear.
-- `posts` true: do not pass on `max_kg`, `copies` or `chart`.
-- A real robot of the same kind, in `real` or in [limits.md](references/limits.md), counts more than the simulation.
+```bash
+itwalks.py exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o robot-exam      # 10 to 40 s: the same exam, the same page
+```
 
-## How to answer
+It takes any `act(t, qpos, qvel)` that returns `{joint: angle}` or a list, without a wrapper. Run it on the first version that moves, not at the end. It runs that Python file: read a stranger's first.
+Numbers for a simulation of your own: `itwalks.py servo MG90S --model`.
 
-- **Danger first.** Never suggest a test with power on before it is fixed. With a lithium battery always name fuse, wires and charger.
-- **Free changes first**: feet closer, wires, calibration, own supply for the controller. Then one purchase. Keep a plan that works, and keep to their limits: no LiPo means another line of `supplies`.
-- **Try a change before you advise it**: run the command again with it. If nothing within their limits passes, say so.
-- **Write the test out**: which weight, which arm, how long, what counts as passed. "Test one first" is no step.
-- **A leg that does not follow**: body on a box, then range, horn and calibration of every joint, the lower one too. Balance and strength come after that.
-- **Ranges stay ranges**, estimates stay estimates. Say where a strength comes from: `measured`, `similar`, `listed` (only the seller says so) or `yours`.
-- **Never "it will work", never "the cause is"**: "worth a prototype", "look here first". It is a simulation; no robot has been built from it yet.
-- `exam` runs the Python file it is given: read a stranger's file first.
-- End with `link`: the same question on the web page, in 3D.
+## Read the answer
+
+The verdict is "WALKS", "WALKS, WITH PROBLEMS" or "DOES NOT WALK". Pass it on with every problem and everything that was not tested. Nobody has built a robot from this simulation yet: "worth a prototype", never "it will work".
+
+## A design is finished when the person has
+
+- [ ] the 3D page `robot.html`, **opened for them**, and the video `walk.mp4`
+- [ ] print files that you draw, or for wood a drawing with sizes: [print.md](references/print.md)
+- [ ] the program for their board: [sketch.md](references/sketch.md)
+- [ ] what to buy, with a sum. `parts.md` is a start. With lithium: fuse, charger, alarm
+- [ ] the first three steps: test one servo, print one test piece, build one leg
+- [ ] one sentence on what nobody knows yet
 
 ## Read when needed
 
 | File | When |
 |---|---|
-| [limits.md](references/limits.md) | a key of `limits` is unclear, or somebody asks how sure it is |
-| [diagnose.md](references/diagnose.md) | a sketch to check, volts measured, or a key of `diagnose` |
+| [walk-and-exam.md](references/walk-and-exam.md) | a problem to solve, options, their own controller, `motors` (the weakest servo that works) |
 | [robot-json.md](references/robot-json.md) | before you write a `robot.json` |
-| [walk-and-exam.md](references/walk-and-exam.md) | before `walk`, `motors`, `exam`, `race`, and to tune somebody's own gait |
-| [sketch.md](references/sketch.md) | before you hand over the Arduino sketch, or when asked about pins, boards, extra servos |
+| [print.md](references/print.md) | before you draw parts: servo sizes, test piece, working with a CAD skill |
+| [sketch.md](references/sketch.md) | before you hand over the program |
+| [limits.md](references/limits.md) | no body yet, just "will these servos carry it?": `itwalks.py limits dog --servo MG996R --weight 2` |
+| [diagnose.md](references/diagnose.md) | a built robot sinks, shakes, resets or gets hot: `itwalks.py diagnose dog --servo MG996R --symptom shakes` |

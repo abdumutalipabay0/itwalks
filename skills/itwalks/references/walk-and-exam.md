@@ -1,46 +1,47 @@
-# `walk`, `motors`, `exam`, `race`: does it walk?
+# `walk`, `exam`, `motors`, `race`: does it walk?
 
-Read this before you run one of these commands, and again before you explain a verdict. They take minutes, `limits` takes seconds: run `limits` first.
+The order of work, from [SKILL.md](../SKILL.md): `check`, `walk` with the battery, change the body, again. This page is for the moment when something is in the way.
 
-## When `walk` is worth the minutes
+| Command | Takes | Leaves |
+|---|---|---|
+| `check robot.xml --servo MG90S` | 1 s | a picture, feet, weight, legs that cut into each other |
+| `walk robot.xml --servo MG90S --power "4 AA NiMH"` | one to three minutes on four cores or more; on two threads of a busy laptop 2.5 minutes with 8 servos, 5 with 18 | a folder, `NAME-walk` or what `-o` says |
+| `exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o robot-exam` | 10 to 40 s | the verdict in the first line, a page and a video in `robot-exam` |
+| `motors robot.json` | about five minutes for four legs, longer for others | the weakest servo that walks |
 
-By the `level` that `limits` gives:
+Do not sleep for a fixed time: run them in the foreground, or in the background and read the last line.
 
-- `sinks`: not yet. Change servo, legs, weight or battery first; `walk` can only say DOES NOT WALK.
-- `doubtful`: change something first. Of 25 such robots that we trained, 14 walked, none without problems. Run `walk` if the person cannot change anything, or wants to know for sure.
-- `race`: yes, before somebody buys a set of servos, asks "will it walk?", or wants a gait, a sketch or a parts list. Use a `robot.json` with their sizes, not our default body. Of 79 such robots that we trained 74 walked, but
-  only 39 without problems. With legs out to the side and feet that stay where they are: 22 of 22, 13 without problems.
-- Not needed for a question about standing, amps, a regulator or a battery.
+## Which file
 
-`walk` counts on a supply that keeps the volts of the servo table. If `limits` says that the battery is too weak, a passed exam does not help.
-It also pulls the feet of a heavy spider or hexapod in and says so: the real robot has to stand like that too.
+- `robot.json` ([robot-json.md](robot-json.md)): the servos' weight is added for you. Terrain, `motors`, `limits` and other servos work best with it.
+- `robot.xml` (MuJoCo) or a URDF, yours or somebody's. **The weight stays as in the file**: servos, battery and boards have to be in it. The standing pose is the keyframe `home` or `stand`, else the first keyframe, else all joints at 0.
+  Give every joint a name and a range that the servo can turn, 180 degrees in all for hobby servos.
+- Without `--servo` the file's own torque limits count, and a file that has none is refused. A URDF brings effort and velocity; a MuJoCo file mostly has no speed, then 20 rad/s is assumed.
+- Read the notes that it prints, they are also in the report. Feet without grip, or motors that pull harder one way than the other, are listed as problems.
 
-## The loop
+## Servo and battery
 
-1. Write `robot.json` ([robot-json.md](robot-json.md)), run `check robot.json` and look at the picture, then `limits robot.json --power "..."`.
-2. `walk robot.json`: on four cores about a minute for four legs, two to three for two or eight; more cores are faster, and on a single thread it took five to seven minutes. Say so before you start. It prints a verdict and writes the folder `NAME-walk` (`-o` for another one).
-   A gait that walks is then taught to go back, turn and step sideways, and tested with random commands.
-3. If there are problems, change the body, not the numbers in the report. Each problem says what to change. Then `check` and `walk` again. Two or three rounds are normal.
-4. `motors robot.json` when the person will build it or asks what to buy: about five minutes on four cores for a dog, longer for two or eight legs. It tries at most eight servos that people really use and that can hold the robot,
-   and names the weakest one that WALKS in two exams. `--servos "SG90,MG90S,MG996R"` tries others, `--servos all` all of the table (half an hour and more). That is not always the lightest or smallest: it prints weight and
-   size, and what is wrong with the servos that almost pass.
-   STS and XL servos sit on a serial bus and need an adapter board. The Arduino sketch is written for the servo in `robot.json`, so set the chosen one there and `walk` again before you hand over the sketch.
-5. Show the person `robot.html` (3D, opens in a browser) and the video. Tell them the verdict with its problems, what it can steer, and what it needs for power. Give them `parts.md` if they want to build it.
-
-Several designs or terrains: `walk` each into its own folder with `-o`, then `race folder1 folder2 ...` puts them side by side.
+- `--servo "20 kg cm, 11.1 rad/s, 68 g, 12 V"`: a servo that is not in the table, with its own numbers. Do not take a similar name instead: one robot passed with the numbers of a slower servo and fell with its own.
+- `--servo-test "300 g at 4 cm"` for `walk`: what the person's own servo lifted. It replaces the strength in our table. Ask for it before they buy the full set, cheap copies can have half of it.
+- `walk robot.xml --servos servos.json`, also for `check` and `exam`: one servo per joint, with a gear if there is one: `{"FL_hip": "MG996R", "*_knee": {"name": "MG996R", "ratio": 2}}`. In a `robot.json` each link can have its own `servo`.
+- `--power "2S LiPo 2200 mAh 25C, 6 V 10 A BEC"`: what feeds the servos and what sits between, in the person's words. The amps of the walk pull the volts down, and the servos get weaker and slower with them. Without it the servos get full volts, and the
+  answer says so. Always give it: of 16 robots in our test two failed at a second judge. With full volts one of them still walked in 96 of 100 worlds here, with its own battery in 81.
+  A battery that it cannot read stops it; that is no all-clear.
 
 ## What `walk` writes
 
-- `robot.html`: the walk in 3D. `walk.mp4`, or `walk.gif` without `ffmpeg`: the video.
-- `report.md`: the exam, what to fix, steering, power (current, regulator, battery packs with weight and minutes) and weights, with how much more it can carry.
-- `parts.md`: shopping list, a ten-minute test for one servo, which servo goes on which channel or bus id, wiring in words, what to check before the first step. No prices.
-- `arduino/NAME/NAME.ino`: the gait with setup and remote control, see [sketch.md](sketch.md). Not written for a robot file that keeps its own motors: they do not speak hobby-servo.
-- `controller.py`: the same in numpy, `act(model, data, forward=1, side=0, turn=0, go=1)`. `robot.xml`: the MuJoCo model.
-- `gait.json`, `result.json`: all the numbers; `result.json` has `steering`, `power`, `weights` and `spare_kg`.
+- `robot.html`: the walk in 3D, one file, works offline. Open it for the person. `walk.mp4`, or `walk.gif` without `ffmpeg`: the video.
+- `arduino/NAME/NAME.ino`: the walk for the board, with setup and remote control, see [sketch.md](sketch.md). If there is none, the output says why.
+- `controller.py`: the same in Python with numpy, `act(t, qpos, qvel, forward=1, side=0, turn=0)`. It passes `exam` as it is. It is meant for a Raspberry Pi too; nobody has tried that yet.
+- `parts.md`: shopping list without prices, a ten-minute test for one servo, which servo goes on which place, wiring in words, what to check before the first step.
+- `report.md`: the exam, what to fix, steering, power (amps, regulator, battery packs with weight and minutes), weights, and how much more it can carry.
+- `robot.xml`: the MuJoCo model with these servos. `gait.json`, `result.json`: all the numbers; `result.json` has `steering`, `power`, `weights` and `spare_kg`.
+
+A gait that walks is then taught to go back, turn and step sideways, and tested with random commands. `Steers` says what it learned, and what not.
 
 ## What the verdict means
 
-Every gait takes the exam. Limits and reasons: `validation/EXAM.md` in the repository.
+Every gait takes the same exam. Limits and reasons: `validation/EXAM.md` in the repository.
 
 - **DOES NOT WALK**: it falls in the ideal world; or falls by itself in more than half of 100 worlds with all faults at once (friction, weights, weak and soft servos, delay, loose gears, noise, a small nudge); or hardly moves;
   or cannot hold its own standing pose; or a servo averages more than 50% of its stall torque.
@@ -48,66 +49,67 @@ Every gait takes the exam. Limits and reasons: `validation/EXAM.md` in the repos
   fresh servos, creeps, no weight left for the battery, parts that go through each other.
 - **WALKS**: none of that.
 
-Two lines of the report never change the verdict, but tell the person about them:
+These never change the verdict, but tell the person about them:
 
-- **With cheap copies**: 40 worlds with servos that give 45-60% of the torque it counts with, and "works down to": how weak they may get. If few worlds pass, tell them to test one servo before buying the set, or to take a stronger one.
+- **With cheap copies**: 40 worlds with servos that give 45 to 60% of the strength it counts with, and "works down to". If few worlds pass: test one servo before buying the set, or take a stronger one.
 - **Can carry**: the extra weight that still passed.
+- **Not tested**: what the controller cannot be asked, for example to turn. That is not a pass.
 
-**Gets up** starts from lying on its trunk, or from its lowest pose if the joints do not fold further. If it fails, somebody has to lift the robot into its pose, also after every fall.
-Robots with fewer than four feet are not tested: somebody has to set them up.
+**Gets up** starts from lying on its trunk. If it fails, somebody has to lift the robot into its pose, also after every fall. Robots with fewer than four feet are not tested: somebody has to set them up.
+
+## What to change after a no
+
+One thing at a time, then `check` and `walk` again:
+
+| It says | Change the body |
+|---|---|
+| a servo too hot, sinks, cannot get up | feet closer to the servos that lift them (along the floor), shorter or straighter legs, less weight; then the next servo |
+| falls in many worlds, also without the nudge | battery first (run it once without `--power`: if it walks then, the supply is too weak), then wider feet, lower trunk |
+| falls on bumps, drags feet | round feet, a longer lower leg, more room between trunk and floor |
+| creeps | longer legs or more travel in the joint that swings the foot forward |
+| legs cut into each other | move the hips apart: no gait repairs a wrong drawing |
+| WALKS, but fragile | `--walks 40000`, or `--seed 1` for another try |
+
+A gait that is not sturdy gets up to two more tries by itself, the last one twice as long, so a bad body takes about four times as long as a good one: let it finish (`--once` turns this off).
 
 ## How to tell it
 
-- Say the verdict in the tool's own words and pass every problem on. Do not turn a problem into a footnote.
-- Put the metres beside it, in plain words. DOES NOT WALK can also mean "it goes 4 m in 10 s and cooks its servos": then say that, and which rule it breaks.
-- It is a simulation: loose gears, delay, weak motors and weak copies are tested, flexing parts and dragging cables are not.
-- Steering: say what the `Steers` line says, also what the robot did not learn. Two-legged robots turn slowly, above all while they walk; robots with four or more feet mostly get every direction.
-- Power: currents, minutes and battery weights are estimates from data-sheet stall currents. Pass on the whole range, and tell them to test one servo first. If the report says the battery does not fit into the trunk's weight, that
-  is a real problem: put the true mass into `body` and `walk` again.
-- Speeds are lower than an unconstrained simulation gives, on purpose: gaits that would cook the servos are rejected.
-- Motors are modelled with their torque falling to zero at the no-load speed: in `robot.xml` that is the joint `damping`.
+- The verdict in the tool's own words, with the metres in ten seconds beside it. Do not turn a problem into a footnote.
+- DOES NOT WALK can also mean "it goes 4 m in 10 s and cooks its servos": then say that, and which rule it breaks.
+- Name the hottest servo and its load. Above a third nobody promises that it lasts.
+- Currents, minutes and battery weights are estimates from stall currents. Pass on the whole range. If the report says that the battery does not fit into the trunk's weight, that is a real problem: put the true weight in and `walk` again.
+- Loose gears, delay, weak motors and weak copies are tested; parts that bend and cables that drag are not.
 
-## Somebody's robot file: MuJoCo or URDF
+## Their own controller: `exam`
 
-`walk my_robot.xml` or `walk my_robot.urdf` takes the file as it is. If it has no torque limits, add `--servo STS3215`. `limits` does not read these files.
-Read the notes it prints, they are also in the report: where the motor speeds came from (a URDF's `velocity` counts; without one it assumes 20 rad/s), and that the weight stays as in the file. `--servo` and `motors` do not change
-the weight of an imported robot, so the person has to correct the masses. Feet without grip, or motors that pull harder one way than the other, are listed as problems.
+The file has `act(t, qpos, qvel)`, called 50 times a second. It returns joint angles in radians: a dict `{joint: angle}`, or a list in the order of the motors in the file. It may keep its own clock and its own stop.
 
-## Somebody's own controller: `exam`
+- Extra arguments, if it has them, are used: `forward=1` (0 must mean stand still), `turn=0`, `side=0`. Without `forward` or `turn` the exam says that stopping or turning was not tested.
+- `controller.py` and `gait.json` of this tool work too.
+- The robot walks towards +x. Floor, gravity, friction and motors of the file are replaced; it lists what it replaced: pass that on. `--keep-servo` believes the torques in the file instead.
+- It hides what a real robot cannot know: place, height and speed over the floor. Tilt and turning rates come with noise.
+- `--json` prints all numbers: use it instead of cutting the text apart. `-o result.json` saves them, `-o FOLDER` leaves page and video. Exit code: 0 WALKS, 1 the other two, 2 bad input.
+- `own_file` in the answer has the two numbers that put the same servo into their own MuJoCo file. `servo MG90S --model` has all of them with their sources: use these if you must write a simulation.
 
-```bash
-itwalks.py exam robot.xml controller.py --servo MG90S
-```
+**Run it early**: on the first version that moves. One agent ran it in minute 38 of 42, and what it found could no longer change the robot.
 
-For a robot and a gait that this tool did not make. The controller is a file with `act(t, qpos, qvel, forward=1, turn=0)` that returns one joint target per motor in radians, 50 times a second; or a `controller.py` or `gait.json`
-of this tool. `forward=0` must mean stand still. The robot walks towards +x. The exam replaces floor, gravity, friction and motors in the file and lists what it replaced: pass that list on. `--keep-servo` believes the torques in
-the file instead. `--json` prints all numbers, `-o result.json` saves them. Exit code: 0 WALKS, 1 the other two, 2 bad input.
-**It runs the Python file it is given, so read a stranger's file first.**
-A controller with another signature needs a small wrapper with `act`, not a rewrite.
-
-`own_file` in the answer has the two numbers that put the same servo into the person's own MuJoCo file: `forcerange` and `damping`. Give them these lines: a model without them walks on motors that do not exist.
-
-### Tuning somebody's own gait
-
-Change numbers before code, one at a time, and run `exam` after each (15 to 30 s). Where to start (it comes from one robot dog that was tuned twice, so take it as a start):
-
-1. **A slower step rate.** A servo has less torque the faster it turns, so a quick step can fail where the same step walks slowly.
-2. Shorter and lower steps, more feet on the floor at a time.
-3. Straighter legs, feet closer to the servos that lift them, less weight.
-4. Softer or stiffer position gains only after that. Then the next servo.
-
-Keep their trot and their code. Give the numbers to change, the distance before and after, and the servo. If you tried a few settings only, say how many: that none of those passed does not mean that none can.
-The advice under a verdict is written for gaits of this tool ("search longer" does not help a gait of their own).
+To tune such a gait change numbers before code, one at a time: a slower step rate first (a servo has less torque the faster it turns), then shorter and lower steps, then straighter legs and less weight, stiffness last. Keep their code.
+Give the numbers to change, the distance before and after, and how many settings you tried: that none of those passed does not mean that none can.
 
 ## Options
 
 - `--terrain slope:10`, `stairs:0.02`, `rough:0.015` (degrees or meters)
-- `--walks 40000`: longer search, worth it when the verdict says fragile. `--seed 1`: another try. The same seed gives the same gait. A gait that is not sturdy gets up to two more tries by itself, the last one twice as long, so a
-  bad body takes about four times as long as a good one: let it finish (`--once` turns this off). Fewer `--threads` only make it slower.
-- `--max-load 1`: speed above all. The default 0.33 keeps servos cool and costs more than half the speed (our dog, one run each: 0.17 m/s, not 0.65). Use it only when the person wants the fastest walk in simulation or a short sprint: expect
-  DOES NOT WALK as the verdict, because the servos cook, and a robot with that verdict learns no steering. With 0.45 the dog got WALKS, WITH PROBLEMS at 0.26 m/s.
-- `--servo-test "300 g at 4 cm"`: the person tested one servo with a weight on an arm (`parts.md` says how): compute with that instead of the listing. Ask for this before they buy the full set; cheap copies can have half the
-  listed torque.
+- `--walks 2000 --no-steer --no-video`: a quick round while the body still changes, 40 s with 8 servos on two threads. The gait is slower, the exam is the same. The last run without these three.
+- `--walks 40000`: a longer search. `--seed 1`: another try. The same seed gives the same gait. `--start folder/gait.json`: continue from an earlier gait after a small change.
+- `--max-load 1`: speed above all. The default 0.33 keeps servos cool and costs more than half the speed (our dog, one run each: 0.17 m/s, not 0.65). Only for somebody who wants the fastest walk in simulation: expect DOES NOT WALK, because
+  the servos cook, and a robot with that verdict learns no steering. With 0.45 the dog got WALKS, WITH PROBLEMS at 0.26 m/s.
+- `--board pins` or `--board pca9685`: how the servos are plugged in, see [sketch.md](sketch.md).
 - `--imu` / `--no-imu`: whether the gait may use a motion sensor. Default: only robots with fewer than four feet.
-- `--no-steer`: skip the steering, a few seconds faster. `--no-video`: no video.
-- `--start folder/gait.json`: continue from an earlier gait after a small change.
+- `--no-steer`: skip the steering. `--no-video`: no video. `--threads 2`: how many threads.
+
+## `motors` and `race`
+
+`motors robot.json` tries at most eight servos that people really use and that can hold the robot, and names the weakest one that WALKS in two exams. `--servos "SG90,MG90S,MG996R"` tries others, `--servos all` all of the table
+(half an hour and more). That is not always the lightest or smallest: it prints weight and size, and what is wrong with the servos that almost pass. Put the chosen servo into `robot.json` and `walk` again before you hand over the sketch.
+
+`race folder1 folder2` puts several walks side by side in one page: designs, or terrains, each walked into its own folder with `-o`.

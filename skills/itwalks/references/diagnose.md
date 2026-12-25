@@ -1,7 +1,7 @@
 # `diagnose`: it is built, and it sinks, shakes, resets, gets hot or falls
 
 ```bash
-itwalks.py diagnose BODY --servo MG996R --count 18 --power "4 AA" --symptom shakes [--volts-standing 4.1] [--json]
+itwalks.py diagnose hexapod --servo MG996R --count 18 --power "4 AA" --symptom shakes --volts-standing 4.1 --json
 ```
 
 It runs `limits` and the supply check itself, a few seconds, no training. It names possible causes, never a verdict: say "look here first", not "the cause is".

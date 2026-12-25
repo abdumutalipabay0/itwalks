@@ -7,7 +7,7 @@
     {
       "name": "itwalks",
       "source": "./",
-      "description": "Describe a robot, and it learns to walk. In simulation, in about a minute, on your laptop."
+      "description": "Your agent draws a legged robot, itwalks teaches it to walk: in simulation, in one to three minutes, on your laptop."
     }
   ]
 }
