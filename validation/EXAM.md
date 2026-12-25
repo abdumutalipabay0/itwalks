@@ -1,4 +1,4 @@
-# The itwalks exam, version 2
+# The itwalks exam, version 3
 
 What a robot has to pass before itwalks says WALKS, and why each limit is where it is. Everything here is simulation; no robot has been built from it yet.
 `itwalks walk` gives this exam to the gait it found, `itwalks exam robot.xml controller.py --servo MG90S` to anybody's.
@@ -23,7 +23,7 @@ walks, so the headline must be DOES NOT WALK. 90% means nine builders of ten suc
 |---|---|---|
 | friction | 0.5 to 1.2 | rubber or TPU feet on wood, tiles, short carpet. Bare smooth plastic on laminate is worse (0.2 to 0.4): see test 2 |
 | mass of every part | x 0.8 to 1.2 | infill, screws, glue and cables that nobody weighed |
-| strength of every servo | x 0.7 to 1.0 | copper at 100 C has 29% more resistance (0.39% per K), so 23% less stall torque; a battery and leads that sag 10% take another 10%: 0.77 x 0.9 = 0.69 |
+| strength of every servo | x 0.7 to 1.0 | copper at 100 C has 29% more resistance (0.39% per K), so 23% less stall torque; a battery and leads that sag 10% take another 10%: 0.77 x 0.9 = 0.69. With `--power` the sag is computed instead, see section 9a: x 0.77 to 1.0, times what the volts leave |
 | servo stiffness | full torque at 5 to 10 degrees of error, one value per world | no data sheet states it; the search assumes 8. The dead band alone is 0.5 to 0.9 degrees, and a loop that saturated below about 5 would hunt with 2 degrees of play. An assumption, not a measurement |
 | floor | contact time constant 10 ms (`solref` 0.01 1), round (elliptic) friction cone, `impratio` 5 | MuJoCo's default floor gives way over 20 ms, as long as a control step; rubber on wood is much stiffer, and 10 ms is the stiffest that 5 ms steps can carry. MuJoCo's default is a pyramid, which grips up to 41% better or worse depending on the direction; real friction does not know directions |
 | delay | 0, 20 or 40 ms | a 50 Hz pulse waits up to 20 ms, and the servo's own loop and rotor need 10 to 20 ms more |
@@ -143,7 +143,32 @@ The controller sees tilt, heading and turning rates with noise, and joint angles
 Reported: whether the controller needs a motion sensor and joint angles. Joint angles with a servo that has no data line back: problem.
 - fails: the file weighs less than its servos alone. Such a robot cannot be built, so no result about it means anything.
 
+**The controller** is taken as it is. `act()` may take `t` alone, or `t, qpos, qvel`, or a stick (`forward`, `side`, `turn`), or `model, data`; it may return a list or `{joint: angle}`. Without `forward` it keeps its own clock.
+The exam asks it for 30 s what it commands while nothing moves, and finds when it begins to walk and when it stops. The time before the walk is simulated and counts for nothing: not for metres, heat or amps, and the nudge
+comes 4 to 7 s after the walk began. A walk of less than 8 s cannot be examined.
+- not tested, and said so: stopping on command and turning, if `act()` has no `forward` and `turn`. That is no problem in the verdict; until version 2 the missing stop was one.
+- Instead its own stop is tested: 40 changed worlds until 2.5 s after it. Problem: of those that were up when it stopped, less than 90% stay up.
+- Problem: `act()` takes `turn` and turns less than 2 degrees per second.
+
+**The servos** can be another one in every joint (`--servos`), with a gear or belt behind them. A gear multiplies torque and divides speed by its ratio; 10% are lost in it unless the file says `efficiency`. The 10% are our estimate.
+
+**Which parts of it touch each other** is taken from the file. Until version 2 every part that could touch anything could touch every other part, and rough boxes that their author had meant for the floor rubbed on each other: one
+robot of 16 was told that its servos would overheat (49%; with the author's setting 23%).
+
+**No weight, no exam.** A moving part without weight, or a file that weighs less than its servos, stops the exam (exit code 2). MuJoCo would take the shape for solid plastic; one robot went from 81 walking worlds to 2 that way.
+
+## 9a. The battery (`--power`)
+
+The amps of the walk in the ideal world pull down the volts of the supply that was named (`under_load`, the same sum as in `limits`), once for a poor and once for a good copy of it. Every changed world then draws one supply between
+the two, the same for all servos of that world, and each servo has the strength it has at those volts (`strength_at`), never more than the table says. Slower too: the back-EMF stays, so no-load speed falls with the volts.
+It holds for the 100 worlds, stop and go, bumps, weak copies and extra weight. It does not hold for standing and getting up: these ask for few amps, and their 70% has a sagging battery in it.
+- Problem: the supply gives up or gets too many volts to the servo. Nobody knows well what a servo draws just to turn, so a supply gives up only if the lower end of the amps is too much for it as well; else the output says "perhaps".
+Not simulated: volts that fall in one hard moment, and a battery that gets empty.
+
 ## 10. What was not simulated as written
+
+- **Parts drawn into each other** (files of others only). Whatever a viewer shows counts, also parts that touch nothing in the simulation: parts of different legs, or of a leg and the trunk, in the standing pose or along the walk.
+  Problem: more than **3 mm**, the same judgement as below. Parts that meet at a joint are left out, and so are meshes, because MuJoCo measures them as if a cloth were pulled around them. None of the 16 robots of the log has any.
 
 - **Overlapping parts.** Parts that overlap as drawn do not touch each other in the simulation, or no joint could bend. A guard drawn through a thigh would therefore
   never stop it. The exam measures how much deeper such parts go into each other while walking than they do in the drawing. Problem: more than **3 mm** deeper.
@@ -164,7 +189,9 @@ Reported: whether the controller needs a motion sensor and joint angles. Joint a
 | `stand` | shares 0..1: `held_no_grip, held_grip, held_no_grip_weak, held_grip_weak`; `load` per joint; `rise`: null below 4 feet, else `from_floor` (did the trunk reach it), `from_height` (share of standing height), `slippery, grippy, slippery_weak, grippy_weak` |
 | `copies` | `worlds, walked, hottest` (share of the copy's own stall torque), `works_down_to` (share of the listed torque, or null) |
 | `spare_kg, spare_kg_more, spare_check` | `spare_check`: `walked, worlds` of the second test |
-| only from `itwalks exam` | `robot, servos, exam_version` (2), `replaced` (list of sentences), `needs` (`joint_angles, motion_sensor`), `impossible` |
+| only from `itwalks exam` | `robot, servos, exam_version` (3), `headline`, `replaced` (list of sentences), `needs` (`joint_angles, motion_sensor`), `not_tested` (list), `own_stop` (null, or `at` (s), `worlds, came, upright`) |
+| `supply` | null without `--power`, else `text, read, volts` [low, high], `amps`, `strength` [low, high], `says`, `gives_up`, `warn`, `unsure` |
+| `drawn_into` | files of others only: list of `parts`, `depth` (m), `standing` |
 | `sinks_in` | null if nothing overlaps as drawn, else `parts` and `deeper` (m) |
 | `rated` | share of stall torque that the maker allows for long, null if he does not say |
 
@@ -265,3 +292,8 @@ NeveRest report am-2964a (AndyMark). All but the Pololu and XL330 pages were rea
    In the tests of standing still they may now hold what was measured, but never more than their stall torque, because above that they switch off or burn. Getting up and walking still count with what a servo lifts, and heat
    is counted as before. This makes no verdict better: whatever such a servo holds beyond its lift is more than half of its stall torque, and that fails by heat. Only the reason changes: "too hot from standing" instead
    of "sinks", as it was for the hexapod on AX-18 whose servos burnt after five minutes (github.com/KurtE/Arduino_Phoenix_Parts/issues/11).
+15. *Seen: the work logs and hand-ins of 16 robots that agents designed, and what an independent simulation said about them (one falls, one has little margin, 14 walk well).* Version 3. Any `act()` is taken as it is, with its own clock and its own
+    stop (section 9); the battery (9a); one servo per joint, with a gear; the author's own contacts between parts; parts drawn into each other (10); no exam without weights. What was not tested is said and no longer counted as a problem.
+    No limit was changed, and the built-in robots without `--power` get the same numbers as before (tried: dog8 with steering, hexapod, every key of result.json but the seconds).
+    Of the 16 with their batteries, the one that falls gets 9 of 100 worlds and DOES NOT WALK (46 at full volts). The one with little margin gets 88 (97 at full volts) and is called fragile; over five other draws of the worlds it is 85 to 91,
+    so it sits on the limit of 90 and luck decides which side it falls on. The 14 others get 92 to 100. Nine of these are clean, five have a problem: heat (3), getting up (1), bumps (1).

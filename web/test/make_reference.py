@@ -220,7 +220,7 @@ def exam(name, gait, servo, threads):
             res, _ = w.evaluate(r, gait, threads)
     finally:
         w.EXAM.update(keep)
-    for k in ("seconds_to_learn", "walks_tried"):
+    for k in ("seconds_to_learn", "walks_tried", "_fall", "supply"):       # the page has no battery in its exam and shows no fall yet
         res.pop(k)
     return dict(servo=servo, result=res, rows=w.exam_rows(res))
 
