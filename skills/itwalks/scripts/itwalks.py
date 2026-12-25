@@ -3848,8 +3848,7 @@ def hexcolor(c):
 def scene_robot(robot, states, facts, meshes, lane=0.0):
     m = robot.model
     P, on = fps_frames(robot, states)
-    scale = float(max(np.abs(P[:, :, :3]).max(), .5) / 32000)
-    F = np.concatenate([P[:, :, :3] / scale, P[:, :, 3:] * 32000], 2).round().astype("<i2")
+    scale, frames = packed(P)
     geoms, best = [], (0, [.9, .45, .2])
     visual = any(m.geom_group[g] == 2 and m.geom_type[g] == 7 for g in range(m.ngeom))
     for g in range(m.ngeom):
@@ -3866,16 +3865,25 @@ def scene_robot(robot, states, facts, meshes, lane=0.0):
             v = m.mesh_vert[m.mesh_vertadr[i]:m.mesh_vertadr[i] + m.mesh_vertnum[i]]
             f = m.mesh_face[m.mesh_faceadr[i]:m.mesh_faceadr[i] + m.mesh_facenum[i]]
             k = float(max(np.abs(v).max(), 1e-6) / 32000)
-            e["m"] = len(meshes)
-            meshes.append(dict(s=k, v=base64.b64encode((v / k).round().astype("<i2").tobytes()).decode(),
-                               f=base64.b64encode(f.astype("<i4").tobytes()).decode()))
+            short = len(v) < 65536
+            mesh = dict(s=k, u=int(short), v=base64.b64encode((v / k).round().astype("<i2").tobytes()).decode(),
+                        f=base64.b64encode(f.astype("<u2" if short else "<i4").tobytes()).decode())
+            if mesh not in meshes:               # four legs, one shape
+                meshes.append(mesh)
+            e["m"] = meshes.index(mesh)
         if m.geom_rbound[g] > best[0] and max(c[:3]) - min(c[:3]) > .15:
             best = (m.geom_rbound[g], c)
         geoms.append(e)
     return dict(name=robot.name, nb=m.nbody, root=int(robot.root), scale=scale, lane=lane, geoms=geoms,
-                frames=base64.b64encode(F.tobytes()).decode(), facts=facts, color=hexcolor(best[1]),
+                frames=frames, facts=facts, color=hexcolor(best[1]),
                 feet=[dict(name=foot_label(m.body(b).name),
                            on="".join("1" if v else "0" for v in on[:, i])) for i, (b, _, _) in enumerate(robot.feet)])
+
+
+def packed(P):
+    """Poses as the page reads them: 16 bits a number. -> (metres per unit, text)"""
+    scale = float(max(np.abs(P[:, :, :3]).max(), .5) / 32000)
+    return scale, base64.b64encode(np.concatenate([P[:, :, :3] / scale, P[:, :, 3:] * 32000], 2).round().astype("<i2").tobytes()).decode()
 
 
 def foot_label(name):
@@ -3925,11 +3933,138 @@ def live(robot, gait, balls=3):
                 gait=dict({k: n(gait[k]) for k in ("off", "sin", "cos", "sin2", "cos2", "fb")}, freq=gait["freq"], drive=gait.get("drive")))
 
 
-def write_viewer(path, robots, title, about, size, meshes, ground=()):
-    data = dict(title=title, about=about, robots=robots, fps=30, size=size, meshes=meshes, ground=list(ground))
+def write_viewer(path, robots, title, about, size, meshes, ground=(), sheet=None):
+    data = dict(title=title, about=about, robots=robots, fps=30, size=size, meshes=meshes, ground=list(ground), sheet=sheet)
     page = (HERE / "viewer.html").read_text(encoding="utf-8")
     text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     Path(path).write_text(page.replace("/*DATA*/null", text), encoding="utf-8")
+
+
+UNBUILT = "Simulation. Nobody has built this one yet."
+
+
+def shown(name):
+    """The name of a file or folder, as one would write it on a sheet of paper."""
+    s = re.sub(r"[-_\s]+", " ", name).strip() or "robot"
+    return s[:1].upper() + s[1:]
+
+
+def in_words(res):
+    """The verdict as one tells it to somebody at the table. -> (tone, one line, one line below)"""
+    D, todo = res["disturbed"], res.get("problems", [])
+    if res["verdict"] == "DOES NOT WALK":
+        why = re.split(r"(?<=[^0-9A-Z][a-z0-9)])\. |; ", todo[0])[0].rstrip(".") + "." if todo else ""
+        return "bad", "It does not walk yet.", why if len(why) <= 230 else why[:226].rsplit(" ", 1)[0] + " ..."
+    lost = D["worlds"] - D["walked"]
+    kept = "Slippery floors, weak servos and a nudge " + ("did not stop it." if not lost else "rarely stop it." if D["walked"] >= EXAM["clean"] * D["worlds"] else f"stop it in {lost} of {D['worlds']} worlds.")
+    if res["verdict"] == "WALKS":
+        return "good", "It walks.", kept
+    n = len(todo)
+    return "warn", f"It walks, with {'one thing' if n == 1 else f"{next((k for k in WORDS if WORDS[k] == n and k != 'dual'), n)} things"} to look at.", kept
+
+
+def figures(res):
+    """The four figures of the sheet: [value, what it is, how it looks]."""
+    D, up = res["disturbed"], res.get("supply")
+    n, x = max(res["load"].items(), key=lambda kv: kv[1])
+    out = [[f"{res['distance_10s']:.2f} m", "in 10 seconds", ""],
+           [f"{D['walked']} of {D['worlds']}", "changed worlds", "hot" if D["walked"] < EXAM["half"] * D["worlds"] else ""],
+           [f"{x:.0%}", f"hottest servo, {n}", "hot" if x > EXAM["warm"] else ""]]
+    if up:
+        lo, hi = (f"{v:.1f}" for v in up["volts"])
+        out.append([f"{lo} V" if lo == hi else f"{lo} to {hi} V", f"from {up['text']}" + (f", at {up['amps']:.1f} A" if up.get("amps") else ""), "hot" if up.get("strength") and up["strength"][0] < .6 else ""])
+    else:
+        out.append(["Full volts", "no battery named", "mild"])
+    return out
+
+
+def build_view(robot):
+    """For the view `Build`: the robot in the air with all servos in the middle, and for every joint what moves with it, around which axis, and in words."""
+    m, d = robot.model, mujoco.MjData(robot.model)
+    d.qpos[:] = robot.home
+    d.qpos[robot.qadr] = middles(robot)
+    d.qpos[robot.fq:robot.fq + 2] = 0
+    mujoco.mj_forward(m, d)
+    solid = [g for g in range(m.ngeom) if m.geom_bodyid[g] and m.geom_rgba[g, 3]]
+    low, big = min(lowest(m, d, g) for g in solid), drawn_size(robot)
+    d.xpos[1:, 2] += .3 * big - low
+    d.xanchor[:, 2] += .3 * big - low
+    front = d.xmat[robot.root].reshape(3, 3)[:, 0]
+    joints = []
+    for i, (j, (deg, says)) in enumerate(zip(robot.joint, joint_ways(robot))):
+        own = m.jnt_bodyid[j]
+        joints.append(dict(n=robot.names[i], say=says, deg=int(deg), axis=d.xaxis[j].round(5).tolist(), at=d.xanchor[j].round(5).tolist(),
+                           b=[b for b in range(1, m.nbody) if b == own or robot._under(m, b, own)]))
+    return dict(head="Screw the horns on like this", still=f"servo 0 to {robot.nu - 1}, in the order of the program",
+                lead="Every servo stands in the middle of its travel. Then one after the other turns. Hold yours in the air: it should do the same.",
+                pose=np.concatenate([d.xpos, d.xquat], 1).round(5).tolist(), joints=joints, front=round(math.atan2(front[1], front[0]), 5), mid=round(.3 * big + .45 * robot.height, 4))
+
+
+def as_drawn(robot, other, states):
+    """The states of `other` (the same robot with loose gears) as states of `robot`: the play goes into the joint it belongs to, and the time step becomes that of `robot`."""
+    m, o, dt, do = robot.model, other.model, robot.model.opt.timestep, other.model.opt.timestep
+    if m.nq == o.nq and abs(dt - do) < 1e-9:
+        return states
+    states = states[np.minimum(np.arange(int(round(len(states) * do / dt))) * dt / do, len(states) - 1).astype(int)]
+    out = np.zeros((len(states), 1 + m.nq + m.nv))
+    out[:, 0] = states[:, 0]
+    has = {o.joint(k).name: o.jnt_qposadr[k] for k in range(o.njnt)}
+    for j in range(m.njnt):
+        name, a, w = m.joint(j).name, m.jnt_qposadr[j], len(m.joint(j).qpos0)
+        b = other.fq if a == robot.fq else has[name]
+        out[:, 1 + a:1 + a + w] = states[:, 1 + b:1 + b + w]
+        if w == 1 and name + "_play" in has:
+            out[:, 1 + a] += states[:, 1 + has[name + "_play"]]
+    return out
+
+
+def drawn_size(robot):
+    """How large the robot looks (m): its longest side in the standing pose, with everything that is drawn. A tall one counts for more, because pictures are wide."""
+    m, d = robot.model, mujoco.MjData(robot.model)
+    d.qpos[:] = robot.home
+    mujoco.mj_kinematics(m, d)
+    P = np.array([d.geom_xpos[g] + d.geom_xmat[g].reshape(3, 3) @ (m.geom_aabb[g][:3] + m.geom_aabb[g][3:] * (2 * np.array(k) - 1))
+                  for g in range(m.ngeom) if m.geom_bodyid[g] and m.geom_rgba[g, 3] for k in np.ndindex(2, 2, 2)])
+    x, y, z = np.ptp(P, 0)
+    return float(max(x, y, .6 * math.hypot(x, y) + .3 * z, 1.25 * z))
+
+
+def leave_page(folder, robot, states, res, fall=None, live=None, video=True):
+    """What one opens and what one sends to a friend: robot.html and walk.mp4 (walk.gif without ffmpeg). -> dict(page, video)
+    fall: None, or dict(states, seconds, sim_robot) of a typical failed world. live: what `live()` gives, to drive the robot in the page."""
+    folder, dt = Path(folder), robot.model.opt.timestep
+    folder.mkdir(parents=True, exist_ok=True)
+    D, meshes, down = res["disturbed"], [], None
+    tone, verdict, lead = in_words(res)
+    if fall:
+        after, end = float(fall["seconds"]), len(fall["states"]) * fall["sim_robot"].model.opt.timestep
+        tape = as_drawn(robot, fall["sim_robot"], fall["states"])
+        falls, bad = fall.get("fell", after < end - .1), D["worlds"] - D["walked"]
+        tape = tape[:int((after + 2.2) / dt)] if falls else tape           # what comes later is only a robot on its side
+        scale, frames = packed(fps_frames(robot, tape)[0])
+        down = dict(frames=frames, scale=scale, at=round(after, 2) if falls else 0, label="A typical fall" if falls else "Where it stays behind",
+                    lead=f"With a slippery floor, weak servos or a nudge it fails in {bad} of {D['worlds']} worlds. "
+                    + (f"Here it is down after {after:.1f} seconds." if falls else "Here it stays up, but hardly gets on."))
+    todo = res.get("problems", [])
+    sheet = dict(tone=tone, verdict=verdict, lead=lead, numbers=figures(res), fixes=todo, note=UNBUILT, mid=round(.6 * robot.height, 4), open="fall" if down and tone == "bad" else "walk", fall=down, build=build_view(robot),
+                 ask="How it was tested" if not todo else "What to fix" if tone == "bad" else "What to look at",
+                 more=f"{weight_text(robot.mass)}, {servo_list(robot)}. A changed world has another floor, up to {EXAM['mass']:.0%} more or less weight in every part, servos at {EXAM['strength'][0]:.0%} to {EXAM['strength'][1]:.0%} "
+                      f"of their strength, late commands, loose gears and a nudge, all at once. The hottest servo: how much of its strength it gives on average. More than a third is too much for long.")
+    page, title = folder / "robot.html", shown(robot.name)
+    write_viewer(page, [dict(scene_robot(robot, states, [], meshes), live=live)], title, "", drawn_size(robot), meshes, ground_geoms(robot.model), sheet)
+    film = None
+    if video:
+        line = f"{res['distance_10s']:.2f} m in 10 s,  {D['walked']} of {D['worlds']} changed worlds,  {servo_list(robot)}"
+        try:
+            if tone == "bad" and down:                       # the film tells the same as the page
+                b = max(0, int((fall["seconds"] - 4) / dt))
+                a = int(max(3.5, 11 - (len(tape) - b) * dt) / dt)
+                film = write_video(robot, states[:a], folder / "walk", title=title, line=[("In the ideal world", a), (f"With ordinary faults: it falls in {D['worlds'] - D['walked']} of {D['worlds']} worlds", None)], then=tape[b:b + int(7 / dt)])
+            else:
+                film = write_video(robot, states, folder / "walk", seconds=12, title=title, line=[(line, None)])
+        except Exception as e:                               # no graphics on this machine: everything else still counts
+            print(f"  no video: {e}", file=sys.stderr)
+    return dict(page=page, video=film)
 
 
 def ground_geoms(m):
@@ -3946,11 +4081,11 @@ def dress(spec):
     v.map.fogstart, v.map.fogend = 3, 12
     sky = spec.add_texture(name="sky", type=mujoco.mjtTexture.mjTEXTURE_SKYBOX, builtin=mujoco.mjtBuiltin.mjBUILTIN_GRADIENT,
                            width=64, height=384)
-    sky.rgb1, sky.rgb2 = [.80, .86, .92], [.93, .95, .96]
+    sky.rgb1, sky.rgb2 = [.88, .905, .93], [.914, .929, .945]
     tex = spec.add_texture(name="grid", type=mujoco.mjtTexture.mjTEXTURE_2D, builtin=mujoco.mjtBuiltin.mjBUILTIN_CHECKER,
                            width=300, height=300, mark=mujoco.mjtMark.mjMARK_EDGE)
-    tex.rgb1, tex.rgb2, tex.markrgb = [.92, .935, .95], [.885, .905, .925], [.70, .74, .79]
-    mat = spec.add_material(name="grid", texrepeat=[4, 4], texuniform=True, reflectance=.06)
+    tex.rgb1, tex.rgb2, tex.markrgb = [.985, .99, 1], [.955, .965, .98], [.80, .83, .87]
+    mat = spec.add_material(name="grid", texrepeat=[4, 4], texuniform=True, reflectance=.03)
     mat.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "grid"
     for g in spec.worldbody.geoms:
         if g.name == "ground":
@@ -3960,10 +4095,33 @@ def dress(spec):
                              specular=[.15] * 3, castshadow=True, type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL)
 
 
-def write_video(robot, states, path, fps=30, size=(1280, 720), seconds=None):
-    """mp4 when ffmpeg is there, GIF otherwise."""
+def caption(size, title, line):
+    """Name, one line of facts and what this is, as a transparent picture to lay over every frame. -> (rgb, alpha, first row, last row) of the two strips"""
+    from PIL import Image, ImageDraw, ImageFont
+    w, h = size
+    im = Image.new("RGBA", size, (27, 31, 39, 0))
+    draw = ImageDraw.Draw(im)
+
+    def fit(text, px, room):
+        while px > 9 and draw.textlength(text, font=ImageFont.load_default(px)) > room:
+            px -= 1
+        return ImageFont.load_default(px)
+
+    x, room = .045 * w, .91 * w
+    draw.text((x, .06 * h), title, font=fit(title, round(.078 * h), room), fill=(27, 31, 39, 255), stroke_width=max(0, round(h / 900)), stroke_fill=(27, 31, 39, 255))
+    draw.text((x, .163 * h), line, font=fit(line, round(.036 * h), room), fill=(70, 78, 90, 255))
+    draw.text((x, .925 * h), UNBUILT, font=ImageFont.load_default(max(9, round(.026 * h))), fill=(92, 100, 113, 255))
+    a = np.asarray(im).astype(np.float32)
+    return a[..., :3], a[..., 3:] / 255
+
+
+def write_video(robot, states, path, fps=30, size=(1280, 720), seconds=None, title=None, line=(), then=None):
+    """mp4 when ffmpeg is there, GIF otherwise. title, line: words in the picture; line is a list of (text, up to which state). then: a second scene."""
     m, d = robot.model, mujoco.MjData(robot.model)
     dt = m.opt.timestep
+    cut = len(states) if then is not None else 1e18
+    if then is not None:
+        states = np.concatenate([states, then])
     n = int(min(len(states) * dt, seconds or 1e9) * fps)
     ff = shutil.which("ffmpeg")
     if not ff:
@@ -3972,7 +4130,10 @@ def write_video(robot, states, path, fps=30, size=(1280, 720), seconds=None):
     ren = mujoco.Renderer(m, size[1], size[0])
     cam = mujoco.MjvCamera()
     cam.distance, cam.elevation = 2.7 * robot.size, -14
-    look = None
+    look, words = None, []
+    cam.distance = 2.4 * drawn_size(robot) if title else cam.distance
+    for text, until in line if title else ():
+        words.append((caption(size, title, text), until if until else 1e18))
     pipe, frames = None, []
     if ff:
         path = Path(path).with_suffix(".mp4")
@@ -3986,12 +4147,16 @@ def write_video(robot, states, path, fps=30, size=(1280, 720), seconds=None):
             m.light_pos[sun, :2] = d.qpos[robot.fq:robot.fq + 2] + [-1, -1.6]
         mujoco.mj_forward(m, d)
         p = d.xpos[robot.root].copy()
-        p[2] *= .8
-        look = p if look is None else look + (p - look) * .12
+        p[2] = robot.height * .6 if title else p[2] * .8          # a fall goes down in the picture, the camera does not go with it
+        at = int(k / fps / dt)
+        look = p if look is None or at >= cut > at - 1 / fps / dt else look + (p - look) * .12
         cam.lookat[:] = look
         cam.azimuth = 128 + 14 * math.sin(2 * math.pi * k / max(n, 1))
         ren.update_scene(d, cam)
         im = ren.render()
+        if words:
+            (rgb, a), _ = next(x for x in words if at < x[1])
+            im = (im * (1 - a) + rgb * a).astype(np.uint8)
         if pipe:
             pipe.stdin.write(im.tobytes())
         else:
@@ -4980,16 +5145,25 @@ def steers(gait):
     return d if d and (d["back"] or d["side"] or d["turn"]) else None
 
 
+def middles(robot):
+    """The angle of every joint, in the numbers of the file, at which its servo stands in the middle of its way: the pose of the setup, in which the horns go on.
+    Our own bodies are drawn in that pose, all angles 0. Somebody else's file may put 0 anywhere: there it is the middle of the joint's range."""
+    mid = robot.range.mean(1)
+    if isinstance(robot.source, dict):
+        mid[np.abs(robot.range).max(1) < 1.58] = 0          # up to 90 degrees each way, all that a servo has
+    return np.where(np.abs(mid) < 1e-3, 0, mid)
+
+
 def joint_ways(robot):
-    """For the setup of the real robot: how far to move each joint out of the middle, and in words where that takes the leg."""
-    m, d = robot.model, mujoco.MjData(robot.model)
+    """For the setup of the real robot: how far to move each joint out of its middle, and in words where that takes the leg."""
+    m, d, mid = robot.model, mujoco.MjData(robot.model), middles(robot)
     d.qpos[:] = robot.home
-    d.qpos[robot.qadr] = 0
+    d.qpos[robot.qadr] = mid
     mujoco.mj_kinematics(m, d)
     R = d.xmat[robot.root].reshape(3, 3)                    # words are the robot's own: its front, its left
     out = []
     for i, j in enumerate(robot.joint):
-        lo, hi = np.degrees(robot.range[i])
+        lo, hi = np.degrees(robot.range[i] - mid[i])
         deg = 30 if hi > 29.9 else -30 if lo < -29.9 else int(round(hi if hi >= -lo else lo))
         own = m.jnt_bodyid[j]
         moves = [g for g in range(m.ngeom) if m.geom_bodyid[g] == own or robot._under(m, m.geom_bodyid[g], own)]
@@ -5403,20 +5577,8 @@ def cmd_walk(a):
     np.savez_compressed(out / "states.npz", states=states[::4].astype("f4"), source=json.dumps(
         r.source if isinstance(r.source, dict) else str(Path(r.source).resolve())), terrain=a.terrain, servo=a.servo or "")
     hot = max(res["load"].items(), key=lambda kv: kv[1])
-    facts = [["Speed", f"{res['speed']:.2f} m/s"], ["Weight", f"{r.mass:.2f} kg"], ["Servos", res["servos"]],
-             ["Hottest servo", f"{hot[1]:.0%} load"], ["Changed worlds", f"{res['disturbed']['walked']}/{res['disturbed']['worlds']}"],
-             ["Learned in", f"{gait['seconds']:.0f} s"]]
-    if steers(gait) and gait["drive"]["turn"]:
-        facts.insert(1, ["Turns", f"{gait['drive']['turn_rate']:.0f} deg/s"])
-    meshes = []
-    about = r.source.get("about", "") if isinstance(r.source, dict) else ""
-    write_viewer(out / "robot.html", [dict(scene_robot(r, states, facts, meshes), live=live(r, gait))], r.name, about, r.size, meshes, ground_geoms(r.model))
-    video = None
-    if not a.no_video:
-        try:
-            video = write_video(r, states, out / "walk").name
-        except Exception as e:                       # no graphics on this machine: everything else still counts
-            print(f"  no video: {e}", file=sys.stderr)
+    left = leave_page(out, r, states, res, res.pop("_fall", None), live(r, gait), not a.no_video)
+    video = left["video"] and left["video"].name
     own = any(v["name"] == "from model" for v in r.servos.values())       # its motors speak a language of their own
     mute = own or any(v.get("bus", "pwm") not in DRIVERS for v in r.servos.values())       # no sketch for these
     if not mute:
@@ -5457,7 +5619,8 @@ def cmd_walk(a):
                   f"a battery for ten minutes weighs about {p['ten_minutes']['grams']} g")
     for p in res["problems"]:
         print(" -", p)
-    print(f"See {out}/robot.html, {out}/report.md, {out}/parts.md")
+    print(f"Open this for the person: {left['page']}" + (f"\nTo send to a friend: {left['video']}" if video else ""))
+    print(f"See {out}/report.md, {out}/parts.md")
     return 0 if res["verdict"] != "DOES NOT WALK" else 1
 
 
