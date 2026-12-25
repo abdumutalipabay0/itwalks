@@ -292,3 +292,8 @@ NeveRest report am-2964a (AndyMark). All but the Pololu and XL330 pages were rea
    In the tests of standing still they may now hold what was measured, but never more than their stall torque, because above that they switch off or burn. Getting up and walking still count with what a servo lifts, and heat
    is counted as before. This makes no verdict better: whatever such a servo holds beyond its lift is more than half of its stall torque, and that fails by heat. Only the reason changes: "too hot from standing" instead
    of "sinks", as it was for the hexapod on AX-18 whose servos burnt after five minutes (github.com/KurtE/Arduino_Phoenix_Parts/issues/11).
+15. *Seen: the work logs and hand-ins of 16 robots that agents designed, and what an independent simulation said about them (one falls, one has little margin, 14 walk well).* Version 3. Any `act()` is taken as it is, with its own clock and its own
+    stop (section 9); the battery (9a); one servo per joint, with a gear; the author's own contacts between parts; parts drawn into each other (10); no exam without weights. What was not tested is said and no longer counted as a problem.
+    No limit was changed, and the built-in robots without `--power` get the same numbers as before (tried: dog8 with steering, hexapod, every key of result.json but the seconds).
+    Of the 16 with their batteries, the one that falls gets 9 of 100 worlds and DOES NOT WALK (46 at full volts). The one with little margin gets 88 (97 at full volts) and is called fragile; over five other draws of the worlds it is 85 to 91,
+    so it sits on the limit of 90 and luck decides which side it falls on. The 14 others get 92 to 100. Nine of these are clean, five have a problem: heat (3), getting up (1), bumps (1).

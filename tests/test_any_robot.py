@@ -227,9 +227,12 @@ class Battery(unittest.TestCase):
         with unittest.mock.patch.object(w, "practise", spy), tempfile.TemporaryDirectory() as t:
             run("walk", "dog8", "--servo", "MG90S", "--power", "4 AAA", "-o", t)
             run("walk", "dog8", "--servo", "MG90S", "-o", t)
+            Path(t, "q.xml").write_text(box_dog())
+            run("walk", f"{t}/q.xml", "--servo", "MG90S", "--power", "4 AAA", "-o", t)                 # a file of somebody else too
         self.assertEqual(seen[0][0], "4 AAA")
         self.assertLess(seen[0][1][0].max(), 1)
         self.assertEqual(seen[1], (None, None))
+        self.assertLess(seen[2][1][0].max(), 1)
 
 
 class Servos(unittest.TestCase):

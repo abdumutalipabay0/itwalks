@@ -5799,8 +5799,8 @@ def cmd_walk(a):
     if r.tested:
         print(r.tested)
     if a.power:                                      # it practises with the volts that are left; the exam then counts with the amps of the walk that was found
-        r.supply, q = a.power, quick_power(r, threads=a.threads) if r.amps is not None else None
-        first, r.fed = feeding(r, a.power, sum(q["walk"]) / 2 if q else .18 * float(r.amps.sum()) if r.amps is not None else 0.0)
+        r.supply = a.power                           # until then as in `quick_power`: servos in the middle of what trained walks asked of them
+        first, r.fed = feeding(r, a.power, 0.0 if r.amps is None else float((r.amps * (r.idle + (1 - r.idle) * sum(QUICK["walk"]) / 2)).sum()))
         print(f"Battery, before the first step: {first['says']}")
     out = Path(a.out or f"{r.name}-walk")
     out.mkdir(parents=True, exist_ok=True)
@@ -6691,10 +6691,7 @@ def cmd_exam(a):
         except (ValueError, KeyError) as e:
             raise cannot_read(a.robot, e)
     r.name = r.name if own or r.name != "robot" else Path(a.robot).resolve().parent.name
-    if asked:
-        weighed(r)
-    elif unweighed(a.robot) if not own else False:
-        weighed(r)
+    weighed(r)
     if len(r.feet) < 2:
         raise Problem("fewer than two feet reach the floor in the standing pose (key `home`, or all joints at 0)")
     if Path(a.controller).suffix == ".json":
