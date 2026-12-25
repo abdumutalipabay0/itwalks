@@ -683,7 +683,8 @@ def left_out(m, root, servos):
     grams = lambda x: f"{x * 1000:.0f} g"
     for b, x in legs.items():
         if b != root and m.body_subtreemass[b] < .95 * (sum(x) - max(x)):
-            return [f"The file seems to leave out the weight of the servos: everything on {m.body(b).name} weighs {grams(m.body_subtreemass[b])}, but {len(x) - 1} of its {len(x)} servos alone weigh {grams(sum(x) - max(x))}. "
+            part = re.sub(r"[^\w .-]+", "-", m.body(b).name)[:40]
+            return [f"The file seems to leave out the weight of the servos: everything on {part} weighs {grams(m.body_subtreemass[b])}, but {len(x) - 1} of its {len(x)} servos alone weigh {grams(sum(x) - max(x))}. "
                     "Add each servo to the part that it is screwed to. If they all sit in the trunk, this is right."]
     total, all_ = float(m.body_subtreemass[root]), sum(s["mass"] for s in servos.values())
     if all_ <= total < 1.15 * all_:
@@ -2145,7 +2146,7 @@ def learn_steering(robot, gait, threads=None, seed=77, log=print):
         return None
     t0, rng = time.time(), np.random.default_rng(seed)
     tell = lambda text: log(f"  {time.time() - t0:4.0f}s  steering: {text}")
-    tell("it walks; now it learns to go back, turn and step sideways. Usually half a minute to two minutes, on two legs about six")
+    tell("it walks; now it learns to go back, turn and step sideways. Usually half a minute to two minutes, on two legs three to six")
     even, odd = steer_basis(robot, gait)
     start = np.stack([even[0], odd[0], odd[1]])
     D = start.copy()
@@ -6462,7 +6463,7 @@ def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button="
     if ours:
         lines += ["The end of the name: L is left, R is right. The number counts the joints of a limb from the trunk outwards.", ""]
     if turned:
-        lines += ["Middle: the angle of the joint, in the numbers of `robot.xml`, at which its servo stands in the middle of its way. In this pose the horns go on; the view Build in `robot.html` shows it. "
+        lines += ["Middle: the angle of the joint, in the numbers of `robot.xml`, at which its servo stands in the middle of its way. In this pose the horns go on" + ("; the view Build in `robot.html` shows it" if verdict != "DOES NOT WALK" else "") + ". "
                   "In the file: the angle in " + ("the standing pose of your file" if robot.posed else "the pose as drawn") + "." + (f" **{told}**" if told else ""), ""]
     lines += ["| " + " | ".join(heads) + " |", "|---" * len(heads) + "|",
               *(f"| {j} | {sv[j]['name']} | {' | '.join(places)} |" + f" {mid[i]:.0f} degrees | {math.degrees(robot.filed[i]):.0f} degrees |" * turned for i, (j, *places) in enumerate(where)), "", "## Wiring", ""]

@@ -593,7 +593,7 @@ class Exam(unittest.TestCase):
 class Steering(unittest.TestCase):
     def test_a_dog_learns_to_steer(self):
         r, g = dog()
-        d = w.learn_steering(r, g, threads=4)
+        d = w.learn_steering(r, g, threads=4, log=QUIET)
         self.assertGreater(min(d["back"], d["side"], d["turn"]), 0)
         g = dict(g, drive=d)
         self.assertGreaterEqual(w.test_ride(r, g, threads=4, n=32, seconds=10.0)["upright"], 29)
@@ -618,7 +618,7 @@ class Steering(unittest.TestCase):
         search = dict(w.STEER)
         try:
             w.STEER.update(back=1, turn=1, pop=4)
-            d = w.learn_steering(r, still, threads=4)               # it stands: there is no stride to point elsewhere
+            d = w.learn_steering(r, still, threads=4, log=QUIET)               # it stands: there is no stride to point elsewhere
         finally:
             w.STEER.update(search)
         for k, name in enumerate(("side", "turn"), 1):

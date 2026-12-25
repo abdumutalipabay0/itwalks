@@ -45,7 +45,8 @@ No part has a rotated frame. Joint angle 0 is the pose you draw.
 - Per leg one joint that swings the foot along the travel direction and one that lifts it. A leg pointing sideways (spider, crab, hexapod) swings with `yaw` and lifts with `roll`; a leg pointing down (dog) swings and
   lifts with two `pitch` joints.
 - **The easiest two-legged robot has 4 servos**, the Otto kind: per leg a hip that turns (`yaw`) and right under it an ankle that tilts a large flat foot (`roll`). It sways from foot to foot and turns the hips. The
-  [dinosaur](https://github.com/abdumutalipabay0/itwalks/tree/main/gallery/dino) is built like that: 4 MG90S, WALKS in 100 of 100 worlds, 5 cm a second, in simulation. One leg, the other comes from `mirror`:
+  [dinosaur](https://github.com/abdumutalipabay0/itwalks/tree/main/gallery/dino) is built like that: 4 MG90S, WALKS in 100 of 100 worlds, 5 cm a second, in simulation. Under a plain box of
+  62 x 66 x 75 mm and 170 g the same legs did 4 cm a second, also 100 of 100. One leg, the other comes from `mirror`:
 
   ```json
   {"name": "leg", "mirror": true, "at": [0, 0.019, 0], "links": [
