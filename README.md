@@ -48,9 +48,9 @@ A fresh Claude with the skill got each sentence once and could not ask back. Eve
 
 ## What you get
 
-- **A 3D page**: one file, works offline. When you are online you can drive the robot in it.
+- **A 3D page**: one file, works offline. Online you can drive the robot in it.
 - **A video** to send to somebody.
-- **The program** for an Arduino Uno, Nano or Mega, an ESP32 or a Raspberry Pi Pico. So far it has only run on simulated boards.
+- **The program** for an Arduino, ESP32 or Raspberry Pi Pico. So far it has only run on simulated boards.
 - **Print files, a shopping list and the first three steps**, made by your agent. The skill tells it how.
 - `solid.py` helps your agent draw printed parts with pockets, screw holes and horn seats that fit your servo. <!-- CHECK-SOLID: only if v0.2-f-solid is merged -->
 - With `walk --phone`, an ESP32 opens its own WiFi and you steer from your phone. Not tried on a real board yet. <!-- CHECK-PHONE: only if v0.2-f-phone is merged -->
@@ -59,8 +59,8 @@ All of it takes your agent 20 to 45 minutes. One search for a walk takes 1 to 15
 
 ## What the exam does
 
-Every robot has to walk in 100 worlds that the search never saw. The floor is slippery, parts are heavier than planned, servos are weak and late, gears are loose, something nudges it, and the
-battery you named sags. Then it has to stand, get up, stop, turn, cross small bumps and keep its servos cool. [All rules](validation/EXAM.md).
+Every robot has to walk in 100 worlds that the search never saw. Each one is wrong in its own way: a slippery floor, parts heavier than planned, weak and late servos, loose gears, a nudge, your
+battery sagging. Then it has to stand, get up, stop, turn, cross small bumps and keep its servos cool. [All rules](validation/EXAM.md).
 
 ## Why not just ask Claude?
 
@@ -73,8 +73,8 @@ You can, and often that is enough. We tested it, before 0.2:
 
 The first row shows no difference (p = 0.63). In the second Claude alone was better, so do not install this for advice.
 
-Install it for the walk. In the first round all 16 agents wrote their own search for a gait, with the skill or without, and spent 5 to 40 minutes on it. Now one command does that.
-[All results, bad ones too](validation/).
+Install it for the walk. The first 16 agents all wrote their own search for a gait, with the skill or without, and spent 5 to 40 minutes on it. Now one command does that. We tried it on 13 of their
+robots: all 13 passed, against 11 with the agents' own walks. That was a first look, not a planned test. [All results, bad ones too](validation/).
 <!-- GAP-LOOK-2: the fixed repeat on 32 further bodies is not done (notes-0.2/design-test/OUR-WALKS.md, Look 2). When it is: put its two counts here, in the words its plan allows. The text is true without it. -->
 
 ## You already have a robot
@@ -93,7 +93,7 @@ itwalks exam my_robot.xml my_controller.py --servo MG90S --power "4 AA NiMH"    
 
 With [uv](https://docs.astral.sh/uv/) you can skip `pip`: `uv run skills/itwalks/scripts/itwalks.py walk crab`.
 
-Only want to know whether your servos will carry it? There is a [calculator](https://abdumutalipabay0.github.io/itwalks/lab.html).
+Will your servos carry it? Ask the [calculator](https://abdumutalipabay0.github.io/itwalks/lab.html).
 
 ## What it is not
 

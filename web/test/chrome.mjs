@@ -80,7 +80,8 @@ export async function start() {
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text)
       return r.result.value
     }
-    const until = async (f, ms = 30000, what = String(f)) => { const t = performance.now(); for (;;) { if (await js(f).catch(() => false)) return Math.round(performance.now() - t0); if (performance.now() - t > ms) throw new Error(`waited ${ms} ms for ${what}. Errors: ${errors.join(' | ') || 'none'}`); await sleep(50) } }
+    // Only yes or no comes back: a whole object such as window.lab cannot always be copied out of the page, and then the answer was "not yet" for ever.
+    const until = async (f, ms = 30000, what = String(f)) => { const t = performance.now(), ask = `Promise.resolve(${typeof f === 'string' ? f : `(${f})()`}).then(Boolean)`; for (;;) { if (await js(ask).catch(() => false)) return Math.round(performance.now() - t0); if (performance.now() - t > ms) throw new Error(`waited ${ms} ms for ${what}. Errors: ${errors.join(' | ') || 'none'}`); await sleep(50) } }
     const mouse = (type, x, y) => send('Input.dispatchMouseEvent', {type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1}, s)
     const click = async sel => { const [x, y] = await js(q => { const e = document.querySelector(q); e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }, sel); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y) }
     const type = async (sel, text, enter = true) => {      // like a person: click into the field, replace what is there, Enter
