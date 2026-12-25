@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>What cheap servos really lift: a table with sources | itwalks</title>
-<meta name="description" content="Listed and measured strength of 68 hobby servos for walking robots, with a link for each number.">
+<meta name="description" content="Listed and measured strength of 69 hobby servos for walking robots, with a link for each number.">
 <meta name="theme-color" content="#e9edf1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="pages.css"><link rel="modulepreload" href="pages.js">
@@ -28,7 +28,7 @@ const $ = q => document.querySelector(q), body = $('tbody')
 const TAG = {measured: ['good', 'measured'], similar: ['warn', 'measured on a similar one'], estimate: ['warn', 'our estimate'], listed: ['', 'listed only']}, WHAT = {torque: 'strength', claimed: 'listed strength', measured: 'measured strength', lift: 'what it can move', speed: 'speed', mass: 'weight', size: 'size', volts: 'volts', stall_amps: 'amps when blocked', idle: 'amps while turning', rated: 'lasting load', copies: 'copies', holds: 'what it holds', volts_min: 'least volts', volts_max: 'most volts', at: 'other volts', spline: 'shaft teeth', also: 'other names', notes: 'the note'}
 const CLASS = c => ({'9g': '9 g type', mini: 'mini', standard: 'standard', large: 'larger than standard'})[c] ?? 'serial bus'
 const value = {name: s => s.name.toLowerCase(), claimed: s => s.claimed, measured: s => s.measured, torque: s => s.lift ?? s.torque, amps: s => amps(s).amps, mass: s => s.mass, class: s => CLASS(s.class) + String(1e3 + s.mass * 1000)}
-let servos = [], by = 'torque', up = true, hits = null, open = new Set(), asked = 0
+let servos = [], by = 'torque', up = true, hits = null, open = new Set(), asked = 0, lost = ''      // lost: why there is no table
 
 const linked = (x, text) => x?.url ? out(x.url, text) : text
 function row(s, first) {
@@ -58,9 +58,10 @@ for (const b of document.querySelectorAll('[data-by]')) b.onclick = () => { up =
 /** The same search as in the tool, so that "20kg" and "mg 996r" work here too. */
 async function find() {
   const text = $('#q').value.trim(), mine = ++asked, says = $('#findSays')
+  if (lost) { says.textContent = lost; return }
   if (!text) { hits = null; says.textContent = ''; return show() }
   const {findServo} = await import('./engine.js')
-  if (mine !== asked) return
+  if (mine !== asked || lost) return
   let found = []
   try { found = findServo(text) } catch (e) { hits = null; says.textContent = e.message; return show() }
   const own = found.find(x => x.why === 'number')?.servo.torque, about = (v, by) => v && Math.abs(v / own - 1) <= by
@@ -72,6 +73,6 @@ async function find() {
 }
 $('#q').oninput = find
 addEventListener('hashchange', show)
-try { servos = (await load('servos.json')).servos; show(); if ($('#q').value) find() } catch (e) { $('#findSays').textContent = `The table did not load (${e.message}). Reload the page to try again.` }
+try { servos = (await load('servos.json')).servos; show(); if ($('#q').value) find() } catch (e) { $('#findSays').textContent = lost = `The table did not load (${e.message}). Reload the page to try again.` }
 </script>
 </body></html>

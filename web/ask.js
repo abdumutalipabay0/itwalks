@@ -4,16 +4,19 @@
 
    Rules for every text here: never "it walks"; what comes from our own size says so; a limit is "about"; volts and amps under load are a range, because cells
    and regulators of the same name differ that much; a state has one name, the same in the badge, in the sentence and under the robot. */
-import {Problem, SERVOS, BASIS, servo, moves, findServo, servoTest} from './engine.js'
+import {Problem, SERVOS, BASIS, servo, moves, findServo, namesIn, servoTest} from './engine.js'
 import {START} from './start.js'
-import {derive, neutral, legPairs, feetAt} from './body.js'
+import {legPairs} from './body.js'
+import {strengthAt} from './power.js'
 
-// more bodies, the same as skills/itwalks/robots/*.json (lab.test.mjs compares them): this folder is all that the website has. The four-legged spiders below are the
-// spider and the small hexapod with fewer legs: after the dog and the big hexapod they are what people ask about most
+// more bodies, the same as skills/itwalks/robots/*.json (lab.test.mjs compares them): this folder is all that the website has. The four-legged spiders are what people
+// ask about most after the dog and the big hexapod
 const DOG8 = {"name":"dog8","about":"small four-legged dog with two servos per leg: it cannot step sideways","servo":"MG996R","color":"#e9c46a","body":[{"shape":"box","size":[0.22,0.1,0.06],"mass":0.45},{"shape":"box","at":[0.14,0,0.05],"size":[0.07,0.06,0.06],"mass":0.05},{"shape":"box","at":[0.185,0,0.04],"size":[0.03,0.035,0.03],"mass":0.01,"color":"#2b2d42"}],"limbs":[{"name":"fore","mirror":true,"at":[0.09,0.075,0],"links":[{"axis":"pitch","to":[-0.05,0,-0.075],"range":[-60,60]},{"axis":"pitch","to":[0.045,0,-0.085],"range":[-60,60],"foot":{"shape":"sphere","radius":0.013,"color":"#2b2d42"}}]},{"name":"hind","mirror":true,"at":[-0.09,0.075,0],"links":[{"axis":"pitch","to":[-0.05,0,-0.075],"range":[-60,60]},{"axis":"pitch","to":[0.045,0,-0.085],"range":[-60,60],"foot":{"shape":"sphere","radius":0.013,"color":"#2b2d42"}}]}]}
 const HEXAPOD12 = {"name":"hexapod12","about":"six-legged walker with two servos per leg: one swings, one lifts","servo":"MG90S","color":"#2a9d8f","body":[{"shape":"box","size":[0.18,0.08,0.03],"mass":0.18},{"shape":"cylinder","at":[0.05,0,0.025],"radius":0.022,"length":0.02,"mass":0.02,"color":"#ffffff"}],"limbs":[{"name":"front","mirror":true,"at":[0.075,0.045,0],"links":[{"axis":"yaw","to":[0,0.025,0],"range":[-40,40]},{"axis":"roll","to":[0,0.045,-0.065],"range":[-50,50],"radius":0.006,"foot":{"shape":"sphere","radius":0.008,"color":"#2b2d42"}}]},{"name":"mid","mirror":true,"at":[0,0.045,0],"links":[{"axis":"yaw","to":[0,0.025,0],"range":[-40,40]},{"axis":"roll","to":[0,0.045,-0.065],"range":[-50,50],"radius":0.006,"foot":{"shape":"sphere","radius":0.008,"color":"#2b2d42"}}]},{"name":"back","mirror":true,"at":[-0.075,0.045,0],"links":[{"axis":"yaw","to":[0,0.025,0],"range":[-40,40]},{"axis":"roll","to":[0,0.045,-0.065],"range":[-50,50],"radius":0.006,"foot":{"shape":"sphere","radius":0.008,"color":"#2b2d42"}}]}]}
-// the spider with two pairs of legs, each lifted straight up in its own direction, feet 5.5 cm out and the shins upright: that is how people build it
-const SPIDER12 = (() => { const o = {...derive(START.spider.robot, {...neutral(START.spider.robot), pairs: 2}), name: 'spider12', about: 'four-legged spider on tiny servos'}; for (const l of o.limbs) { const [x, y] = l.links[1].to, n = Math.hypot(x, y); for (const k of l.links.slice(1)) k.axis = [y / n, -x / n, 0].map(v => +v.toFixed(4)) } return feetAt(o, .055) })()
+// a four-legged spider as most people build it. Its feet stand 4.5 cm out from the servos that lift them, because the most copied design stands with 3.5 to 4.6 cm (the
+// sketch of RegisHsu, github.com/kkmgc/arduino-quadruped-robot). On SG90 it weighs 360 g; the only one in our questions whose weight was given: "near 300 g"
+const SPIDER12 = {"name":"spider12","about":"four-legged spider on tiny servos","servo":"MG90S","color":"#7b4bd1","body":[{"shape":"ellipsoid","size":[0.1,0.08,0.04],"mass":0.104},{"shape":"sphere","radius":0.045,"at":[-0.085,0,0.015],"mass":0.026},{"shape":"sphere","radius":0.007,"at":[0.046,0.014,0.014],"ghost":true,"color":"#ffffff"},{"shape":"sphere","radius":0.007,"at":[0.046,-0.014,0.014],"ghost":true,"color":"#ffffff"}],"limbs":[{"name":"front","mirror":true,"at":[0.04,0.03,0],"links":[{"axis":"yaw","to":[0.018,0.024,0],"range":[-45,45]},{"axis":[0.8,-0.6,0],"to":[0.0315,0.042,0.0342]},{"axis":[0.8,-0.6,0],"to":[-0.0045,-0.006,-0.1042],"radius":0.006}]},{"name":"back","mirror":true,"at":[-0.04,0.03,0],"links":[{"axis":"yaw","to":[-0.018,0.024,0],"range":[-45,45]},{"axis":[0.8,0.6,0],"to":[-0.0315,0.042,0.0342]},{"axis":[0.8,0.6,0],"to":[0.0045,-0.006,-0.1042],"radius":0.006}]}]}
+const SPIDER8 = {"name":"spider8","about":"four-legged walker with two servos per leg: one swings, one lifts","servo":"MG90S","color":"#7b4bd1","body":[{"shape":"box","size":[0.18,0.08,0.03],"mass":0.117},{"shape":"cylinder","at":[0.05,0,0.025],"radius":0.022,"length":0.02,"mass":0.013,"color":"#ffffff"}],"limbs":[{"name":"front","mirror":true,"at":[0.075,0.045,0],"links":[{"axis":"yaw","to":[0,0.025,0],"range":[-40,40]},{"axis":"roll","to":[0,0.045,-0.065],"range":[-50,50],"radius":0.006,"foot":{"shape":"sphere","radius":0.008,"color":"#2b2d42"}}]},{"name":"back","mirror":true,"at":[-0.075,0.045,0],"links":[{"axis":"yaw","to":[0,0.025,0],"range":[-40,40]},{"axis":"roll","to":[0,0.045,-0.065],"range":[-50,50],"radius":0.006,"foot":{"shape":"sphere","radius":0.008,"color":"#2b2d42"}}]}]}
 /** What is it? id: also the name in a link. like: the animal of start.js whose picture and race fit. first: on the page at once, the rest behind "More". */
 export const BODIES = [
   {id: 'dog12', name: 'Dog', what: '12 servos', noun: 'dog', like: 'dog', robot: START.dog.robot, first: true},
@@ -21,7 +24,7 @@ export const BODIES = [
   {id: 'hexapod18', name: 'Hexapod', what: '18 servos', noun: 'hexapod', like: 'hexapod', robot: START.hexapod.robot, first: true},
   {id: 'hexapod12', name: 'Hexapod', what: '12 servos', noun: 'hexapod', robot: HEXAPOD12, first: true},
   {id: 'spider12', name: 'Spider', what: '12 servos', legs: 4, noun: 'spider', robot: SPIDER12, first: true},
-  {id: 'spider8', name: 'Spider', what: '8 servos', legs: 4, noun: 'spider', robot: {...derive(HEXAPOD12, {...neutral(HEXAPOD12), pairs: 2}), name: 'spider8', about: 'four-legged walker with two servos per leg: one swings, one lifts', color: '#7b4bd1'}, first: true},
+  {id: 'spider8', name: 'Spider', what: '8 servos', legs: 4, noun: 'spider', robot: SPIDER8, first: true},
   {id: 'spider', name: 'Spider', what: '24 servos', legs: 8, noun: 'spider', like: 'spider', robot: START.spider.robot},
   {id: 'crab', name: 'Crab', what: '18 servos', noun: 'crab', like: 'crab', robot: START.crab.robot},
   {id: 'lizard', name: 'Lizard', what: '11 servos', noun: 'lizard', like: 'lizard', robot: START.lizard.robot},
@@ -68,9 +71,14 @@ export const pickHit = h => ({name: h.name, ref: h.servo, why: h.why})
 export const servosFor = text => { const t = String(text).trim().replace(/^(?:9[\s-]*g(?:rams?|r)?|micro)[\s-]*servos?$|^9[\s-]*gr(?:ams?)?$/i, '9g'); return t ? findServo(t) : [] }
 /** What somebody typed and then left the field: the exact one, or their own number, before a mere neighbour. Throws Problem in plain words. */
 export function takeServo(text) {
-  const hits = servosFor(text), h = hits.find(x => x.why === 'name' || x.why === 'test') || hits.find(x => x.why === 'number') || hits[0]
+  const hits = servosFor(text), h = hits.find(x => x.why === 'name' || x.why === 'test') || hits.find(x => x.why === 'number') || hits.reduce((a, b) => !a || SERVOS[b.name].seen > SERVOS[a.name].seen ? b : a, null)      // of several that fit, the one that people use
   if (!h) throw new Problem(`No servo "${String(text).trim().slice(0, 30)}" in our table. Type its strength instead, like 20kg, or what it lifted, like 600 g at 10 cm`)
   return pickHit(h)
+}
+/** Somebody named two kinds: "8x MG996R and 4x SG90". Every joint gets one of them here, and that has to be said. name: the one that was taken. '' if there is no other. */
+export function mixed(text, name) {
+  const other = namesIn(text).filter(n => n !== name)
+  return other.length ? `You also named ${other.join(' and ')}: here every joint gets ${name}. Two kinds in one robot work only in "Your own, as JSON".` : ''
 }
 /** The same servo with only a share of its strength: a weak copy. A known one stays known, so its amps and its size stay right. */
 export function weaker(ref, share) {
@@ -98,7 +106,7 @@ const plainKg = v => +v.toFixed(3) + 'kg', plainCm = v => +(v * 100).toFixed(1) 
 /** q: {body, servo: {name, ref}, strength, total: kg or null, leg: m or null, out: leg is how far out the feet stand, supply: text}. A fifth part, the supply, is there only if one was chosen. */
 export function askHash(q) {
   const s = servo(q.servo.ref), listed = Object.hasOwn(SERVOS, s.name), share = q.strength * (listed && s.tested ? moves(s) / moves(servo(s.name)) : 1)
-  const name = listed ? s.name : +(moves(s) / KGCM).toFixed(1) + 'kg', parts = [q.body, name + (Math.abs(share - 1) > .004 ? `@${Math.round(share * 100)}%` : '')]
+  const name = listed ? s.name.replace(/ /g, '+') : +(moves(s) / KGCM).toFixed(1) + 'kg', parts = [q.body, name + (Math.abs(share - 1) > .004 ? `@${Math.round(share * 100)}%` : '')]
   const size = [q.total ? plainKg(q.total) : '', q.leg ? plainCm(q.leg) + (q.out ? '+out' : '') : ''], all = [...parts, ...size, q.supply ? encodeURIComponent(q.supply.trim().replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ')).replace(/%20/g, '+') : '']
   while (!all.at(-1)) all.pop()
   return '#ask=' + all.join(',')
@@ -243,13 +251,14 @@ const wordy = b => /^(Sesame|Spot Micro)/.test(b.noun) ? b.noun : 'this ' + b.no
   /** '12 MG996R', '12 servos of 20 kg cm', '12 of your servos' */
   count = (n, name) => / kg cm servo$/.test(name) ? `${n} servos of ${name.replace(/ servo$/, '')}` : name === 'My servo' ? `${n} of your servos` : `${n} ${name}`
 // what "worth a try" means. border: the share of their strength that just standing takes, set from 64 robots trained in simulation. below: 40 fresh ones, drawn after the border was
-// set; above: those of the 64 beyond it. From references/limits.md of the skill
-export const TRAINED = {border: .37, below: {of: 40, walked: 37}, above: {of: 25, walked: 14}}
+// set; above: those of the 64 beyond it. Many of them had pulled their feet in before they learned, as the race does; stay: 22 more with their legs out to the side whose
+// feet stayed where they were, at or below the border. From references/limits.md of the skill
+export const TRAINED = {border: .37, below: {of: 40, walked: 37}, above: {of: 25, walked: 14}, stay: {of: 22, walked: 22}}
 /** What became of simulated robots with as much or as little left, for a robot on steady volts. */
 export function precedent(r, id) {
   if (r.feet < 3 || posts(r) || !r.load || !/^(race|doubtful|hot)$/.test(id) || r.check && RANK[r.id] < RANK[r.alone]) return ''
-  const few = r.load > TRAINED.border, {of, walked} = few ? TRAINED.above : TRAINED.below
-  return `Of ${of} simulated robots with ${few ? 'so little' : 'this much'} strength left ${walked} learned to walk${few ? ', none without problems' : ''}.`
+  const few = r.load > TRAINED.border, stay = r.out && !few, {of, walked} = few ? TRAINED.above : stay ? TRAINED.stay : TRAINED.below
+  return `Of ${of} simulated robots with ${few ? 'so little' : 'this much'} strength left${stay ? ', whose feet stayed out,' : ''} ${walked === of ? 'all' : walked} learned to walk${few ? ', none without problems' : ''}.`
 }
 /** On this supply it stands and walking is worth a try, but a poor example of the same supply lets it go down: then the lamp is not green. */
 export const depends = r => !!r.check && r.check.verdict !== 'danger' && r.id === 'race' && RANK[r.worst] < 2
@@ -325,7 +334,7 @@ const ADVICE = /gives ([\d.]+) V and ([\d.]+) A/, advised = c => c?.fix.find(x =
 /** What to buy, with the volts and amps of the advice, if there is one: a page with two numbers for one thing helps nobody. s: the servo, limit: voltsLimit(s),
     q: quickPower(), c: powerCheck() or null -> {value, note} */
 export function regulator(s, limit, q, c) {
-  const m = ADVICE.exec(advised(c) || ''), v = m ? +m[1] : bestVolts(s, limit), k = v / q.volts, V = x => +x.toFixed(1) + ' V', more = Math.floor(10 * (k - 1)) * 5
+  const m = ADVICE.exec(advised(c) || ''), v = m ? +m[1] : bestVolts(s, limit), k = v / q.volts, V = x => +x.toFixed(1) + ' V', more = Math.floor(20 * (strengthAt(s, v) - 1) + 1e-9) * 5
   return {value: `${V(v)}, at least ${m ? m[2] + ' A' : amps(q.regulator)}`, note: more > 0 ? `At ${V(v)} they are about ${more}% stronger than at ${V(q.volts)}, and stalled they pull up to ${amps(q.stall * k)}.` : ''}
 }
 /** The same for another number of servos: a walking robot has as many as it has. */
@@ -371,7 +380,7 @@ export const parts = t => { const m = /^(.+?[.:])\s+(?=[A-Za-z])(.+)$/.exec(t); 
 
 /** The answer to the first question, our dog on MG996R, so that it is there before the physics is. lab.test.mjs computes it again and prints the new
     line if the engine has changed. */
-export const FIRST = {"res":{"servo":"MG996R","basis":"similar","mass":1.385,"leg":0.2163,"level":"race","load":0.255,"joint":"hind2_L","says":["In simulation 12 MG996R hold this robot up to 3.83 kg in all with 22 cm legs. Yours, at 1.39 kg, has enough left to make a race worthwhile."],"max_kg":{"holds":3.835,"race":2.08},"copies":[{"strength":1,"holds":3.835,"race":2.08},{"strength":0.7,"holds":2.827,"race":1.325},{"strength":0.5,"holds":2.083,"race":0.881},{"strength":0.3,"holds":1.224,"race":null}],"chart":[{"leg":0.1298,"holds":6.731,"race":3.279,"bare":0.81},{"leg":0.1731,"holds":4.945,"race":2.582,"bare":0.843},{"leg":0.2163,"holds":3.835,"race":2.08,"bare":0.875},{"leg":0.2596,"holds":3.038,"race":1.562,"bare":0.908},{"leg":0.3028,"holds":2.213,"race":1.183,"bare":0.941},{"leg":0.3461,"holds":1.472,"race":null,"bare":0.973}]},"quick":{"volts":4.8,"stand":4.1,"walk":[4.44,9.65],"peak":[6.16,12.22],"stall":19.2,"regulator":19,"cells":2,"notes":["An estimate. The shares for walking come from 51 trained walks of 8 robots in simulation; nobody measured a real one."]}}
+export const FIRST = {"res":{"servo":"MG996R","basis":"similar","mass":1.385,"leg":0.2163,"level":"race","load":0.201,"joint":"hind2_L","gets_up":true,"says":["In simulation 12 MG996R hold this robot up to 4.61 kg in all with 22 cm legs. Yours, at 1.39 kg, has enough left to make a race worthwhile."],"max_kg":{"holds":4.61,"race":2.598},"copies":[{"strength":1,"holds":4.61,"race":2.598},{"strength":0.7,"holds":3.434,"race":1.753},{"strength":0.5,"holds":2.556,"race":1.133},{"strength":0.3,"holds":1.566,"race":null}],"chart":[{"leg":0.1298,"holds":8.008,"race":3.973,"bare":0.81},{"leg":0.1731,"holds":5.883,"race":3.107,"bare":0.843},{"leg":0.2163,"holds":4.61,"race":2.598,"bare":0.875},{"leg":0.2596,"holds":3.726,"race":2.032,"bare":0.908},{"leg":0.3028,"holds":2.827,"race":1.566,"bare":0.941},{"leg":0.3461,"holds":2.002,"race":1.172,"bare":0.973}],"posts":false},"quick":{"volts":6,"stand":2.54,"stand_range":[0.93,2.54],"walk":[5.11,9.02],"peak":[7.31,13.06],"stall":24,"regulator":14,"cells":3,"notes":["An estimate. The shares for walking come from 51 trained walks of 8 robots in simulation; nobody measured a real one."]}}
 
 // ------------------------------------------------------------------ an answer for a forum
 

@@ -22,8 +22,11 @@ def entry(s):
     e = {"bus": s["bus"]} if s["kind"] == "bus" else {}
     e.update({k: s[k] for k in ("torque", "lift", "speed", "mass") if s.get(k) is not None})
     e.update(size=[round(x / 1000, 5) for x in s["size"]], volts=s["volts"], volts_max=s["volts_max"])
-    e.update({a: s[b] for a, b in (("amps", "stall_amps"), ("idle", "idle"), ("rated", "rated")) if s.get(b) is not None})
-    return {**e, "class": s["class"], "basis": s["basis"], "copies": s["copies"], "also": s["also"]}
+    e.update({a: s[b] for a, b in (("amps", "stall_amps"), ("idle", "idle"), ("rated", "rated"), ("holds", "holds")) if s.get(b) is not None})
+    if len(s.get("at") or []) > 1:
+        e["at"] = [[x["volts"], x["torque"]] for x in sorted(s["at"], key=lambda x: x["volts"])]
+    # seen: how many question threads and README files name it. The short list of what to try starts with what people really use
+    return {**e, "class": s["class"], "basis": s["basis"], "copies": s["copies"], "seen": sum(s["seen"]), "also": s["also"]}
 
 
 def python(table):

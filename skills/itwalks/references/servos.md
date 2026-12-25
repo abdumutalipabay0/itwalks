@@ -55,6 +55,7 @@ they gave 50 to 116% of what their sellers say, the middle one 74%. Most tests a
 | DS5180 | 7.4 V | 98.0 | 58.8 (5.77) | our estimate | 5 | 6.4 A | 158 g |
 | PDI-6221MG | 6 V | 20.3 | 12.3 (1.21) | measured, 2 copies | 6.5 | 3.2 A | 62 g |
 | PDI-HV5523MG | 7.4 V | 21.4 | 12.6 (1.24) | our estimate | 6.2 | 3 A | 55.6 g |
+| CLS6336HV | 7.4 V | 35.6 | 29.5 (2.89) | measured on a similar one | 9.5 | estimate | 63 g |
 | LD-20MG | 7 V | 20.0 | 18.9 (1.853) | measured, 1 copy | 5.24 | 2.5 A | 68 g |
 | LD-220MG | 7.4 V | 20.0 | 18.9 (1.853) | measured on a similar one | 6.54 | 2.7 A | 68 g |
 | LD-27MG | 7.4 V | 20.0 | 19.4 (1.9) | measured, 1 copy | 6.5 | 2.7 A | 68 g |
@@ -417,6 +418,19 @@ The usual servo of Spot Micro dogs that run straight from a 2S LiPo. Nobody test
 - mass: **listed**, [source](https://100drone.com/product/jx-pdi-hv5523mg-23kg-6-0v-8-4v-high-precision-metal-gear-digital-hv-standard-servo-for-rc-car-airplane-helicopter-parts/). A shop, for the PDI-HV5523MG: the same numbers and 55.6 g.
 - stall current: **similar**, [source](https://www.rockcrawler.de/thread/44471-der-servo-test-thread-ist-den-werksangaben-zu-trauen/). The PDI-5521MG and PDI-6221MG took 3.0 and 3.2 A blocked at 6 V.
 - spline: **listed**, [source](http://www.jx-servo.com/en/Product/STANDARD/W/2026-07-28/689.html). 25 teeth.
+- current while turning: **estimate**. Estimate: 14 to 36% of the stall current, the range of the cheap servos whose current somebody measured.
+
+### CLS6336HV
+
+The strong choice for Spot Micro and the servo of the first Stanford Pupper, which feeds twelve of them from a 2S LiPo. A smaller brother gave 83% of its listing, so we count that here. Copies differ: a French builder found most of his too weak. When hot it may give clearly less.
+
+- torque, at: **similar**, [source](https://groups.google.com/g/stanford-quadrupeds/c/WUP19JcmwEQ). The designer of the Stanford Pupper measured 83% of the listing on the CLS6327HV of the same maker and expects about 29 kg cm from the CLS6336HV.
+- claimed, volts, speed, mass, size: **listed**, [source](http://www.jx-servo.com/en/Product/EC/480.html). The maker: 27.8 kg cm and 0.14 s at 6.6 V, 35.6 kg cm and 0.11 s at 7.4 V, 63 g, 40.5 x 20.2 x 40 mm. It gives no lowest or highest voltage and no amps.
+- spline: **similar**, [source](http://www.jx-servo.com/en/Product/STANDARD/W/2026-07-28/689.html). 25 teeth on the maker's PDI-HV5523MG. One shop says 25 for the CLS6336HV too (search excerpt).
+- volts_max: **listed**, [source](https://pupper.readthedocs.io/en/latest/guide/assembly.html). Not from the maker: the Stanford Pupper feeds its servos straight from a 2S LiPo, and its guide says never more than 8.4 V.
+- notes: **measured**, [source](https://www.robot-maker.com/forum/topic/14420-felin-8dof-servo-xl-quadrupede-pour-la-trr-2023/). A builder of racing dogs: most of the CLS6336HV he got for his Pupper did not perform as promised. No numbers.
+- notes: **measured**, [source](https://www.arrmaforum.com/threads/best-servo-for-the-kraton-extreme-bash-roller.25881/page-3). A car driver pulled on a 2 cm arm: 13 kg, for a moment 14, so 26 and 28 kg cm. It fell fast and came back only after cooling. Volts not given. Search excerpt, the page did not open.
+- stall current: **estimate**. Estimate: nobody lists or measured it. Taken from torque x speed at 55% efficiency, about 6.8 A.
 - current while turning: **estimate**. Estimate: 14 to 36% of the stall current, the range of the cheap servos whose current somebody measured.
 
 ### LD-20MG

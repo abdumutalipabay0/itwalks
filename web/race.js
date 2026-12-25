@@ -3,7 +3,7 @@
 
    entry: one racer, made by entry() from a row of engine.compare: {servo, mass, cooks, gait, result, distances: [meters in 10 s, one per changed world, 0 if it
    fell]}. Without a gait it was out before it could learn: too weak to stand. */
-import {Walker, SERVOS, EXAM, servo} from './engine.js'
+import {Walker, SERVOS, EXAM, servo, moves} from './engine.js'
 import {pose, poses, mul, clip, flatShape} from './scene.js'
 import {TICK} from './drive.js'
 
@@ -23,13 +23,17 @@ export const lifted = (g, cm) => g / 1000 * 9.80665 * cm / 100
 export const ownServo = ({kgcm, sec, grams, name = 'My servo'}) => ({name, torque: +(kgcm * .0980665).toFixed(4), speed: +(Math.PI / 3 / sec).toFixed(3), mass: +(grams / 1000).toFixed(5)})
 
 const COMMON = ['SG90', 'MG90S', 'MG92B', 'MG996R', 'DS3218', 'DS3235']      // hobby servos, from light and weak to heavy and strong
-/** Who races if nobody says otherwise: the lightest common servo that can hold the robot and one or two clearly stronger ones; the strongest that cannot,
-    to show where the limit is; and the robot's own. holds: {name: what holding() says}. */
-export function pickServos(own, holds) {
-  const force = s => servoData(s).torque, pick = []
-  for (const n of COMMON) if (holds[n]?.ok && holds[n].level === 'ok' && !(pick.length && force(n) < 1.4 * force(pick.at(-1)))) pick.push(n)
-  const weak = pick.length ? COMMON.filter(n => !holds[n]?.ok && force(n) < force(pick[0])).slice(-1) : [], out = pick.length ? [...weak, ...pick.slice(0, 3 - weak.length)] : COMMON.slice(-3)
-  if (own && !out.some(n => n === servoName(own))) out.push(own)
+/** Who races if nobody says otherwise: the weakest servo of the list that can hold the robot and one or two clearly stronger ones; the strongest that cannot, to show
+    where the limit is; and the robot's own, as it is: also a weak copy or one that somebody tested. holds: {name: what holding() says}. list: names, from weak to strong. */
+export function pickServos(own, holds, list = COMMON) {
+  const force = s => moves(servoData(s)), fine = n => holds[n]?.ok && holds[n].level === 'ok', bus = !!(own && servoData(own)?.bus), same = list.filter(n => !!servoData(n).bus === bus)
+  const from = same.some(fine) ? same : list, pick = []      // servos of the own kind: a bus servo needs another board
+  for (const n of from) if (fine(n) && !(pick.length && force(n) < 1.4 * force(pick.at(-1)))) pick.push(n)
+  const weak = pick.length ? from.filter(n => !holds[n]?.ok && force(n) < force(pick[0])).slice(-1) : [], out = pick.length ? [...weak, ...pick.slice(0, 3 - weak.length)] : from.slice(-3)
+  if (own) {                                  // MG995 and MG996R are the same servo: nobody races against its twin
+    const twin = n => servoName(n) === servoName(own) || !!servoData(n).bus === bus && Math.abs(force(n) / force(own) - 1) < .1 && !!holds[servoName(n)]?.ok === !!holds[servoName(own)]?.ok, i = out.findIndex(twin)
+    if (i < 0) out.push(own); else out[i] = own
+  }
   return out.sort((a, b) => force(a) - force(b) || servoData(a).mass - servoData(b).mass)
 }
 
@@ -202,4 +206,4 @@ export function createRace(mj, scene, lanes) {
 
 // ---- the race on the first page: a link as this page makes it, learned from zero by engine.compare with seed 0. lab.test.mjs checks that it still fits the dog.
 // To renew it: open the page, press "Which servos do I need?" for the untouched dog, copy the link of the finished race.
-export const EXAMPLE = '#race=z5VRNj9s2EP0rAXulFuRwSEk-F-gpl-QY-CDH2rVR21rI3jTtYv973yPpVnY3-QPFYmW--X7DGb6ab2blrZnN6tWchuNoVmY7PRlrhs30cgE6H4fD4cPj9DI3h_Hpadx-KPrzOH-boP_4W9-nTxB8nQ4TwphfHmXjg0KymbZ_mtWXV3PeDc-MvJm-03P_F8AX9yBi3YPr-Ulra47D-WxW7kHjm733GS7Zw6t1NI_rRRjX5gj3YdxPwnSxxNGbOIGiEPN3GcgvyMlGtirmDfrD_rg5Z361cY_TPCLJcT_PNL7ML-M_KStN67Lj6ffiOHzf42Dm6XCA42WiqS2VwG4eTk8srQnOBrcmnerwvL983V09GnIFH_62cemXnE0_9iP_q1_3jp8FoenCwbg28fy8GzPFedjuX2pzwjvdectJa1t2-9P2_bY0_8O-IK05Yeecs2Ys21G2yH1mk8yq65LPk7tcLsh96CJiPjHxI2CvghB_sK6oahvfiVXB4RalFh_xkqxytu-xts56FxJkIlATN1lQsQQKk_Vt6i0RQZMRKoIvepUSMwI1GTbEonDstcenZ0ZAogx8p8juLetZnGGijmHd8giLgOyKq-7vQPJM21pJt2CdG2aGw2WcT8NlNOj5Fo0SlCgBtQl-VXCGORKLgq66XLNoV8-QB49_6nz9p31ffHIMYE_cLWx8iRt9jcs4yCWuxM1ytb6rtdAmtzuW2NleSx38zfV1pZZcF21TkTNuQM14ArM_hk4EZxdKfTEWuYTq6ypnqTWFwtkzJtrd06fNfDyGLccmt3jtjVb-ba2trzGhi-DU9pWLq_11pQbf_cuRPSNHlXUeX7Fmh69yIZ6xOngbsAQq1x349XOAf90B1dsd6MCi7kDn691hFm5AGzk3LkUbMNj_wYLXB9sonC1qiJssKDj2IAUQfWt5xqJAT9T02J0eb4yPkPUcVaImw4A-Yk3yOiVuEgUZF4hr5CaxFTdnaTngwsW6Awl8UJUwxfLMDUIm67lxC_CjLVA0RjFNXDBJeCZww8oScIOq3L0Wv5Dj1oGUUiwnWlk0vnjTw_fZu2xLtsZNKyaQfp0NYKuYKzzTtIZn6BJ1ErM---NCIYnCKGhCiLAMWqJhVnIu2gmrhk7oD7sUcrXXP-r4DcUr6hW5PjPRQEasoFgzqmdlXZs5UhqcZF3M_KnztQsh-hIhM5fSJwxK4DvKRxH5Al4hV2bal5lOdaZDnmnvo-L5_xs'
+export const EXAMPLE = '#race=z5VXLkttGDPwV1-Q63Jr3Q-dU-ZRLfHTpQFlcSRVJ3KK0jpOt_fc0BmBMbtb-gRxIoodAAw0B1Iv6qjZWq0ltXtS1vwxqo_bjQWnV78bnO9Dt0p_PHx7H56k7D4fDsP_A72_D9HXE-98-1pp-x8GX8TyCRv3y6HbWB5zsxv1favP5Rd2O_RMx78ZvFHn6G-CzeXBOmwdT6Za2Wl36201tzEOIr_ptTH9vETZoQ-5xu6AxuTG8pTE_oSmRecKKx9ORj-2-JLILcW7n9sGpV7w_ny67W9MnjXscpwFJLqdpIuf79Dz8m1JkatMCr39wYP_tBENN4_mMwPtIrporgd_UXw9UWueN9mZLciTg6XT_cpwjOtIKPfTMcRmXjE4_jiP9c1x5J05D0HinwZibeHs6Dk3i1O9Pz9Ic_053XltSacvxdN2_35buf9gXpFVX7JwxWg28HfD49LEa6pHaFO99G9zlbuHc-hJBeaC8j4C1hqLVn1RWtdQHp7sa9BpYk2C5qm2o7r-wQE_KOHG-aEIdQUbobVcdGYWIAAl1DLNG_VUnlJCJFnZHwBa4eE_Za6QERRMiYMGbdU1LIwarrV1a2WsPHNzCspTXBaSwdgW2rTGqP9-H6drfB4XW7tEQm422iLcZBAmpM-Iyai6enxDPNt5Heg9_yOILvgU-OfB5ns8rcxYndmKb-IJw0_mcg2KSxCX4VqmBhAaKj-xDnGbmLMxJNTd_2zrKF_FWyVk4vyl8lgrXnSRvSaIjiL-V946fAVzVsx_V0XTNug33J895RH8S_VX00XnyUpeVnFJfs4W_5G0bU6fVEXdPc_-EDcEnQG1SjPOs__rJO1tk1kNYzbq3GDCe9eBo_DDCHU3RG-i8xfgZSIgVtbyBHf0cBn3rnIey1PYDsCFPexDBUWgzCBHoCFlskvXok8sRwbYtFuGuHURaICwdphLfsQ6QEAMa34Bt8ujuCliP8ixa7_zKDoUTpLWJ71EXLRWG9q3Qj3bAYVf4ooV2_MQ3yTnowN8o48q2S-KDJ3hbK20UzMWxjxe_wjzeCiddVrjCd_85T8sZObb5Grks-xk6q4scRvJUxo0j8znls7OeJHmqvBOtrZYo_E60RK7DuIVPaXy0a991Of79Zn8nfWhcnnN5IznnHgfpVZHaRYPJc69WO2BXO2BdzvhX-Ac'

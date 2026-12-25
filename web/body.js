@@ -1,5 +1,5 @@
 /* A robot from a few sliders: takes a robot.json and stretches it. Knows nothing about the page.  (MIT) */
-import {SERVOS, servo} from './engine.js'
+import {SERVOS, servo, moves} from './engine.js'
 
 const r4 = v => Math.round(v * 1e4) / 1e4, scale = (v, k) => Array.isArray(v) ? v.map(x => typeof x === 'number' ? r4(x * k) : x) : v
 const isVec = v => Array.isArray(v) && v.length === 3 && v.every(x => typeof x === 'number'), len = v => Math.hypot(...v)
@@ -138,13 +138,14 @@ export function planted(robot) {
   return o
 }
 
-/** The next servo that is clearly stronger, of the same kind if there is one. */
-export function stronger(name) {
-  const s = SERVOS[name]
-  if (!s) return null
-  const up = Object.entries(SERVOS).filter(([, x]) => x.torque > 1.4 * s.torque).sort((a, b) => a[1].torque - b[1].torque)
-  return (up.find(([, x]) => x.bus === s.bus) || up[0])?.[0] || null
-}
+/** Named in at least ten question threads or README files of walking robots: servos that people really buy. */
+export const popular = name => (SERVOS[name]?.seen || 0) >= 10
+/** Servos that move at least `k` times as much as s, the ones to suggest first: the same kind (a bus servo needs another board), the same size (it fits the same bracket),
+    one that people really use, then the weakest. */
+export const stronger_ = (s, k) => Object.keys(SERVOS).filter(n => moves(SERVOS[n]) > k * moves(s)).map(n => [n, SERVOS[n]])
+  .sort(([a, x], [b, y]) => (!!x.bus !== !!s.bus) - (!!y.bus !== !!s.bus) || (x.class !== s.class) - (y.class !== s.class) || popular(b) - popular(a) || moves(x) - moves(y)).map(([n]) => n)
+/** The next servo that is clearly stronger, or null. */
+export const stronger = name => SERVOS[name] ? stronger_(SERVOS[name], 1.4)[0] || null : null
 export const kgcm = s => s.torque / .0980665
 
 /** JSON as a person would write it: short things on one line. */

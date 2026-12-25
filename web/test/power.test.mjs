@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {setPower, realRobots, findSupply, supplyText, underLoad, powerCheck, voltsLimit, wireOhms} from '../power.js'
+import {setPower, realRobots, findSupply, supplyText, underLoad, powerCheck, voltsLimit, strengthAt, wireOhms} from '../power.js'
 
 const read = f => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8')), data = read('../power.json')
 setPower(data)
@@ -68,6 +68,12 @@ test('volts and amps fit together', () => {
     }
 })
 
+test('strength at other volts: straight lines between measured points, else the volts, above the table half of what they promise', () => {
+  const s = {volts: 6, torque: 1, speed: 6, volts_max: 8}, at = [[4, .5], [6, 1], [7, 1.2]], near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m}: ${a} ${b}`)
+  for (const [a, v, want] of [[null, 3, .5], [null, 7, 1 + .5 / 6], [null, 9, 1 + 1 / 6], [at, 2, .25], [at, 5, .75], [at, 6.5, 1.1], [at, 12, 1.2 * (1 + .5 / 7)]]) near(strengthAt(a ? {...s, at: a} : s, v), want, `${a} at ${v} V`)
+  near(strengthAt(MG996R, 5), .776 / .96, 'one MG995 on a scale: 7.9 kg cm at 5 V, 9.8 at 6')
+})
+
 test('each limit has its name', () => {
   const load = (text, servo, n, amps, how) => underLoad(findSupply(text), servo, n, amps, how)
   assert.equal(load('4 AA', MG996R, 12, 5).limit, 'battery')
@@ -124,7 +130,8 @@ test('what we advise passes our own check', () => {
     const fix = powerCheck(findSupply('4 AAA'), s, n).fix.find(f => /LiPo of about/.test(f)), m = fix?.match(/a (\dS) LiPo of about (\d+) mAh and a BEC or converter that gives ([\d.]+) V and (\d+) A/)
     if (!m) continue
     const text = `${m[1]} LiPo ${m[2]} mAh, BEC ${m[3]} V ${m[4]} A`, c = powerCheck(findSupply(text), s, n)
-    assert.ok(c.verdict === 'ok' || c.verdict === 'tight' && c.most.walk.minutes < 5, `${n} x ${s.name}, ${text}: ${c.verdict}, ${c.why}`)
+    // 45 to 67 A lose something in any wire: then it may be tight, as long as it is not weak (70%)
+    assert.ok(c.verdict === 'ok' || c.verdict === 'tight' && (c.most.walk.minutes < 5 || c.most.walk.strength >= .7), `${n} x ${s.name}, ${text}: ${c.verdict}, ${c.why}`)
   }
 })
 

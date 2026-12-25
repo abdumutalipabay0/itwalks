@@ -1,60 +1,27 @@
 /* Asks for the limits and learns to walk in a real browser: headless Chrome, real workers, plain http without cross-origin isolation, MuJoCo from another origin as from a CDN.
+   How the pages open is in cold.test.mjs.
 
      ITWALKS_MUJOCO=path/to/package node web/test/browser.mjs [robot] [walks] [workers]        CHROME=path/to/chrome if it is somewhere else */
-import {spawn} from 'node:child_process'
-import fs from 'node:fs'
-import http from 'node:http'
-import os from 'node:os'
-import path from 'node:path'
-import {fileURLToPath} from 'node:url'
+import {missing, start} from './chrome.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), [robot = 'dog', walks = '2500', workers = '3'] = process.argv.slice(2), at = process.env.ITWALKS_MUJOCO
-const chrome = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => fs.existsSync(p))
-if (!at || !chrome) { console.log('skipped: needs ITWALKS_MUJOCO (the unpacked @mujoco/mujoco package) and Chrome'); process.exit() }
-const TYPES = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.html': 'text/html'}
-const serve = (dir, cors) => new Promise(ok => {
-  const s = http.createServer((q, a) => {
-    const f = path.join(dir, path.normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)))
-    if (q.url === '/') return a.writeHead(200, {'content-type': 'text/html'}).end('<!doctype html><title>test</title>')
-    if (!f.startsWith(dir) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) return a.writeHead(404).end()
-    a.writeHead(200, {'content-type': TYPES[path.extname(f)] || 'application/octet-stream', ...cors && {'access-control-allow-origin': '*'}}).end(fs.readFileSync(f))
-  }).listen(0, '127.0.0.1', () => ok([s, `http://127.0.0.1:${s.address().port}`]))
-})
-const [site, page] = await serve(root, false), [cdn, far] = await serve(path.resolve(at), true)
-const home = fs.mkdtempSync(path.join(os.tmpdir(), 'itwalks-chrome-')), child = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${home}`, '--no-first-run', '--disable-extensions', page + '/'], {stdio: ['ignore', 'ignore', 'pipe']})
+const [robot = 'dog', walks = '2500', workers = '3'] = process.argv.slice(2)
+if (missing) { console.log('skipped: ' + missing); process.exit() }
+const chrome = await start()
 let code = 1
 try {
-  const port = await new Promise((ok, no) => { let s = ''; child.stderr.on('data', d => { s += d; const m = s.match(/DevTools listening on ws:\/\/[^:]+:(\d+)/); if (m) ok(m[1]) }); setTimeout(() => no(new Error('Chrome did not start: ' + s)), 20000) })
-  let tab
-  while (!(tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page' && t.url.startsWith(page)))) await new Promise(ok => setTimeout(ok, 100))
-  const ws = new WebSocket(tab.webSocketDebuggerUrl), wait = new Map()
-  await new Promise(ok => { ws.onopen = ok })
-  let id = 0
-  const cdp = (method, params = {}) => new Promise(ok => { wait.set(++id, ok); ws.send(JSON.stringify({id, method, params})) })
-  ws.onmessage = e => {
-    const m = JSON.parse(e.data)
-    if (m.id) { wait.get(m.id)(m.result); wait.delete(m.id) }
-    if (m.method === 'Runtime.consoleAPICalled') console.log('  ', ...m.params.args.map(a => a.value))
-    if (m.method === 'Runtime.exceptionThrown') console.log('   uncaught:', m.params.exceptionDetails.exception?.description)
-  }
-  await cdp('Runtime.enable')
-  while ((await cdp('Runtime.evaluate', {expression: "document.readyState + ' ' + location.origin"})).result.value !== 'complete ' + page) await new Promise(ok => setTimeout(ok, 50))      // Chrome lists the page before it is there
-  const run = async (what, f, arg) => {
-    const r = await cdp('Runtime.evaluate', {expression: `(${f})(${JSON.stringify(arg)})`, awaitPromise: true, returnByValue: true})
-    if (r.exceptionDetails) throw new Error(`${what}: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`)
-    console.log(what, JSON.stringify(r.result.value)); return r.result.value
-  }
-  const arg = {robot, walks: +walks, workers: +workers, mujocoUrl: far + '/mujoco.js'}
-  const asked = await run('limits', async ({robot, workers, mujocoUrl}) => {            // the first question on the page, and a second one right after it
-    const {createEngine} = await import('/web/engine.js'), json = await (await fetch(`/skills/itwalks/robots/${robot}.json`)).json(), e = createEngine({mujocoUrl, workers})
+  const p = await chrome.open('web/known.html')      // any page of the site: only its address counts here
+  const run = async (what, f, arg) => { const v = await p.js(f, arg); console.log(what, JSON.stringify(v)); return v }
+  const arg = {robot, walks: +walks, workers: +workers}
+  const asked = await run('limits', async ({robot, workers}) => {            // the first question on the page, and a second one right after it
+    const {createEngine} = await import(new URL('engine.js', location)), json = await (await fetch(`../skills/itwalks/robots/${robot}.json`)).json(), e = createEngine({workers})
     await e.ready
     const ask = async servo => { const t = performance.now(); let first = 0; const {level, max_kg} = await e.limits(json, {servo, onProgress: () => { first ||= performance.now() - t }}); return {servo, level, ...max_kg, first_ms: Math.round(first), all_ms: Math.round(performance.now() - t)} }
     const older = ask('DS3218').then(() => 'answered', x => x.name), out = {cold: await ask('MG996R'), older: await older, warm: await ask('STS3215')}
     e.close()
     return out
   }, arg)
-  const full = await run('training', async ({robot, walks, workers, mujocoUrl}) => {
-    const {createEngine, Walker, steerText} = await import('/web/engine.js'), json = await (await fetch(`/skills/itwalks/robots/${robot}.json`)).json(), t0 = performance.now(), e = createEngine({mujocoUrl, workers})
+  const full = await run('training', async ({robot, walks, workers}) => {
+    const {createEngine, Walker, steerText} = await import(new URL('engine.js', location)), json = await (await fetch(`../skills/itwalks/robots/${robot}.json`)).json(), t0 = performance.now(), e = createEngine({workers})
     await e.ready
     const loaded = performance.now() - t0
     let gap = 0, last = performance.now(), calls = 0                                  // how long does the page freeze?
@@ -72,14 +39,14 @@ try {
     w.delete(); e.close()
     return r
   }, arg)
-  const small = await run('no workers', async ({robot, mujocoUrl}) => {                // a page that may not start workers still works, only slower, and stays alive
-    const {createEngine} = await import('/web/engine.js'), json = await (await fetch(`/skills/itwalks/robots/${robot}.json`)).json(), e = createEngine({mujocoUrl, workers: 2, workerUrl: '/web/no-such-file.js'})
+  const small = await run('no workers', async ({robot}) => {                // a page that may not start workers still works, only slower, and stays alive
+    const {createEngine} = await import(new URL('engine.js', location)), json = await (await fetch(`../skills/itwalks/robots/${robot}.json`)).json(), e = createEngine({workers: 2, workerUrl: new URL('no-such-file.js', location)})
     await e.ready
     let gap = 0, last = performance.now()
     const beat = setInterval(() => { const t = performance.now(); gap = Math.max(gap, t - last); last = t }, 5), gait = await e.train(json, {budget: 200})
     clearInterval(beat); e.close()
     return {workers: e.workers, walks: gait.evals, seconds: gait.seconds, longest_freeze_ms: Math.round(gap)}
   }, arg)
-  if (asked.older === 'AbortError' && asked.cold.holds > 0 && full.workers === +workers && !full.isolated && full.walks >= +walks && full.verdict !== 'DOES NOT WALK' && small.workers === 0 && (!full.turn || full.turned_in_1s > 0)) { console.log('ok'); code = 0 } else console.log('NOT ok')
-} finally { child.kill(); await new Promise(ok => child.once('exit', ok)); site.close(); cdn.close(); fs.rmSync(home, {recursive: true, force: true, maxRetries: 5}) }
+  if (asked.older === 'AbortError' && asked.cold.holds > 0 && full.workers === +workers && !full.isolated && full.walks >= +walks && full.verdict !== 'DOES NOT WALK' && small.workers === 0 && (!full.turn || full.turned_in_1s > 0) && !p.errors.filter(e => !/no-such-file/.test(e)).length) { console.log('ok'); code = 0 } else console.log('NOT ok', p.errors)
+} finally { await chrome.stop() }
 process.exit(code)

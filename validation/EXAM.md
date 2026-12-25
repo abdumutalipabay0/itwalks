@@ -261,3 +261,7 @@ NeveRest report am-2964a (AndyMark). All but the Pololu and XL330 pages were rea
    Holding is not lifting, so the heat rule for standing was checked, and it stays. At half load PWM servos turn about 30% (15 to 50%) of their blocked power into heat while they hold, bus servos about 20% (8 to 35%); the rule counts
    25% (0.5 squared). Below half load it counts too little (at 36% load 13% instead of about 20%), but the simulated standing loads are 1.2 to 1.5 times those of plain statics, which makes up for most of it. No number of the exam changed.
    New, in `limits` and `quick_power` only: whether the robot gets up by itself, and standing amps of 0.3 to 1.0 (bus servos 0.15 to 0.7) x load share of the blocked amps. The upper end counts.
+14. *Seen: measured holding of six DYNAMIXEL servos; no robot.* Holding is not lifting, and for these six somebody measured both: an AX-12A lifts 7.6 kg cm and holds 18.6, an XL430 lifts 9.7 and holds 14.3.
+   In the tests of standing still they may now hold what was measured, but never more than their stall torque, because above that they switch off or burn. Getting up and walking still count with what a servo lifts, and heat
+   is counted as before. This makes no verdict better: whatever such a servo holds beyond its lift is more than half of its stall torque, and that fails by heat. Only the reason changes: "too hot from standing" instead
+   of "sinks", as it was for the hexapod on AX-18 whose servos burnt after five minutes (github.com/KurtE/Arduino_Phoenix_Parts/issues/11).

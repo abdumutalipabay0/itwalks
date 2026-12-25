@@ -22,7 +22,7 @@ import {askLink, h, load, out, REPO} from './pages.js'
 const $ = q => document.querySelector(q), BASIS = {published: 'published', computed: 'worked out by us', builder: 'one builder', estimate: 'estimate'}, WALKED = {yes: 'It walked', badly: 'It walked badly', no: 'It did not walk'}
 const right = (s, of) => `${Array.isArray(s.right) ? s.right.join(' to ') : s.right} of ${of}`
 const scores = (list, of) => h('table', {class: 'scores'}, h('thead', {}, h('tr', {}, h('th', {scope: 'col'}, 'Who answered'), h('th', {scope: 'col'}, 'Right'))), h('tbody', {}, list.map(s => h('tr', {}, h('td', {}, s.who), h('td', {}, right(s, s.of ?? of))))))
-const failed = box => e => { console.error(e); box.append(h('p', {}, `This part did not load (${e.message}). Reload the page to try again.`)) }
+const failed = box => e => { console.warn(e); box.append(h('p', {}, `This part did not load (${e.message}). Reload the page to try again.`)) }
 
 load('known.json').then(k => {
   $('#nowHead').textContent = `Version ${k.version}`

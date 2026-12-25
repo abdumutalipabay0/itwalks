@@ -8,6 +8,8 @@
 <meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A robot dog with 12 MG996R servos: it goes down on 4 AA cells and stands on a 2S LiPo with a 6 V regulator."><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="lab.css"><link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<!-- the physics, MUJOCO_JS of engine.js: it takes longest, so it starts first. Then the two data files that every answer waits for -->
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.2.0/mujoco.js" crossorigin><link rel="preload" as="fetch" type="application/wasm" href="https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.2.0/mujoco.wasm" crossorigin><link rel="preload" as="fetch" href="power.json" crossorigin><link rel="preload" as="fetch" href="presets.json" crossorigin>
 <link rel="modulepreload" href="lab.js"><link rel="modulepreload" href="ask.js"><link rel="modulepreload" href="chart.js"><link rel="modulepreload" href="start.js"><link rel="modulepreload" href="engine.js"><link rel="modulepreload" href="race.js"><link rel="modulepreload" href="scene.js"><link rel="modulepreload" href="show.js"><link rel="modulepreload" href="drive.js"><link rel="modulepreload" href="body.js"><link rel="modulepreload" href="share.js"><link rel="modulepreload" href="power.js"><link rel="modulepreload" href="diagnose.js">
 </head><body data-mode="design">
 <main id="stage">
@@ -120,6 +122,7 @@
   <details id="pick"><summary>Choose the servos <span id="pickSays"></span></summary>
    <p class="small">Up to four race. The bar is how much of its strength a servo needs to hold this robot.</p>
    <div id="servos"></div>
+   <button type="button" id="allServos" class="text" hidden>All servos</button>
    <fieldset id="mine"><legend>My own servo</legend>
     <label>Strength<span class="unit"><input id="myTorque" type="number" inputmode="decimal" min="0.1" max="500" step="any" value="9.4"> kg·cm</span></label>
     <label>Speed<span class="unit"><input id="mySpeed" type="number" inputmode="decimal" min="0.02" max="5" step="any" value="0.17"> s for 60°</span></label>

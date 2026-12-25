@@ -52,76 +52,79 @@ WAVES = ("off", "sin", "cos", "sin2", "cos2")
 # without load. mass: kg. size: m. amps: stall current. idle: least and most amps while it turns without load. rated: the maker's own limit for lasting load,
 # as a share of torque. What is missing nobody lists: it gets an estimate. basis: is the strength measured, measured on a similar one, or only listed?
 # copies: how many were measured. also: other spellings. Every number with its source: references/servos.md
+# holds: N*m it resisted without giving way, where somebody measured that and it is more than `lift`. at: [volts, torque] at several volts, where somebody gives them.
+# seen: how many question threads and README files of walking robots name it
 # servos.json, written by web/make_servos.py: do not edit here
 SERVOS = {
-    "SG90": {"torque": 0.124, "speed": 8.7, "mass": 0.009, "size": [0.023, 0.012, 0.029], "volts": 5, "volts_max": 6, "amps": 0.6, "idle": [0.09, 0.25], "class": "9g", "basis": "measured", "copies": 2, "also": ["SG90 9g", "9g servo", "SG90s"]},
-    "ES08MA-II": {"torque": 0.148, "speed": 8.7, "mass": 0.012, "size": [0.023, 0.0115, 0.024], "volts": 4.8, "volts_max": 6, "class": "9g", "basis": "listed", "copies": 0, "also": ["ES08MA", "ES08MAII", "ES08MA 2"]},
-    "MG90S": {"torque": 0.118, "speed": 10.5, "mass": 0.0134, "size": [0.023, 0.012, 0.029], "volts": 5, "volts_max": 6, "amps": 0.7, "idle": [0.1, 0.25], "class": "9g", "basis": "measured", "copies": 22, "also": ["MG90 S", "MG90"]},
-    "MG92B": {"torque": 0.304, "speed": 8.1, "mass": 0.0138, "size": [0.023, 0.012, 0.031], "volts": 5, "volts_max": 6.6, "class": "9g", "basis": "listed", "copies": 0, "also": []},
-    "MG90D": {"torque": 0.206, "speed": 10.5, "mass": 0.013, "size": [0.0228, 0.0122, 0.0285], "volts": 4.8, "volts_max": 6.6, "amps": 0.7, "idle": [0.12, 0.25], "class": "9g", "basis": "listed", "copies": 0, "also": ["TowerPro MG90D"]},
-    "SG92R": {"torque": 0.244, "speed": 10.5, "mass": 0.009, "size": [0.023, 0.0122, 0.027], "volts": 5, "volts_max": 6, "amps": 0.65, "class": "9g", "basis": "measured", "copies": 1, "also": ["TowerPro SG92R", "SG92"]},
-    "HXT900": {"torque": 0.118, "speed": 8.7, "mass": 0.0091, "size": [0.021, 0.012, 0.022], "volts": 4.8, "volts_max": 6, "amps": 0.7, "idle": [0.1, 0.1], "class": "9g", "basis": "listed", "copies": 0, "also": ["Hextronik HXT900"]},
-    "SF006PRO": {"torque": 0.49, "lift": 0.216, "speed": 6.2, "mass": 0.0135, "size": [0.0228, 0.012, 0.0272], "volts": 5, "volts_max": 6, "amps": 1.2, "idle": [0.35, 0.35], "rated": 0.15, "class": "9g", "basis": "listed", "copies": 0, "also": ["SF006 Pro", "PiDog V2 servo", "SunFounder SF006PRO"]},
-    "FS90": {"torque": 0.127, "speed": 8.7, "mass": 0.009, "size": [0.0232, 0.0125, 0.022], "volts": 4.8, "volts_max": 6, "amps": 0.7, "idle": [0.1, 0.1], "class": "9g", "basis": "listed", "copies": 0, "also": ["Feetech FS90", "FS90-FB", "FS90-C"]},
-    "HD-1160A": {"torque": 0.196, "speed": 8.7, "mass": 0.017, "size": [0.028, 0.0132, 0.0296], "volts": 4.8, "volts_max": 6, "amps": 0.68, "idle": [0.16, 0.16], "class": "mini", "basis": "listed", "copies": 0, "also": ["Power HD 1160A", "HD1160A"]},
-    "Mini Pupper servo": {"torque": 0.343, "speed": 10.47, "mass": 0.0125, "size": [0.0232, 0.012, 0.0255], "volts": 6, "volts_max": 7.4, "amps": 1.2, "idle": [0.17, 0.17], "rated": 0.33, "class": "9g", "basis": "listed", "copies": 0, "also": ["MP-Servo", "Mini Pupper 1 servo"]},
-    "S3003": {"torque": 0.314, "speed": 4.55, "mass": 0.037, "size": [0.04, 0.02, 0.036], "volts": 4.8, "volts_max": 6, "amps": 0.43, "idle": [0.105, 0.105], "class": "standard", "basis": "listed", "copies": 0, "also": ["Futaba 3003"]},
-    "SG5010": {"torque": 0.356, "speed": 5.51, "mass": 0.047, "size": [0.0406, 0.0205, 0.038], "volts": 5, "volts_max": 6, "amps": 0.6, "class": "standard", "basis": "measured", "copies": 1, "also": ["SG-5010", "SG 5010", "TowerPro SG5010"]},
-    "HS-422": {"torque": 0.382, "speed": 6.54, "mass": 0.0455, "size": [0.0406, 0.0198, 0.0366], "volts": 6, "volts_max": 6, "amps": 0.75, "idle": [0.13, 0.18], "class": "standard", "basis": "listed", "copies": 0, "also": ["HS422", "HS-425BB", "Hitec 422"]},
-    "HS-311": {"torque": 0.363, "speed": 6.98, "mass": 0.043, "size": [0.04, 0.02, 0.0365], "volts": 6, "volts_max": 6, "amps": 0.8, "idle": [0.16, 0.18], "class": "standard", "basis": "listed", "copies": 0, "also": ["HS311", "HS-322HD", "HS322HD", "HS-322", "Hitec 311", "Hitec 322"]},
-    "HS-475HB": {"torque": 0.539, "speed": 5.82, "mass": 0.04, "size": [0.0388, 0.0198, 0.036], "volts": 6, "volts_max": 6, "amps": 1.1, "class": "standard", "basis": "listed", "copies": 0, "also": ["HS475HB", "HS-475", "HS475", "Hitec 475"]},
-    "HS-485HB": {"torque": 0.588, "speed": 5.82, "mass": 0.045, "size": [0.0398, 0.0198, 0.038], "volts": 6, "volts_max": 6, "amps": 1.2, "idle": [0.15, 0.2], "class": "standard", "basis": "listed", "copies": 0, "also": ["HS485HB", "HS-485", "HS485", "Hitec 485", "HS-488HB"]},
-    "HS-645MG": {"torque": 0.941, "speed": 5.24, "mass": 0.0552, "size": [0.0406, 0.0198, 0.0378], "volts": 6, "volts_max": 6, "amps": 2.5, "idle": [0.11, 0.45], "class": "standard", "basis": "listed", "copies": 0, "also": ["HS645MG", "HS-645", "HS645", "Hitec 645", "HS 645 MG", "HS-648MG"]},
-    "HS-5645MG": {"torque": 1.187, "speed": 5.82, "mass": 0.06, "size": [0.0406, 0.0198, 0.0378], "volts": 6, "volts_max": 6, "amps": 2.4, "idle": [0.35, 0.45], "class": "standard", "basis": "listed", "copies": 0, "also": ["HS5645MG", "HS-5645", "HS5645", "Hitec 5645"]},
-    "MG995": {"torque": 0.96, "speed": 7.0, "mass": 0.055, "size": [0.041, 0.02, 0.043], "volts": 6, "volts_max": 6.6, "amps": 2.0, "idle": [0.17, 0.4], "class": "standard", "basis": "measured", "copies": 3, "also": ["MG995R", "MG 995"]},
-    "MG996R": {"torque": 0.96, "speed": 7.0, "mass": 0.055, "size": [0.041, 0.02, 0.043], "volts": 6, "volts_max": 6.6, "amps": 2.0, "idle": [0.17, 0.4], "class": "standard", "basis": "similar", "copies": 3, "also": ["MG996", "MG 996 R", "MG966R"]},
-    "MG946R": {"torque": 0.96, "speed": 6.2, "mass": 0.055, "size": [0.0407, 0.0197, 0.0429], "volts": 6, "volts_max": 6.6, "amps": 2.0, "idle": [0.17, 0.4], "class": "standard", "basis": "similar", "copies": 3, "also": ["MG946", "MG 946 R", "TowerPro MG946R"]},
-    "MG958": {"torque": 1.77, "speed": 7.0, "mass": 0.065, "size": [0.0402, 0.0201, 0.0368], "volts": 6.6, "volts_max": 6.6, "amps": 5.0, "class": "standard", "basis": "measured", "copies": 1, "also": ["MG 958", "TowerPro MG958"]},
-    "RDS3115": {"torque": 1.31, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.04], "volts": 6.8, "volts_max": 6.8, "amps": 2.9, "class": "standard", "basis": "estimate", "copies": 0, "also": ["RDS3115MG", "RDS3115 MG", "DS3115", "DS3115MG"]},
-    "DS3218": {"torque": 1.67, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 3.0, "class": "standard", "basis": "measured", "copies": 2, "also": ["DS3218MG", "ANNIMOS 20KG", "Miuzei 20KG"]},
-    "DS3218 PRO": {"torque": 1.36, "speed": 10.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 3.4, "class": "standard", "basis": "estimate", "copies": 0, "also": ["DS3218PRO", "DS3218PRO-180", "DS3218PRO-270", "DS3218MG PRO"]},
-    "RDS3218": {"torque": 1.94, "speed": 6.2, "mass": 0.06, "size": [0.04, 0.02, 0.04], "volts": 6.8, "volts_max": 6.8, "amps": 2.9, "class": "standard", "basis": "estimate", "copies": 0, "also": ["RDS3218MG", "RDS3218 MG", "RDS3120", "RDS3120MG"]},
-    "DS3225": {"torque": 1.95, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 3.5, "class": "standard", "basis": "measured", "copies": 1, "also": ["DS3225MG"]},
-    "RDS3225": {"torque": 2.3, "speed": 6.2, "mass": 0.06, "size": [0.04, 0.02, 0.04], "volts": 6.8, "volts_max": 6.8, "amps": 3.4, "class": "standard", "basis": "estimate", "copies": 0, "also": ["RDS3225MG", "DS3230", "DS3230MG"]},
-    "DS3225SG": {"torque": 2.25, "speed": 11.6, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "volts_max": 7.4, "amps": 1.6, "class": "standard", "basis": "measured", "copies": 1, "also": ["DS3225 SG", "DS3225 coreless"]},
-    "DS3230 PRO": {"torque": 1.64, "speed": 11.6, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 4.6, "class": "standard", "basis": "estimate", "copies": 0, "also": ["DS3230PRO", "DS3230PRO-180", "DS3230PRO-270", "DS3230MG PRO"]},
-    "DS3235": {"torque": 2.24, "speed": 7.6, "mass": 0.06, "size": [0.04, 0.02, 0.0385], "volts": 7.4, "volts_max": 7.4, "amps": 2.84, "idle": [0.25, 0.25], "class": "standard", "basis": "measured", "copies": 2, "also": ["DS3235SG", "DS3235-270", "L-DS3235", "DS3235 coreless", "ZOSKAY 35KG"]},
-    "DS3240": {"torque": 3.1, "speed": 6.2, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 4.6, "class": "standard", "basis": "estimate", "copies": 0, "also": ["DS3240MG"]},
-    "DS5160": {"torque": 4.12, "speed": 7.0, "mass": 0.158, "size": [0.065, 0.03, 0.048], "volts": 7.4, "volts_max": 8.4, "amps": 6.4, "class": "large", "basis": "estimate", "copies": 0, "also": ["RDS5160", "DS5160MG", "RDS5160MG"]},
-    "DS5180": {"torque": 5.77, "speed": 5.0, "mass": 0.158, "size": [0.065, 0.03, 0.048], "volts": 7.4, "volts_max": 8.4, "amps": 6.4, "class": "large", "basis": "estimate", "copies": 0, "also": ["DS5180MG", "DS5180SSG", "RDS5180"]},
-    "PDI-6221MG": {"torque": 1.21, "speed": 6.5, "mass": 0.062, "size": [0.0405, 0.0202, 0.038], "volts": 6, "volts_max": 6, "amps": 3.2, "class": "standard", "basis": "measured", "copies": 2, "also": ["JX PDI-6221MG", "PDI6221", "JX6221", "JX 6221MG", "6221MG"]},
-    "PDI-HV5523MG": {"torque": 1.24, "speed": 6.2, "mass": 0.0556, "size": [0.0405, 0.0202, 0.038], "volts": 7.4, "volts_max": 8.4, "amps": 3.0, "class": "standard", "basis": "estimate", "copies": 0, "also": ["HV5523MG", "HV5523", "JX PDI-HV5523MG", "JX HV5523MG", "PDI-HV6223MG", "HV6223MG", "JX PDI-HV6223MG"]},
-    "LD-20MG": {"torque": 1.853, "speed": 5.24, "mass": 0.068, "size": [0.04, 0.02, 0.0405], "volts": 7, "volts_max": 7.4, "amps": 2.5, "idle": [0.1, 0.1], "class": "standard", "basis": "measured", "copies": 1, "also": ["LD20MG", "LD 20MG", "LewanSoul LD-20MG", "HPS-2018", "HPS-2018MG", "HPS2018"]},
-    "LD-220MG": {"torque": 1.853, "speed": 6.54, "mass": 0.068, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "volts_max": 8.4, "amps": 2.7, "idle": [0.1, 0.1], "class": "standard", "basis": "similar", "copies": 1, "also": ["LD220MG", "LD-220", "Hiwonder LD-220MG"]},
-    "LD-27MG": {"torque": 1.9, "speed": 6.5, "mass": 0.068, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "volts_max": 7.4, "amps": 2.7, "idle": [0.1, 0.1], "class": "standard", "basis": "measured", "copies": 1, "also": ["LD27MG", "LD-27", "HPS-2027MG", "HPS-2027"]},
-    "LF-20MG": {"torque": 2.13, "speed": 6.5, "mass": 0.06, "size": [0.0407, 0.0205, 0.0395], "volts": 6.6, "volts_max": 6.6, "amps": 3.5, "class": "standard", "basis": "measured", "copies": 3, "also": ["Power HD LF-20MG", "LF20MG", "LW-20MG", "Power HD LW-20MG", "LW20MG"]},
-    "TD-8120MG": {"torque": 2.24, "speed": 7.5, "mass": 0.056, "size": [0.04, 0.0205, 0.0405], "volts": 7.2, "volts_max": 7.2, "amps": 3.4, "idle": [0.21, 0.26], "class": "standard", "basis": "listed", "copies": 0, "also": ["TD8120MG", "TD-8120", "TD8120", "8120MG", "Diymore 8120MG", "TianKongRC TD-8120MG"]},
-    "EZ-Robot HDD": {"torque": 1.863, "speed": 4.76, "mass": 0.07, "size": [0.045, 0.02, 0.035], "volts": 7.4, "volts_max": 8.4, "amps": 3.0, "class": "standard", "basis": "listed", "copies": 0, "also": ["EZ-Robot servo", "EZ-Robot Heavy Duty Servo", "HDD servo"]},
-    "STS3215": {"bus": "feetech", "torque": 1.91, "speed": 5.5, "mass": 0.055, "size": [0.0452, 0.0247, 0.035], "volts": 7.4, "volts_max": 7.4, "amps": 2.5, "idle": [0.15, 0.15], "rated": 0.26, "class": "bus 45x25", "basis": "listed", "copies": 0, "also": ["STS3215-7.4V", "ST3215-7.4V", "ST3215 7.4V", "STS3215-C001", "ST-3215-C001"]},
-    "STS3215-12V": {"bus": "feetech", "torque": 2.94, "speed": 4.7, "mass": 0.055, "size": [0.0452, 0.0247, 0.035], "volts": 12, "volts_max": 12.6, "amps": 2.7, "idle": [0.18, 0.2], "rated": 0.33, "class": "bus 45x25", "basis": "measured", "copies": 1, "also": ["ST3215", "ST3215-12V", "STS3215 12V", "STS3215-C018", "ST-3215-C018", "STS3215-C047", "ST-3215-C047"]},
-    "STS3250": {"bus": "feetech", "torque": 4.9, "speed": 8.1, "mass": 0.0745, "size": [0.045, 0.025, 0.035], "volts": 12, "volts_max": 12, "amps": 4.7, "idle": [0.28, 0.28], "rated": 0.32, "class": "bus 45x25", "basis": "measured", "copies": 1, "also": ["ST3250", "STS3250-C001", "ST-3250-C002", "STS3250-C002", "ST-3250-C001"]},
-    "SCS0009": {"bus": "feetech-scs", "torque": 0.226, "speed": 10.5, "mass": 0.0132, "size": [0.0232, 0.0121, 0.0253], "volts": 6, "volts_max": 7.4, "amps": 1.0, "idle": [0.15, 0.15], "rated": 0.33, "class": "bus 23x12", "basis": "listed", "copies": 0, "also": ["SC09", "SC-0090", "SC-0090-C001", "Waveshare SC09"]},
-    "STS3032": {"bus": "feetech", "torque": 0.441, "speed": 11.6, "mass": 0.02, "size": [0.023, 0.012, 0.0275], "volts": 6, "volts_max": 6, "amps": 1.2, "idle": [0.15, 0.15], "rated": 0.33, "class": "bus 23x12", "basis": "listed", "copies": 0, "also": ["ST3032", "ST-3032-C001", "STS3032-C036", "ST-3032-C036"]},
-    "HD-1910": {"bus": "feetech-hd", "torque": 1.06, "lift": 0.7, "speed": 11.8, "mass": 0.021, "size": [0.034, 0.02, 0.023], "volts": 7.4, "volts_max": 8.4, "amps": 2.0, "idle": [0.21, 0.21], "rated": 0.25, "class": "bus HD-1910", "basis": "estimate", "copies": 0, "also": ["HD-1910-C001", "HD1910M", "HD-1910M-C001", "Feetech 1910", "CF12-6", "Waveshare CF12-6"]},
-    "HL-2915": {"bus": "feetech-hls", "torque": 1.393, "lift": 0.89, "speed": 11.5, "mass": 0.0278, "size": [0.034, 0.02, 0.023], "volts": 12, "volts_max": 12.6, "amps": 1.5, "idle": [0.16, 0.16], "rated": 0.32, "class": "bus HD-1910", "basis": "estimate", "copies": 0, "also": ["HL-2915-C001", "Feetech HL-2915"]},
-    "ST3020": {"bus": "feetech", "torque": 2.452, "speed": 6.3, "mass": 0.0617, "size": [0.0402, 0.0202, 0.04], "volts": 12, "volts_max": 14, "amps": 2.7, "idle": [0.2, 0.2], "class": "bus 40x20", "basis": "listed", "copies": 0, "also": ["STS3020", "ST3020 12V", "Waveshare ST3020"]},
-    "SCS15": {"bus": "feetech-scs", "torque": 1.53, "speed": 6.7, "mass": 0.0582, "size": [0.0402, 0.0202, 0.04], "volts": 7.4, "volts_max": 8.4, "amps": 2.5, "idle": [0.27, 0.27], "rated": 0.33, "class": "bus 40x20", "basis": "listed", "copies": 0, "also": ["SC15", "SCS15-C022", "SC-1500-C022", "Waveshare SC15"]},
-    "LX-16A": {"bus": "hiwonder", "torque": 1.667, "speed": 5.5, "mass": 0.052, "size": [0.0452, 0.0247, 0.0363], "volts": 7.4, "volts_max": 8.4, "amps": 1.9, "idle": [0.1, 0.1], "class": "bus 45x25", "basis": "listed", "copies": 0, "also": ["LX16A", "LewanSoul LX-16A"]},
-    "HTD-45H": {"bus": "hiwonder", "torque": 4.413, "speed": 5.8, "mass": 0.064, "size": [0.04, 0.0201, 0.04], "volts": 11.1, "volts_max": 12.6, "amps": 3.0, "idle": [0.1, 0.1], "rated": 0.33, "class": "bus 40x20", "basis": "listed", "copies": 0, "also": ["Hiwonder HTD-45H"]},
-    "HTS-30HS": {"bus": "hiwonder", "torque": 2.942, "speed": 10.5, "mass": 0.064, "size": [0.04, 0.02, 0.0405], "volts": 12, "volts_max": 12.6, "amps": 3.2, "idle": [0.1, 0.1], "rated": 0.33, "class": "bus 40x20", "basis": "listed", "copies": 0, "also": ["Hiwonder HTS-30HS"]},
-    "XL330-M288": {"bus": "dynamixel", "torque": 0.52, "speed": 10.8, "mass": 0.018, "size": [0.02, 0.034, 0.026], "volts": 5, "volts_max": 6, "amps": 1.47, "class": "bus XL330", "basis": "listed", "copies": 0, "also": ["XL330", "XL330-M288-T"]},
-    "XL430-W250": {"bus": "dynamixel", "torque": 1.5, "lift": 0.95, "speed": 6.4, "mass": 0.0572, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 12, "amps": 1.4, "idle": [0.15, 0.22], "class": "bus XL430", "basis": "similar", "copies": 1, "also": ["XL430", "XL430-W250-T", "2XL430", "2XL430-W250"]},
-    "AX-12A": {"bus": "dynamixel1", "torque": 1.5, "lift": 0.75, "speed": 6.2, "mass": 0.0546, "size": [0.032, 0.05, 0.04], "volts": 12, "volts_max": 12, "amps": 1.5, "rated": 0.2, "class": "bus AX", "basis": "measured", "copies": 2, "also": ["AX-12", "AX-12+", "Dynamixel AX-12"]},
-    "AX-18A": {"bus": "dynamixel1", "torque": 1.8, "lift": 0.95, "speed": 10.2, "mass": 0.0559, "size": [0.032, 0.05, 0.04], "volts": 12, "volts_max": 12, "amps": 2.2, "rated": 0.2, "class": "bus AX", "basis": "measured", "copies": 1, "also": ["AX-18", "AX-18F", "Dynamixel AX-18"]},
-    "XL-320": {"bus": "xl320", "torque": 0.39, "speed": 11.9, "mass": 0.0167, "size": [0.024, 0.036, 0.027], "volts": 7.4, "volts_max": 8.4, "amps": 1.1, "idle": [0.18, 0.18], "rated": 0.2, "class": "bus XL-320", "basis": "listed", "copies": 0, "also": ["Dynamixel XL-320"]},
-    "XC330-M288": {"bus": "dynamixel", "torque": 0.93, "lift": 0.68, "speed": 8.5, "mass": 0.023, "size": [0.02, 0.034, 0.026], "volts": 5, "volts_max": 6, "amps": 1.8, "idle": [0.23, 0.34], "class": "bus XL330", "basis": "listed", "copies": 0, "also": ["XC330", "XC330-M288-T", "Dynamixel XC330"]},
-    "XC330-T288": {"bus": "dynamixel", "torque": 1.0, "lift": 0.71, "speed": 7.4, "mass": 0.023, "size": [0.02, 0.034, 0.026], "volts": 12, "volts_max": 12, "amps": 0.88, "idle": [0.1, 0.15], "class": "bus XL330", "basis": "measured", "copies": 1, "also": ["XC330-T288-T"]},
-    "XC430-W240": {"bus": "dynamixel", "torque": 1.9, "lift": 1.25, "speed": 7.3, "mass": 0.065, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 14.8, "amps": 1.4, "idle": [0.07, 0.17], "class": "bus XL430", "basis": "measured", "copies": 1, "also": ["XC430", "XC430-W240-T", "XC430-T240BB", "XC430-T240BB-T", "Dynamixel XC430"]},
-    "XM430-W210": {"bus": "dynamixel", "torque": 3.0, "lift": 1.88, "speed": 8.1, "mass": 0.082, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 14.8, "amps": 2.3, "idle": [0.14, 0.2], "class": "bus XL430", "basis": "measured", "copies": 1, "also": ["XM430-W210-T", "XM430-W210-R"]},
-    "XM430-W350": {"bus": "dynamixel", "torque": 4.1, "lift": 3.2, "speed": 4.8, "mass": 0.082, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 14.8, "amps": 2.3, "idle": [0.14, 0.18], "class": "bus XL430", "basis": "listed", "copies": 0, "also": ["XM430", "XM430-W350-T", "XM430-W350-R", "Dynamixel XM430"]},
-    "MX-28": {"bus": "dynamixel", "torque": 2.5, "lift": 1.44, "speed": 5.8, "mass": 0.077, "size": [0.0356, 0.0506, 0.0355], "volts": 12, "volts_max": 14.8, "amps": 1.4, "idle": [0.17, 0.25], "class": "bus MX-28", "basis": "listed", "copies": 0, "also": ["MX-28T", "MX-28R", "MX-28AT", "MX-28AR", "Dynamixel MX-28"]},
-    "MX-64": {"bus": "dynamixel", "torque": 6.0, "lift": 3.9, "speed": 6.6, "mass": 0.135, "size": [0.0402, 0.0611, 0.041], "volts": 12, "volts_max": 14.8, "amps": 4.1, "idle": [0.13, 0.23], "class": "bus MX-64", "basis": "estimate", "copies": 0, "also": ["MX-64T", "MX-64R", "MX-64AT", "MX-64AR", "Dynamixel MX-64"]},
-    "KRS-2552RHV": {"bus": "kondo", "torque": 1.373, "speed": 7.5, "mass": 0.0415, "size": [0.041, 0.021, 0.0305], "volts": 11.1, "volts_max": 12, "amps": 1.3, "class": "bus KRS-2500", "basis": "listed", "copies": 0, "also": ["KRS-2552", "KRS-2552HV", "KRS-2552R HV", "Kondo KRS-2552RHV"]},
+    "SG90": {"torque": 0.124, "speed": 8.7, "mass": 0.009, "size": [0.023, 0.012, 0.029], "volts": 5, "volts_max": 6, "amps": 0.6, "idle": [0.09, 0.25], "class": "9g", "basis": "measured", "copies": 2, "seen": 106, "also": ["SG90 9g", "9g servo", "SG90s"]},
+    "ES08MA-II": {"torque": 0.148, "speed": 8.7, "mass": 0.012, "size": [0.023, 0.0115, 0.024], "volts": 4.8, "volts_max": 6, "at": [[4.8, 0.148], [6, 0.178]], "class": "9g", "basis": "listed", "copies": 0, "seen": 2, "also": ["ES08MA", "ES08MAII", "ES08MA 2"]},
+    "MG90S": {"torque": 0.118, "speed": 10.5, "mass": 0.0134, "size": [0.023, 0.012, 0.029], "volts": 5, "volts_max": 6, "amps": 0.7, "idle": [0.1, 0.25], "class": "9g", "basis": "measured", "copies": 22, "seen": 89, "also": ["MG90 S", "MG90"]},
+    "MG92B": {"torque": 0.304, "speed": 8.1, "mass": 0.0138, "size": [0.023, 0.012, 0.031], "volts": 5, "volts_max": 6.6, "at": [[5, 0.304], [6, 0.343]], "class": "9g", "basis": "listed", "copies": 0, "seen": 11, "also": []},
+    "MG90D": {"torque": 0.206, "speed": 10.5, "mass": 0.013, "size": [0.0228, 0.0122, 0.0285], "volts": 4.8, "volts_max": 6.6, "amps": 0.7, "idle": [0.12, 0.25], "at": [[4.8, 0.206], [6.6, 0.235]], "class": "9g", "basis": "listed", "copies": 0, "seen": 6, "also": ["TowerPro MG90D"]},
+    "SG92R": {"torque": 0.244, "speed": 10.5, "mass": 0.009, "size": [0.023, 0.0122, 0.027], "volts": 5, "volts_max": 6, "amps": 0.65, "class": "9g", "basis": "measured", "copies": 1, "seen": 3, "also": ["TowerPro SG92R", "SG92"]},
+    "HXT900": {"torque": 0.118, "speed": 8.7, "mass": 0.0091, "size": [0.021, 0.012, 0.022], "volts": 4.8, "volts_max": 6, "amps": 0.7, "idle": [0.1, 0.1], "class": "9g", "basis": "listed", "copies": 0, "seen": 3, "also": ["Hextronik HXT900"]},
+    "SF006PRO": {"torque": 0.49, "lift": 0.216, "speed": 6.2, "mass": 0.0135, "size": [0.0228, 0.012, 0.0272], "volts": 5, "volts_max": 6, "amps": 1.2, "idle": [0.35, 0.35], "rated": 0.15, "class": "9g", "basis": "listed", "copies": 0, "seen": 0, "also": ["SF006 Pro", "PiDog V2 servo", "SunFounder SF006PRO"]},
+    "FS90": {"torque": 0.127, "speed": 8.7, "mass": 0.009, "size": [0.0232, 0.0125, 0.022], "volts": 4.8, "volts_max": 6, "amps": 0.7, "idle": [0.1, 0.1], "at": [[4.8, 0.127], [6, 0.147]], "class": "9g", "basis": "listed", "copies": 0, "seen": 2, "also": ["Feetech FS90", "FS90-FB", "FS90-C"]},
+    "HD-1160A": {"torque": 0.196, "speed": 8.7, "mass": 0.017, "size": [0.028, 0.0132, 0.0296], "volts": 4.8, "volts_max": 6, "amps": 0.68, "idle": [0.16, 0.16], "at": [[4.8, 0.196], [6, 0.265]], "class": "mini", "basis": "listed", "copies": 0, "seen": 1, "also": ["Power HD 1160A", "HD1160A"]},
+    "Mini Pupper servo": {"torque": 0.343, "speed": 10.47, "mass": 0.0125, "size": [0.0232, 0.012, 0.0255], "volts": 6, "volts_max": 7.4, "amps": 1.2, "idle": [0.17, 0.17], "rated": 0.33, "class": "9g", "basis": "listed", "copies": 0, "seen": 0, "also": ["MP-Servo", "Mini Pupper 1 servo"]},
+    "S3003": {"torque": 0.314, "speed": 4.55, "mass": 0.037, "size": [0.04, 0.02, 0.036], "volts": 4.8, "volts_max": 6, "amps": 0.43, "idle": [0.105, 0.105], "at": [[4.8, 0.314], [6, 0.402]], "class": "standard", "basis": "listed", "copies": 0, "seen": 3, "also": ["Futaba 3003"]},
+    "SG5010": {"torque": 0.356, "speed": 5.51, "mass": 0.047, "size": [0.0406, 0.0205, 0.038], "volts": 5, "volts_max": 6, "amps": 0.6, "class": "standard", "basis": "measured", "copies": 1, "seen": 3, "also": ["SG-5010", "SG 5010", "TowerPro SG5010"]},
+    "HS-422": {"torque": 0.382, "speed": 6.54, "mass": 0.0455, "size": [0.0406, 0.0198, 0.0366], "volts": 6, "volts_max": 6, "amps": 0.75, "idle": [0.13, 0.18], "at": [[4.8, 0.304], [6, 0.382]], "class": "standard", "basis": "listed", "copies": 0, "seen": 1, "also": ["HS422", "HS-425BB", "Hitec 422"]},
+    "HS-311": {"torque": 0.363, "speed": 6.98, "mass": 0.043, "size": [0.04, 0.02, 0.0365], "volts": 6, "volts_max": 6, "amps": 0.8, "idle": [0.16, 0.18], "at": [[4.8, 0.294], [6, 0.363]], "class": "standard", "basis": "listed", "copies": 0, "seen": 1, "also": ["HS311", "HS-322HD", "HS322HD", "HS-322", "Hitec 311", "Hitec 322"]},
+    "HS-475HB": {"torque": 0.539, "speed": 5.82, "mass": 0.04, "size": [0.0388, 0.0198, 0.036], "volts": 6, "volts_max": 6, "amps": 1.1, "at": [[4.8, 0.431], [6, 0.539]], "class": "standard", "basis": "listed", "copies": 0, "seen": 1, "also": ["HS475HB", "HS-475", "HS475", "Hitec 475"]},
+    "HS-485HB": {"torque": 0.588, "speed": 5.82, "mass": 0.045, "size": [0.0398, 0.0198, 0.038], "volts": 6, "volts_max": 6, "amps": 1.2, "idle": [0.15, 0.2], "at": [[4.8, 0.471], [6, 0.588]], "class": "standard", "basis": "listed", "copies": 0, "seen": 0, "also": ["HS485HB", "HS-485", "HS485", "Hitec 485", "HS-488HB"]},
+    "HS-645MG": {"torque": 0.941, "speed": 5.24, "mass": 0.0552, "size": [0.0406, 0.0198, 0.0378], "volts": 6, "volts_max": 6, "amps": 2.5, "idle": [0.11, 0.45], "at": [[4.8, 0.755], [6, 0.941]], "class": "standard", "basis": "listed", "copies": 0, "seen": 5, "also": ["HS645MG", "HS-645", "HS645", "Hitec 645", "HS 645 MG", "HS-648MG"]},
+    "HS-5645MG": {"torque": 1.187, "speed": 5.82, "mass": 0.06, "size": [0.0406, 0.0198, 0.0378], "volts": 6, "volts_max": 6, "amps": 2.4, "idle": [0.35, 0.45], "at": [[4.8, 1.01], [6, 1.187]], "class": "standard", "basis": "listed", "copies": 0, "seen": 2, "also": ["HS5645MG", "HS-5645", "HS5645", "Hitec 5645"]},
+    "MG995": {"torque": 0.96, "speed": 7.0, "mass": 0.055, "size": [0.041, 0.02, 0.043], "volts": 6, "volts_max": 6.6, "amps": 2.0, "idle": [0.17, 0.4], "at": [[5, 0.776], [6, 0.96], [7.2, 1.06]], "class": "standard", "basis": "measured", "copies": 3, "seen": 24, "also": ["MG995R", "MG 995"]},
+    "MG996R": {"torque": 0.96, "speed": 7.0, "mass": 0.055, "size": [0.041, 0.02, 0.043], "volts": 6, "volts_max": 6.6, "amps": 2.0, "idle": [0.17, 0.4], "at": [[5, 0.776], [6, 0.96], [7.2, 1.06]], "class": "standard", "basis": "similar", "copies": 3, "seen": 93, "also": ["MG996", "MG 996 R", "MG966R"]},
+    "MG946R": {"torque": 0.96, "speed": 6.2, "mass": 0.055, "size": [0.0407, 0.0197, 0.0429], "volts": 6, "volts_max": 6.6, "amps": 2.0, "idle": [0.17, 0.4], "at": [[5, 0.776], [6, 0.96], [7.2, 1.06]], "class": "standard", "basis": "similar", "copies": 3, "seen": 2, "also": ["MG946", "MG 946 R", "TowerPro MG946R"]},
+    "MG958": {"torque": 1.77, "speed": 7.0, "mass": 0.065, "size": [0.0402, 0.0201, 0.0368], "volts": 6.6, "volts_max": 6.6, "amps": 5.0, "class": "standard", "basis": "measured", "copies": 1, "seen": 1, "also": ["MG 958", "TowerPro MG958"]},
+    "RDS3115": {"torque": 1.31, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.04], "volts": 6.8, "volts_max": 6.8, "amps": 2.9, "class": "standard", "basis": "estimate", "copies": 0, "seen": 2, "also": ["RDS3115MG", "RDS3115 MG", "DS3115", "DS3115MG"]},
+    "DS3218": {"torque": 1.67, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 3.0, "at": [[5, 1.19], [6, 1.3], [6.8, 1.67]], "class": "standard", "basis": "measured", "copies": 2, "seen": 16, "also": ["DS3218MG", "ANNIMOS 20KG", "Miuzei 20KG"]},
+    "DS3218 PRO": {"torque": 1.36, "speed": 10.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 3.4, "class": "standard", "basis": "estimate", "copies": 0, "seen": 1, "also": ["DS3218PRO", "DS3218PRO-180", "DS3218PRO-270", "DS3218MG PRO"]},
+    "RDS3218": {"torque": 1.94, "speed": 6.2, "mass": 0.06, "size": [0.04, 0.02, 0.04], "volts": 6.8, "volts_max": 6.8, "amps": 2.9, "class": "standard", "basis": "estimate", "copies": 0, "seen": 2, "also": ["RDS3218MG", "RDS3218 MG", "RDS3120", "RDS3120MG"]},
+    "DS3225": {"torque": 1.95, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 3.5, "at": [[5, 1.58], [6, 1.89], [6.8, 1.95]], "class": "standard", "basis": "measured", "copies": 1, "seen": 11, "also": ["DS3225MG"]},
+    "RDS3225": {"torque": 2.3, "speed": 6.2, "mass": 0.06, "size": [0.04, 0.02, 0.04], "volts": 6.8, "volts_max": 6.8, "amps": 3.4, "class": "standard", "basis": "estimate", "copies": 0, "seen": 2, "also": ["RDS3225MG", "DS3230", "DS3230MG"]},
+    "DS3225SG": {"torque": 2.25, "speed": 11.6, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "volts_max": 7.4, "amps": 1.6, "at": [[6, 2.18], [7.4, 2.25]], "class": "standard", "basis": "measured", "copies": 1, "seen": 0, "also": ["DS3225 SG", "DS3225 coreless"]},
+    "DS3230 PRO": {"torque": 1.64, "speed": 11.6, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 4.6, "class": "standard", "basis": "estimate", "copies": 0, "seen": 1, "also": ["DS3230PRO", "DS3230PRO-180", "DS3230PRO-270", "DS3230MG PRO"]},
+    "DS3235": {"torque": 2.24, "speed": 7.6, "mass": 0.06, "size": [0.04, 0.02, 0.0385], "volts": 7.4, "volts_max": 7.4, "amps": 2.84, "idle": [0.25, 0.25], "at": [[6, 2.05], [7.4, 2.24]], "class": "standard", "basis": "measured", "copies": 2, "seen": 6, "also": ["DS3235SG", "DS3235-270", "L-DS3235", "DS3235 coreless", "ZOSKAY 35KG"]},
+    "DS3240": {"torque": 3.1, "speed": 6.2, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 4.6, "class": "standard", "basis": "estimate", "copies": 0, "seen": 3, "also": ["DS3240MG"]},
+    "DS5160": {"torque": 4.12, "speed": 7.0, "mass": 0.158, "size": [0.065, 0.03, 0.048], "volts": 7.4, "volts_max": 8.4, "amps": 6.4, "class": "large", "basis": "estimate", "copies": 0, "seen": 2, "also": ["RDS5160", "DS5160MG", "RDS5160MG"]},
+    "DS5180": {"torque": 5.77, "speed": 5.0, "mass": 0.158, "size": [0.065, 0.03, 0.048], "volts": 7.4, "volts_max": 8.4, "amps": 6.4, "class": "large", "basis": "estimate", "copies": 0, "seen": 2, "also": ["DS5180MG", "DS5180SSG", "RDS5180"]},
+    "PDI-6221MG": {"torque": 1.21, "speed": 6.5, "mass": 0.062, "size": [0.0405, 0.0202, 0.038], "volts": 6, "volts_max": 6, "amps": 3.2, "class": "standard", "basis": "measured", "copies": 2, "seen": 1, "also": ["JX PDI-6221MG", "PDI6221", "JX6221", "JX 6221MG", "6221MG"]},
+    "PDI-HV5523MG": {"torque": 1.24, "speed": 6.2, "mass": 0.0556, "size": [0.0405, 0.0202, 0.038], "volts": 7.4, "volts_max": 8.4, "amps": 3.0, "class": "standard", "basis": "estimate", "copies": 0, "seen": 17, "also": ["HV5523MG", "HV5523", "JX PDI-HV5523MG", "JX HV5523MG", "PDI-HV6223MG", "HV6223MG", "JX PDI-HV6223MG"]},
+    "CLS6336HV": {"torque": 2.89, "speed": 9.5, "mass": 0.063, "size": [0.0405, 0.0202, 0.04], "volts": 7.4, "volts_max": 8.4, "at": [[6.6, 2.26], [7.4, 2.89]], "class": "standard", "basis": "similar", "copies": 1, "seen": 11, "also": ["CLS6336", "JX CLS6336HV", "JX CLS6336", "PDI-CLS6336HV"]},
+    "LD-20MG": {"torque": 1.853, "speed": 5.24, "mass": 0.068, "size": [0.04, 0.02, 0.0405], "volts": 7, "volts_max": 7.4, "amps": 2.5, "idle": [0.1, 0.1], "class": "standard", "basis": "measured", "copies": 1, "seen": 0, "also": ["LD20MG", "LD 20MG", "LewanSoul LD-20MG", "HPS-2018", "HPS-2018MG", "HPS2018"]},
+    "LD-220MG": {"torque": 1.853, "speed": 6.54, "mass": 0.068, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "volts_max": 8.4, "amps": 2.7, "idle": [0.1, 0.1], "class": "standard", "basis": "similar", "copies": 1, "seen": 1, "also": ["LD220MG", "LD-220", "Hiwonder LD-220MG"]},
+    "LD-27MG": {"torque": 1.9, "speed": 6.5, "mass": 0.068, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "volts_max": 7.4, "amps": 2.7, "idle": [0.1, 0.1], "at": [[6, 1.72], [6.6, 1.775], [7.4, 1.9]], "class": "standard", "basis": "measured", "copies": 1, "seen": 0, "also": ["LD27MG", "LD-27", "HPS-2027MG", "HPS-2027"]},
+    "LF-20MG": {"torque": 2.13, "speed": 6.5, "mass": 0.06, "size": [0.0407, 0.0205, 0.0395], "volts": 6.6, "volts_max": 6.6, "amps": 3.5, "at": [[6, 1.975], [6.6, 2.13]], "class": "standard", "basis": "measured", "copies": 3, "seen": 0, "also": ["Power HD LF-20MG", "LF20MG", "LW-20MG", "Power HD LW-20MG", "LW20MG"]},
+    "TD-8120MG": {"torque": 2.24, "speed": 7.5, "mass": 0.056, "size": [0.04, 0.0205, 0.0405], "volts": 7.2, "volts_max": 7.2, "amps": 3.4, "idle": [0.21, 0.26], "class": "standard", "basis": "listed", "copies": 0, "seen": 1, "also": ["TD8120MG", "TD-8120", "TD8120", "8120MG", "Diymore 8120MG", "TianKongRC TD-8120MG"]},
+    "EZ-Robot HDD": {"torque": 1.863, "speed": 4.76, "mass": 0.07, "size": [0.045, 0.02, 0.035], "volts": 7.4, "volts_max": 8.4, "amps": 3.0, "class": "standard", "basis": "listed", "copies": 0, "seen": 1, "also": ["EZ-Robot servo", "EZ-Robot Heavy Duty Servo", "HDD servo"]},
+    "STS3215": {"bus": "feetech", "torque": 1.91, "speed": 5.5, "mass": 0.055, "size": [0.0452, 0.0247, 0.035], "volts": 7.4, "volts_max": 7.4, "amps": 2.5, "idle": [0.15, 0.15], "rated": 0.26, "at": [[6, 1.618], [7.4, 1.91]], "class": "bus 45x25", "basis": "listed", "copies": 0, "seen": 30, "also": ["STS3215-7.4V", "ST3215-7.4V", "ST3215 7.4V", "STS3215-C001", "ST-3215-C001"]},
+    "STS3215-12V": {"bus": "feetech", "torque": 2.94, "speed": 4.7, "mass": 0.055, "size": [0.0452, 0.0247, 0.035], "volts": 12, "volts_max": 12.6, "amps": 2.7, "idle": [0.18, 0.2], "rated": 0.33, "class": "bus 45x25", "basis": "measured", "copies": 1, "seen": 17, "also": ["ST3215", "ST3215-12V", "STS3215 12V", "STS3215-C018", "ST-3215-C018", "STS3215-C047", "ST-3215-C047"]},
+    "STS3250": {"bus": "feetech", "torque": 4.9, "speed": 8.1, "mass": 0.0745, "size": [0.045, 0.025, 0.035], "volts": 12, "volts_max": 12, "amps": 4.7, "idle": [0.28, 0.28], "rated": 0.32, "class": "bus 45x25", "basis": "measured", "copies": 1, "seen": 4, "also": ["ST3250", "STS3250-C001", "ST-3250-C002", "STS3250-C002", "ST-3250-C001"]},
+    "SCS0009": {"bus": "feetech-scs", "torque": 0.226, "speed": 10.5, "mass": 0.0132, "size": [0.0232, 0.0121, 0.0253], "volts": 6, "volts_max": 7.4, "amps": 1.0, "idle": [0.15, 0.15], "rated": 0.33, "class": "bus 23x12", "basis": "listed", "copies": 0, "seen": 3, "also": ["SC09", "SC-0090", "SC-0090-C001", "Waveshare SC09"]},
+    "STS3032": {"bus": "feetech", "torque": 0.441, "speed": 11.6, "mass": 0.02, "size": [0.023, 0.012, 0.0275], "volts": 6, "volts_max": 6, "amps": 1.2, "idle": [0.15, 0.15], "rated": 0.33, "class": "bus 23x12", "basis": "listed", "copies": 0, "seen": 2, "also": ["ST3032", "ST-3032-C001", "STS3032-C036", "ST-3032-C036"]},
+    "HD-1910": {"bus": "feetech-hd", "torque": 1.06, "lift": 0.7, "speed": 11.8, "mass": 0.021, "size": [0.034, 0.02, 0.023], "volts": 7.4, "volts_max": 8.4, "amps": 2.0, "idle": [0.21, 0.21], "rated": 0.25, "class": "bus HD-1910", "basis": "estimate", "copies": 0, "seen": 11, "also": ["HD-1910-C001", "HD1910M", "HD-1910M-C001", "Feetech 1910", "CF12-6", "Waveshare CF12-6"]},
+    "HL-2915": {"bus": "feetech-hls", "torque": 1.393, "lift": 0.89, "speed": 11.5, "mass": 0.0278, "size": [0.034, 0.02, 0.023], "volts": 12, "volts_max": 12.6, "amps": 1.5, "idle": [0.16, 0.16], "rated": 0.32, "class": "bus HD-1910", "basis": "estimate", "copies": 0, "seen": 2, "also": ["HL-2915-C001", "Feetech HL-2915"]},
+    "ST3020": {"bus": "feetech", "torque": 2.452, "speed": 6.3, "mass": 0.0617, "size": [0.0402, 0.0202, 0.04], "volts": 12, "volts_max": 14, "amps": 2.7, "idle": [0.2, 0.2], "class": "bus 40x20", "basis": "listed", "copies": 0, "seen": 3, "also": ["STS3020", "ST3020 12V", "Waveshare ST3020"]},
+    "SCS15": {"bus": "feetech-scs", "torque": 1.53, "speed": 6.7, "mass": 0.0582, "size": [0.0402, 0.0202, 0.04], "volts": 7.4, "volts_max": 8.4, "amps": 2.5, "idle": [0.27, 0.27], "rated": 0.33, "class": "bus 40x20", "basis": "listed", "copies": 0, "seen": 1, "also": ["SC15", "SCS15-C022", "SC-1500-C022", "Waveshare SC15"]},
+    "LX-16A": {"bus": "hiwonder", "torque": 1.667, "speed": 5.5, "mass": 0.052, "size": [0.0452, 0.0247, 0.0363], "volts": 7.4, "volts_max": 8.4, "amps": 1.9, "idle": [0.1, 0.1], "class": "bus 45x25", "basis": "listed", "copies": 0, "seen": 9, "also": ["LX16A", "LewanSoul LX-16A"]},
+    "HTD-45H": {"bus": "hiwonder", "torque": 4.413, "speed": 5.8, "mass": 0.064, "size": [0.04, 0.0201, 0.04], "volts": 11.1, "volts_max": 12.6, "amps": 3.0, "idle": [0.1, 0.1], "rated": 0.33, "class": "bus 40x20", "basis": "listed", "copies": 0, "seen": 1, "also": ["Hiwonder HTD-45H"]},
+    "HTS-30HS": {"bus": "hiwonder", "torque": 2.942, "speed": 10.5, "mass": 0.064, "size": [0.04, 0.02, 0.0405], "volts": 12, "volts_max": 12.6, "amps": 3.2, "idle": [0.1, 0.1], "rated": 0.33, "class": "bus 40x20", "basis": "listed", "copies": 0, "seen": 1, "also": ["Hiwonder HTS-30HS"]},
+    "XL330-M288": {"bus": "dynamixel", "torque": 0.52, "speed": 10.8, "mass": 0.018, "size": [0.02, 0.034, 0.026], "volts": 5, "volts_max": 6, "amps": 1.47, "at": [[5, 0.52], [6, 0.6]], "class": "bus XL330", "basis": "listed", "copies": 0, "seen": 26, "also": ["XL330", "XL330-M288-T"]},
+    "XL430-W250": {"bus": "dynamixel", "torque": 1.5, "lift": 0.95, "speed": 6.4, "mass": 0.0572, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 12, "amps": 1.4, "idle": [0.15, 0.22], "holds": 1.4, "class": "bus XL430", "basis": "similar", "copies": 1, "seen": 5, "also": ["XL430", "XL430-W250-T", "2XL430", "2XL430-W250"]},
+    "AX-12A": {"bus": "dynamixel1", "torque": 1.5, "lift": 0.75, "speed": 6.2, "mass": 0.0546, "size": [0.032, 0.05, 0.04], "volts": 12, "volts_max": 12, "amps": 1.5, "rated": 0.2, "holds": 1.82, "class": "bus AX", "basis": "measured", "copies": 2, "seen": 18, "also": ["AX-12", "AX-12+", "Dynamixel AX-12"]},
+    "AX-18A": {"bus": "dynamixel1", "torque": 1.8, "lift": 0.95, "speed": 10.2, "mass": 0.0559, "size": [0.032, 0.05, 0.04], "volts": 12, "volts_max": 12, "amps": 2.2, "rated": 0.2, "holds": 2.55, "class": "bus AX", "basis": "measured", "copies": 1, "seen": 4, "also": ["AX-18", "AX-18F", "Dynamixel AX-18"]},
+    "XL-320": {"bus": "xl320", "torque": 0.39, "speed": 11.9, "mass": 0.0167, "size": [0.024, 0.036, 0.027], "volts": 7.4, "volts_max": 8.4, "amps": 1.1, "idle": [0.18, 0.18], "rated": 0.2, "class": "bus XL-320", "basis": "listed", "copies": 0, "seen": 6, "also": ["Dynamixel XL-320"]},
+    "XC330-M288": {"bus": "dynamixel", "torque": 0.93, "lift": 0.68, "speed": 8.5, "mass": 0.023, "size": [0.02, 0.034, 0.026], "volts": 5, "volts_max": 6, "amps": 1.8, "idle": [0.23, 0.34], "class": "bus XL330", "basis": "listed", "copies": 0, "seen": 3, "also": ["XC330", "XC330-M288-T", "Dynamixel XC330"]},
+    "XC330-T288": {"bus": "dynamixel", "torque": 1.0, "lift": 0.71, "speed": 7.4, "mass": 0.023, "size": [0.02, 0.034, 0.026], "volts": 12, "volts_max": 12, "amps": 0.88, "idle": [0.1, 0.15], "holds": 1.75, "class": "bus XL330", "basis": "measured", "copies": 1, "seen": 0, "also": ["XC330-T288-T"]},
+    "XC430-W240": {"bus": "dynamixel", "torque": 1.9, "lift": 1.25, "speed": 7.3, "mass": 0.065, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 14.8, "amps": 1.4, "idle": [0.07, 0.17], "holds": 3.0, "class": "bus XL430", "basis": "measured", "copies": 1, "seen": 1, "also": ["XC430", "XC430-W240-T", "XC430-T240BB", "XC430-T240BB-T", "Dynamixel XC430"]},
+    "XM430-W210": {"bus": "dynamixel", "torque": 3.0, "lift": 1.88, "speed": 8.1, "mass": 0.082, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 14.8, "amps": 2.3, "idle": [0.14, 0.2], "holds": 3.7, "class": "bus XL430", "basis": "measured", "copies": 1, "seen": 1, "also": ["XM430-W210-T", "XM430-W210-R"]},
+    "XM430-W350": {"bus": "dynamixel", "torque": 4.1, "lift": 3.2, "speed": 4.8, "mass": 0.082, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 14.8, "amps": 2.3, "idle": [0.14, 0.18], "class": "bus XL430", "basis": "listed", "copies": 0, "seen": 3, "also": ["XM430", "XM430-W350-T", "XM430-W350-R", "Dynamixel XM430"]},
+    "MX-28": {"bus": "dynamixel", "torque": 2.5, "lift": 1.44, "speed": 5.8, "mass": 0.077, "size": [0.0356, 0.0506, 0.0355], "volts": 12, "volts_max": 14.8, "amps": 1.4, "idle": [0.17, 0.25], "class": "bus MX-28", "basis": "listed", "copies": 0, "seen": 2, "also": ["MX-28T", "MX-28R", "MX-28AT", "MX-28AR", "Dynamixel MX-28"]},
+    "MX-64": {"bus": "dynamixel", "torque": 6.0, "lift": 3.9, "speed": 6.6, "mass": 0.135, "size": [0.0402, 0.0611, 0.041], "volts": 12, "volts_max": 14.8, "amps": 4.1, "idle": [0.13, 0.23], "class": "bus MX-64", "basis": "estimate", "copies": 0, "seen": 3, "also": ["MX-64T", "MX-64R", "MX-64AT", "MX-64AR", "Dynamixel MX-64"]},
+    "KRS-2552RHV": {"bus": "kondo", "torque": 1.373, "speed": 7.5, "mass": 0.0415, "size": [0.041, 0.021, 0.0305], "volts": 11.1, "volts_max": 12, "amps": 1.3, "class": "bus KRS-2500", "basis": "listed", "copies": 0, "seen": 0, "also": ["KRS-2552", "KRS-2552HV", "KRS-2552R HV", "Kondo KRS-2552RHV"]},
 }
 # end of servos.json
 PACE, HEAT = 8.0, 14.0      # how much the search values speed, and cool motors
@@ -172,6 +175,8 @@ def servo(ref):
         mine.update(torque=got, listed=s["torque"], tested=says, basis="yours", copies=1)
         if moves(s) < s["torque"]:                 # a weak copy has less of both; a strong lift says nothing about heat
             mine.update(torque=max(got, s["torque"] * min(1, got / moves(s))), lift=got)
+        if s.get("holds"):                         # a weak copy gives way sooner too
+            mine["holds"] = s["holds"] * min(1, got / moves(s))
         return mine
     if isinstance(ref, dict):
         missing = {"torque", "speed", "mass"} - set(ref)
@@ -189,6 +194,7 @@ def servo(ref):
 
 KG_CM = .0980665            # N*m
 LIFTED = r"([0-9.]+)\s*(g|kg|oz|lb)\s*(?:at|@|x)\s*([0-9.]+)\s*(mm|cm|m|in)(?![a-z])"
+FILLER = ("servo", "servos", "kit", "digital", "analog", "motor", "motors", "metal", "gear", "x", "pcs")      # words around a name that say nothing about it
 STRENGTH = r"(?:^|[^a-z0-9_.])([0-9]+(?:\.[0-9]+)?)\s*(kg|n[\s*.-]*cm|n[\s*.-]*m|oz)"
 BASIS = dict(measured="measured", similar="measured on a similar one", estimate="our estimate, nobody's test found", listed="listed only, nobody's test found", yours="your number")
 
@@ -239,8 +245,10 @@ def find_servo(text):
         near, own = like(torque, name=name, basis="listed")
         return [hit(n, "below") for n in below] + [dict(name=name, servo=own, why="number", says="The number as you typed it. Sellers are often too kind: in a test of 16 servos the middle one gave 74% of its listing. "
                                                                                              f"Speed and weight are an estimate, borrowed from the {near}.")]
-    key = "".join(words)
-    return [hit(n, "like") for n in parts_of(key)] if len(key) > 1 else []
+    for part in ("".join(words), "".join(x for x in words if x not in FILLER)):
+        if len(part) > 1 and parts_of(part):
+            return [hit(n, "like") for n in parts_of(part)]
+    return []
 
 
 def stall_amps(s):
@@ -665,6 +673,9 @@ class Robot:
         self.stall = m.actuator_forcerange[:, 1].copy()            # what the servos can move
         self.full = np.maximum(self.stall, [self.servos[n]["torque"] for n in self.names])       # what their heat and current are counted against
         self.speed = np.array([self.servos[n]["speed"] for n in self.names])
+        # holding is not lifting: how many times what it lifts a servo holds in place. 1 unless somebody measured it, and never above its stall torque: there it switches
+        # off or burns. Only the tests of standing still use it
+        self.firm = np.array([max(1.0, min(self.servos[n].get("holds") or 0, self.servos[n]["torque"]) / moves(self.servos[n])) for n in self.names])
         amps = [stall_amps(self.servos[n])[0] for n in self.names]
         self.amps = None if None in amps else np.array(amps)
         self.idle = None if None in amps else np.array([sum(idle_share(self.servos[n])) / 2 for n in self.names])
@@ -2310,6 +2321,22 @@ def volts_limit(servo):
     return dict(volts=row[1] if row else servo["volts"], basis="estimate", url=None)
 
 
+def strength_at(servo, v):
+    """The share of its strength in the table that a servo has at these volts. Where somebody gives its strength at several volts (`at`): straight lines between these
+    points, below the lowest in proportion to the volts. Otherwise in proportion below the volts of the table. Above the highest point half of what the volts promise, as
+    measured servos gained, and never more than at the most volts it may get. The page: `strengthAt` in power.js."""
+    r, most = v / servo["volts"], volts_limit(servo)["volts"]
+    P = sorted([p["volts"], p["torque"]] if isinstance(p, dict) else p for p in servo.get("at") or [])      # servos.json has more in each point
+    if len(P) < 2:
+        return r if r <= 1 else 1 + .5 * (min(r, max(1, most / servo["volts"])) - 1)
+
+    def torque(u):
+        k = next((i for i, p in enumerate(P) if p[0] >= u), -1)
+        (a, s), (b, t) = P[max(0, len(P) - 1 if k < 0 else k - 1)], P[max(0, k)]
+        return s * (1 + .5 * (min(u, max(a, most)) / a - 1)) if k < 0 else s * u / a if k == 0 else s + (t - s) * (u - a) / (b - a)
+    return torque(v) / torque(servo["volts"])
+
+
 def wire_ohms(awg, meters):
     """There and back."""
     w = POWER["wires"]["awg"].get(str(awg))
@@ -2706,8 +2733,7 @@ def solve_supply(sup, servo, count, amps, which, moment, wires):
                 stops, flow = True, flow * cap / out
                 volts, out = min(volts, flow / g), cap
     volts = max(0, volts)
-    r, most = volts / servo["volts"], volts_limit(servo)["volts"] / servo["volts"]
-    strength = r if r <= 1 else 1 + .5 * (min(r, max(1, most)) - 1)                        # measured servos gained about half of what the volts promise
+    strength = strength_at(servo, volts)
     if not limit and strength < .9:
         limit = "wires" if wire * flow > .1 * servo["volts"] and wire > inner else "battery" if inner * out > .06 * open_ else None
     return dict(volts=volts, strength=strength, amps=flow, out=out, limit=limit, stops=stops, open=open_)
@@ -3146,11 +3172,12 @@ class Scales:
             r, model = self.weigh(total, 1.0 if rise else s)
             U, h = way_up(r, r.home[r.qadr])[0] if rise else r.home[r.qadr][None], self.loose.home.copy()
             h[self.loose.qadr], h[self.loose.fq + 2] = U[0], on_floor(r, U[0])
+            k = np.full(self.r.nu, s) if rise else s * self.r.firm
             for mu in (E["slippery"], E["grippy"]) if rise else (E["no_grip"], E["grip"]):
                 m = model.__copy__()
-                m.actuator_forcerange[:] *= s
-                m.actuator_gainprm[:, 0] *= s
-                m.actuator_biasprm[:, 1] *= s
+                m.actuator_forcerange[:] *= k[:, None]
+                m.actuator_gainprm[:, 0] *= k
+                m.actuator_biasprm[:, 1] *= k
                 m.geom_friction[:, 0] = mu
                 hard_floor(m)
                 W.append(m), starts.append(self.loose.start_state(h)), way.append(U), tall.append(r.home[r.fq + 2] + r.lift)
@@ -3161,7 +3188,7 @@ class Scales:
         ok = ~M["fell"] & (end[:, 2] >= E["risen" if rise else "held"] * np.array(tall)) & (end[:, 4] > E["level"])
         ok &= M["drag"] < .5                                 # a low trunk that lies on the floor: then the floor carries it, whatever it weighs
         ok = ok.reshape(-1, 2)
-        return ok.any(1) if rise else ok.all(1), (M["torque_rms"] / self.r.full).reshape(len(jobs), 2, -1).max(1)
+        return ok.any(1) if rise else ok.all(1), (M["torque_rms"] * (1 if rise else self.r.firm) / self.r.full).reshape(len(jobs), 2, -1).max(1)
 
     def limit(self, strength=1.0, near=()):
         """(heaviest total weight that holds, heaviest that is worth a race) at this strength, kg; None if even the bare servos and legs are too much.
@@ -3215,6 +3242,38 @@ def sized(source, servo_name=None, total=None, leg=None):
     return heavier_trunk(r, max(total - bare, .001) / trunk), bare if total < bare else None
 
 
+def short_list(robot, most=8, threads=None):
+    """Which servos to try first, of the many in the table: those that people really use (`seen`; three times for the kind the robot has, because a bus servo needs another
+    board) and that hold this robot without overheating while it only stands, at most `most`, from weak to strong. Also the best known one that does not, weaker than all of
+    them, to show where the limit is. The page: `shortlist` in engine.js."""
+    bus = bool(robot.servos[robot.names[0]].get("bus"))
+    names, good, weak = sorted(SERVOS, key=lambda n: (-SERVOS[n]["seen"] * (3 if bool(SERVOS[n].get("bus")) == bus else 1), moves(SERVOS[n]))), [], []
+    for n in names:
+        if len(good) >= most:
+            break
+        r = Robot(robot.source, robot.terrain, n)                            # with the weight of these servos
+        if isinstance(r.source, dict):
+            sc = Scales(r, threads)
+            ok, load = sc.test([(r.mass, 1.0)])
+            sc.close()
+            fine = ok[0] and load[0].max() <= EXAM["hot"]
+        else:                                                                # a file without our drawing: the exam's own test
+            sim = Sim(with_play(r, r.play, fine=False), threads)
+            s = stand(r, sim, r.home[r.qadr], np.random.default_rng(5))
+            sim.close()
+            fine = min(s["held_no_grip"], s["held_grip"]) >= EXAM["half"] and max(s["load"].values()) <= EXAM["hot"]
+        (good if fine else weak).append(n)
+    good.sort(key=lambda n: moves(SERVOS[n]))
+    below = next((n for n in weak if not good or moves(SERVOS[n]) < moves(SERVOS[good[0]])), None)
+    return good, below
+
+
+def like_posts(out):
+    """Its legs stand like posts, so its servos carry next to nothing, however heavy it gets: Sesame is such a robot. Then its limits say nothing about the servos. `posts` in ask.js."""
+    m = out["max_kg"]
+    return bool(m["race"] and m["race"] > .95 * m["holds"] and out["load"] < .05)
+
+
 def limits_say(r, out, bare, strength=1.0):
     """The answer in plain sentences. holds and race are limits of standing: no sentence may promise a walk. strength: what a weak supply leaves the servos."""
     kg = lambda x: f"{x:.2f} kg" if x < 10 else f"{x:.1f} kg"
@@ -3225,10 +3284,13 @@ def limits_say(r, out, bare, strength=1.0):
     first = f"In simulation {n} hold this robot up to {kg(m['holds'])} in all with {cm} legs. Yours, at {kg(r.mass)}, " + dict(
         sinks="is too heavy: its legs give way.", doubtful="stands, but has little left for walking.", race="has enough left to make a race worthwhile.")[out["level"]]
     says = [first]
+    if out["posts"]:
+        return ["Its legs stand like posts, so its servos carry almost nothing while it stands. That says little about how heavy it may be, and nothing about walking."] + (
+            ["It cannot get up by itself: lift it onto its feet, also after every fall."] if out["gets_up"] is False else [])
     if out["gets_up"] is False and out["level"] != "sinks":  # None: on two or three feet it is balance that decides
         says.append("It holds this pose, but it cannot get up by itself: lift it onto its feet, also after every fall.")
     if out["level"] == "doubtful" and out["load"] > EXAM["hot"]:
-        says.append(f"Just standing, its hardest-working servo ({out['joint']}) carries {out['load']:.0%} of the most it can lift. More than half makes a servo too hot if it stands for long, in bad cases within a few minutes.")
+        says.append(f"Just standing, its hardest-working servo ({out['joint']}) takes {out['load']:.0%} of its strength. More than half makes a servo too hot if it stands for long, in bad cases within a few minutes.")
     if m["race"] is None:
         says.append("Even with an empty body it would have too little left for walking. Shorter legs or stronger servos.")
     elif out["level"] != "race":
@@ -3260,6 +3322,7 @@ def limits(robot, servo_name=None, legs=None, threads=None, progress=None, stren
         gets_up = bool(ok[0] and sc.test([(r.mass, .9 * strength)], rise=True)[0][0])
     out = dict(servo=s["name"], basis=s.get("basis", "yours"), mass=kg(r.mass), leg=round(own, 4), level=level, load=round(float(load[0, k]), 3), joint=r.names[k], gets_up=gets_up,
                max_kg=dict(holds=kg(holds), race=kg(race)), copies=[dict(strength=1, holds=kg(holds), race=kg(race))], chart=[])
+    out["posts"] = like_posts(out)
     out["says"] = limits_say(r, dict(out, max_kg=dict(holds=kg(h), race=kg(q))), sc.bare, strength)
     here = dict(leg=round(own, 4), holds=kg(holds), race=kg(race), bare=kg(sc.bare))
     tell = lambda: progress and progress(copy.deepcopy(out))
@@ -3835,6 +3898,10 @@ def stand(robot, sim, pose, rng):
                 for m in worlds(r, n, rng, 1.0, (s, s)):
                     m.geom_friction[:, 0] = mu
                     hard_floor(m)
+                    if not rise:                                  # it holds still
+                        m.actuator_forcerange[:] *= robot.firm[:, None]
+                        m.actuator_gainprm[:, 0] *= robot.firm
+                        m.actuator_biasprm[:, 1] *= robot.firm
                     W.append(m)
         script = lambda k, qpos, qvel, alive: np.tile(U[min(k, len(U) - 1)], (len(W), 1))
         script.n = len(W)
@@ -3843,7 +3910,7 @@ def stand(robot, sim, pose, rng):
         ok = ~M["fell"] & (end[:, 2] >= (E["risen"] if rise else E["held"]) * tall) & (end[:, 4] > E["level"])
         nonlocal low
         low = (h[r.fq + 2] + robot.lift) / tall
-        return ok.reshape(len(floors), 2, n).mean(2), (M["torque_rms"] / robot.full).reshape(len(floors), 2, n, -1).mean(2)
+        return ok.reshape(len(floors), 2, n).mean(2), (M["torque_rms"] * (1 if rise else robot.firm) / robot.full).reshape(len(floors), 2, n, -1).mean(2)
 
     low = 1.0
     ok, load = test(np.tile(pose, (200, 1)), (E["no_grip"], E["grip"]), False)
@@ -5064,6 +5131,31 @@ def servo_numbers(s):
     return out
 
 
+def cmd_servo(a):
+    """What the table knows about a servo: name, strength and where it comes from. So that nobody has to read all 68, with their sources."""
+    hits = find_servo(a.text)
+    if not hits:
+        raise Problem(f"no servo like {a.text!r} in the table of {len(SERVOS)}. Try a part of the name, a strength like \"20kg\", or what one lifted, like \"600 g at 10 cm\"")
+    found = [dict(name=h["name"], why=h["why"], says=h["says"], servo=h["servo"], **{k: v for k, v in servo_numbers(servo(h["servo"])).items() if k not in ("name", "says")},
+                  **{k: s[k] for k in ("speed", "mass", "amps", "volts_max", "class", "lift", "holds", "at") if s.get(k) is not None}) for h in hits for s in [servo(h["servo"])]]
+    if a.json:
+        print(json.dumps(found, indent=1))
+        return 0
+    f = found[0]
+    print(f"{f['name']}: {f['says']}" + (f", {f['copies']} cop{'y' if f['copies'] == 1 else 'ies'} tested" if f.get("copies") else "") + (f", at {f['volts']:g} V" if f["volts"] else ""))
+    facts = [f"{f['speed']:.3g} rad/s without load", f"{f['mass'] * 1000:.0f} g", f["class"] + " size" if f.get("class") else "", f"{f['amps']:g} A stalled" if f.get("amps") else "stall current is an estimate",
+             f"at most {f['volts_max']:g} V" if f.get("volts_max") else "", f"holds {f['holds'] / KG_CM:.1f} kg cm once it stands, more than it lifts" if f.get("holds") else ""]
+    print("  " + ", ".join(x for x in facts if x) + ".")
+    if f.get("at"):
+        print("  At other volts: " + ", ".join(f"{v:g} V {t / KG_CM:.1f} kg cm" for v, t in f["at"]) + ".")
+    if f.get("notes"):
+        print("  " + f["notes"])
+    print(*(f"  {', '.join(x['what'])}: {x['url']}" for x in f.get("sources") or [] if x["url"]), sep="\n")
+    if len(found) > 1:
+        print("Also: " + "; ".join(f"{x['name']} ({x['kg_cm']:g} kg cm)" for x in found[1:8]) + ("; and more" if len(found) > 8 else ""))
+    return 0
+
+
 def feet_chart(source, here, threads=None):
     """The chart for legs that stand out to the side: the same legs, feet closer in and further out. here: dict(feet, holds, race, bare) of this robot. `feetChart` on the page."""
     rows, kg = [here], lambda x: None if x is None else round(x, 3)
@@ -5100,7 +5192,7 @@ def to_buy(s, power, supply=None):
     if advice:
         volts, amps = float(advice[1]), float(advice[2])
     k = volts / s["volts"]
-    more = math.floor(10 * (k - 1) + 1e-9) * 5               # half of what the volts promise, as measured servos do
+    more = math.floor(20 * (strength_at(s, volts) - 1) + 1e-9) * 5
     return dict(volts=volts, amps=amps, note=f"At {volts:g} V these servos are about {more}% stronger than at {s['volts']:g} V, and stalled they pull up to {power['stall'] * k:.0f} A." if more > 0 else "")
 
 
@@ -5110,7 +5202,7 @@ def ask_link(name, s, total=None, leg=None, power=None, feet=None):
     m = re.fullmatch(r"(.+)(-\d+legs)", name)
     body = ON_PAGE.get(name) or (ON_PAGE.get(m[1], m[1]) + m[2] if m else name)
     known, share = s["name"] in SERVOS, moves(s) / moves(servo(s["name"])) if s["name"] in SERVOS else 1
-    parts = [body, (s["name"] if known else f"{rnd(moves(s) / KG_CM, 1):g}kg") + (f"@{share:.0%}" if abs(share - 1) > .004 else ""), f"{rnd(total, 3):g}kg" if total else "",
+    parts = [body, (s["name"].replace(" ", "+") if known else f"{rnd(moves(s) / KG_CM, 1):g}kg") + (f"@{share:.0%}" if abs(share - 1) > .004 else ""), f"{rnd(total, 3):g}kg" if total else "",
              f"{rnd(100 * feet, 1):g}cm+out" if feet else f"{rnd(100 * leg, 1):g}cm" if leg else "",
              urllib.parse.quote(" ".join(re.sub(r"\s*,\s*", ", ", power).split()), safe="!~*'()").replace("%20", "+") if power else ""]
     while not parts[-1]:
@@ -5165,8 +5257,8 @@ def limits_tell(out, count, volts, bare, legs):
     if m["holds"] is None:
         return says + [f"{who} are too weak for this robot. {size[0].upper() + size[1:]} they cannot even hold up the bare servos and legs, {kg(bare)}. "
                        + ("Feet closer to the body" if "feet" in out else "Shorter legs") + " or stronger servos."]
-    if m["race"] and m["race"] > .95 * m["holds"] and out["load"] < .05:
-        return says + [f"Its legs stand like posts, so its servos carry almost nothing: in simulation {who} hold it far above its weight. That says little about walking. Only `walk` shows that."]
+    if out["posts"]:
+        return says + ["Its legs stand like posts, so its servos carry almost nothing while it stands. That says little about how heavy it may be, and nothing about walking. Only `walk` shows that."]
     says.append(("With a supply that keeps its volts " if s.get("level", alone) != alone else "In simulation ") + f"{who} hold this robot up to about {kg(m['holds'])} in all {size}, standing still. "
                 f"At {out['mass']:.2f} kg {LEVELS[alone]}." + (" Even at its lightest there is little left for walking." if not m["race"] else "" if alone == "race" else f" For walking keep it under {kg(m['race'])}."))
     if legs < 3:
@@ -5242,12 +5334,13 @@ def cmd_limits(a):
     print(f"{out['robot']}: {out['servos']}x {out['servo']}, {out['mass']:.2f} kg in all, " + (f"feet {cm(out['feet'])} out" if x == "feet" else f"legs {cm(out['leg'])}"))
     print(f"Servo strength: {n['kg_cm']:g} kg cm ({n['moves']:g} N*m){'' if not n['volts'] else ' at %g V' % n['volts']}, {n['says']}\n")
     print(*(f" - {t}" for t in out["says"]), sep="\n")
-    print(f"\n{'feet out' if x == 'feet' else 'legs':>10}{'holds':>12}{'worth a try':>15}")
-    for c in out["chart"]:
-        print(f"{c[x] * 100:7.0f} cm{kg(c['holds']):>12}{kg(c['race']):>15}{'   this robot' if c[x] == out[x] else ''}")
-    print(f"\nIf the servos are cheap or fake ones, with less strength:\n{'strength':>10}{'holds':>12}{'worth a try':>15}")
-    for c in out["copies"]:
-        print(f"{c['strength']:10.0%}{kg(c['holds']):>12}{kg(c['race']):>15}")
+    if not out["posts"]:                                     # else these limits would only say how strong the drawing is
+        print(f"\n{'feet out' if x == 'feet' else 'legs':>10}{'holds':>12}{'worth a try':>15}")
+        for c in out["chart"]:
+            print(f"{c[x] * 100:7.0f} cm{kg(c['holds']):>12}{kg(c['race']):>15}{'   this robot' if c[x] == out[x] else ''}")
+        print(f"\nIf the servos are cheap or fake ones, with less strength:\n{'strength':>10}{'holds':>12}{'worth a try':>15}")
+        for c in out["copies"]:
+            print(f"{c['strength']:10.0%}{kg(c['holds']):>12}{kg(c['race']):>15}")
     p, s = out["power"], out.get("supply")
     if p:
         print(f"\nCurrent: {amps_text(p['stand_range'])} standing, {amps_text(p['walk'])} walking, {amps_text(p['peak'])} at the hardest moment, {p['stall']:g} A with all servos stalled at {p['volts']:g} V.")
@@ -5275,13 +5368,24 @@ def cmd_limits(a):
 
 def cmd_motors(a):
     base = load_robot(a.robot, a.terrain)
-    print(f"{base.name}: trying {len(SERVOS)} servos in every joint", flush=True)
+    below = None
+    if a.servos:
+        names = list(SERVOS) if a.servos.lower() == "all" else [servo(n.strip())["name"] for n in a.servos.split(",") if n.strip()]
+        if any(n not in SERVOS for n in names):
+            raise Problem("--servos takes names from the table, like \"SG90,MG90S\", or all")
+        print(f"{base.name}: trying {len(names)} servo{'s' * (len(names) > 1)} in every joint", flush=True)
+    else:
+        print(f"{base.name}: {len(SERVOS)} servos in the table. Which of the ones that people use can hold it?", flush=True)
+        names, below = short_list(base, threads=a.threads)
+        if not names:
+            raise Problem("no servo in the table can hold this robot without overheating. Shorter legs, less weight, or more legs")
+        print(f"Trying {len(names)}: {', '.join(names)}." + (f" {below} cannot hold it." if below else "") + " Others: --servos \"NAME,NAME\" or --servos all.", flush=True)
     if not isinstance(base.source, dict):
         print(" - The weight stays as in the file for every servo: here a heavier or lighter one changes only strength and speed. Correct the masses before you buy.")
     imu = a.imu or (len(base.feet) < 4 and not a.no_imu)
     rows, start = [], json.loads(Path(a.start).read_text(encoding="utf-8")) if a.start else None
     print(f"\n{'servo':<13}{'volts':>6}{'weight':>9}{'speed':>10}{'hottest':>9}{'worlds':>9}  verdict", flush=True)
-    for name in sorted(SERVOS, key=lambda n: SERVOS[n]["torque"]):
+    for name in sorted(names, key=lambda n: moves(SERVOS[n])):
         r = load_robot(a.robot, a.terrain, name)
         gait, res, _ = practise(r, a.walks, imu, a.seed, a.threads, start, True, log=lambda s: None)
         if res["verdict"] == "WALKS":                # money will be spent on this one: it has to pass a second exam with other worlds
@@ -5302,7 +5406,7 @@ def cmd_motors(a):
     ok = [x for x in rows if x["verdict"] == "WALKS"]
     if ok:
         x = SERVOS[ok[0]["servo"]]
-        print(f"\nSmallest servo that does the job: {ok[0]['servo']} (the least torque of those that pass: {x['torque']:g} N*m, {x['mass'] * 1000:.0f} g, {' x '.join(f'{v * 1000:.0f}' for v in x['size'])} mm)")
+        print(f"\nSmallest servo that does the job: {ok[0]['servo']} (the weakest of those that pass: {moves(x):g} N*m, {x['mass'] * 1000:.0f} g, {' x '.join(f'{v * 1000:.0f}' for v in x['size'])} mm)")
         bus = SERVOS[ok[0]["servo"]].get("bus")
         if bus:
             plain = next((x["servo"] for x in ok if "bus" not in SERVOS[x["servo"]]), None)
@@ -5433,11 +5537,16 @@ def main(argv=None):
     for name, fn, text in (("check", cmd_check, "draw the robot from four sides and look for mistakes"),
                            ("limits", cmd_limits, "how heavy it may be on a servo, for several leg lengths, and how many amps: seconds, no training"),
                            ("walk", cmd_walk, "learn to walk, test it, write video, 3D page, Arduino sketch and report"),
+                           ("servo", cmd_servo, "look a servo up in the table: strength, volts, amps and where each number comes from"),
                            ("motors", cmd_motors, "find the smallest servo this robot walks with"),
                            ("exam", cmd_exam, "test any robot with any controller: exam robot.xml controller.py --servo MG90S"),
                            ("race", cmd_race, "put several walks side by side in one 3D page")):
         q = sub.add_parser(name, help=text)
         q.set_defaults(fn=fn)
+        if name == "servo":
+            q.add_argument("text", help='a name or a part of it, a strength like "20kg", or your own test like "MG996R 600 g at 10 cm"')
+            q.add_argument("--json", action="store_true", help="print all numbers and sources as JSON")
+            continue
         if name != "limits":                                 # it writes nothing
             q.add_argument("-o", "--out", help="where to write")
         if name == "race":
@@ -5466,6 +5575,8 @@ def main(argv=None):
         if name != "motors":
             q.add_argument("--servo", help="use this servo in every joint: " + ", ".join(SERVOS))
             q.add_argument("--servo-test", metavar="WHAT", help='what your own servo lifted, like "300 g at 4 cm": replaces the torque in our table')
+        if name == "motors":
+            q.add_argument("--servos", metavar="NAMES", help="which servos to try, like \"SG90,MG90S,MG996R\", or all. Without it: at most eight that people really use and that can hold this robot")
         if name != "check":
             q.add_argument("--walks", type=int, help="how many walks to try (default 10000, or 24000 for fewer than four feet)")
             q.add_argument("--seed", type=int, default=0)

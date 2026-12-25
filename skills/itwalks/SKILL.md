@@ -34,6 +34,8 @@ counts is not the leg length, and a battery that sags takes the strength away.
 - First word: a robot file, or the closest built-in body. **Choose by how the legs stand.** Under the body: `dog` (12 servos), `dog8` (two per leg), `biped`. Out to the side: `hexapod` (18), `hexapod12`, `spider12` (four legs, three
   servos each), `spider8` (four legs, one servo swings and one lifts), `spider` (8 legs, 24), `crab`, `lizard`. Another number of legs: `hexapod-8legs`. Two published robots: `sesame`, `spotmicro`.
 - `--servo`: a name in any spelling, a strength (`"20kg"`), or what one servo really lifted (`"MG996R 600 g at 10 cm"`). `--weight`: everything together, in kg, battery and servos included.
+  To see what the table knows about a servo, or to find one: `itwalks.py servo "mg 996"` (or `"20kg"`, `--json`). It prints strength, volts, amps, how it was measured, and a link for each number. **Use it
+  instead of reading `references/servos.json`**: that file has some 70 servos and is long.
 - The size that counts, in m. Legs out to the side: `--feet`, how far a foot stands from the servo that lifts its leg, along the floor. **Ask for this distance, it decides**: a spider that could not get up stood
   after its feet were moved from 12.5 to 8.5 cm, with nothing else changed. Legs under the body: `--leg`, upper plus lower leg, as people measure it.
 - Leave out what the person does not know. Then the size is ours, a small body for 9 g servos and a large one for standard servos: `ours` in the output lists it, and you have to say so.
@@ -50,7 +52,8 @@ What comes back, and how to pass it on, in this order:
    end differently, say that it depends on the cells. `volts: null` with `shuts_down: true` means that it switches off or limits (`gives_up` says when): nobody knows the volts then, so do not name any.
    Without a battery, `at_5_volts` says what the same servos do on 5 V, if their numbers are for more.
 4. `max_kg`: the heaviest total that holds, and the heaviest that is worth a race. `null`: too weak even for the bare servos and legs. `chart`: the same for other leg lengths, or for feet further in and out; `bare` is what servos and legs weigh alone.
-   These limits are for a supply that keeps its volts.
+   These limits are for a supply that keeps its volts. **If `posts` is true, do not pass on `max_kg`, `copies` or `chart`**: the legs stand like posts and the servos carry almost nothing, so these numbers are no limit of the servos
+   (Sesame is such a robot). Say that in words, as `says` does; only `walk` can tell more.
 5. `copies`: the same limits if the servos are cheap or fake ones and give only 70, 50 or 30% of the number. Mention 50% when the person buys the cheapest, and suggest testing one servo first.
 6. `servo_numbers`: **say where the strength comes from**: `measured`, `similar` (measured on a similar one), `listed` (only the seller says so) or `yours`, and give the link from `sources`. Never turn "listed" into a fact.
 7. `power`: amps standing, walking and with all servos stalled. `buy`: the voltage and amps of a regulator. Pass on both ends and the word "estimate".
@@ -67,6 +70,7 @@ If it says no, try feet closer or shorter legs, less weight, a better supply or 
 - `sinks`: not yet. Change servo, legs, weight or battery first; `walk` can only say DOES NOT WALK.
 - `doubtful`: change something first. Of 25 such robots that we trained, 14 walked, none without problems. Run `walk` if the person cannot change anything, or wants to know for sure.
 - `race`: yes, before somebody buys a set of servos, asks "will it walk?", or wants a gait, a sketch or a parts list. Use a `robot.json` with their sizes, not our default body. Of 79 such robots that we trained 74 walked, but only 39 without problems.
+  With legs out to the side and feet that stay where they are: 22 of 22, 13 without problems.
 - Not needed for a question about standing, amps, a regulator or a battery.
 - `walk` counts on a supply that keeps the volts of the servo table. If `limits` says that the battery is too weak, a passed exam does not help. It also pulls the feet of a heavy spider or hexapod in and says so:
   the real robot has to stand like that too.
@@ -81,9 +85,9 @@ If it says no, try feet closer or shorter legs, less weight, a better supply or 
    A gait that walks is then taught to go back, turn and step sideways, and tested with random commands.
 4. **If there are problems, change the body, not the numbers in the report.** Each problem says what to change. Go back to 2.
    Two or three rounds are normal.
-5. **`motors robot.json`** (about ten minutes on four cores for a dog, longer for two or eight legs) when the person will build it or asks what to buy: it tries 19 common servos
-   and names the one with the least torque that WALKS in two exams. That is not always the lightest or smallest: it prints weight and size,
-   and what is wrong with the servos that almost pass.
+5. **`motors robot.json`** (about five minutes on four cores for a dog, longer for two or eight legs) when the person will build it or asks what to buy: it tries at most eight servos that
+   people really use and that can hold the robot, and names the weakest one that WALKS in two exams. `--servos "SG90,MG90S,MG996R"` tries others, `--servos all` all of the table (half an hour and more). That is not always
+   the lightest or smallest: it prints weight and size, and what is wrong with the servos that almost pass.
    STS and XL servos sit on a serial bus and need an adapter board; the Arduino sketch is written for the servo in `robot.json`, so set the chosen one there and `walk` again before handing over the sketch.
 6. Show the person `robot.html` (3D, opens in a browser) and the video, and tell them the verdict with its problems, what it can steer,
    and what it needs for power. Give them `parts.md` if they want to build it.
@@ -171,9 +175,8 @@ No part has a rotated frame. Joint angle 0 is the pose you draw.
   spot. Also `range` (degrees, must contain 0), `radius`, `servo`, `foot` or `extra` shapes, `color`, `mass`.
 - `"on": "spine1"` attaches a limb to an earlier link (limb name + link number) instead of the body: tails, bending spines.
 - `travel`: `forward`, `left`, `right`, `backward`. A crab goes `left`.
-- `servo`: SG90, ES08MA-II, MG90S, MG92B, S3003, MG995, MG996R, PDI-6221MG, DS3218, DS3225, DS3225SG, DS3235, LD-27MG, STS3215, STS3215-12V, STS3250, LX-16A (no sketch), XL330-M288, XL430-W250, or
-  `{"torque": N*m, "speed": rad/s, "mass": kg}` (add `"bus": "feetech"` or `"dynamixel"` for a serial-bus servo). Its weight is added for you at each joint.
-  Which strengths were measured and which are only listed, with sources: `references/servos.md`.
+- `servo`: a name from the table, such as SG90, MG90S, MG996R, DS3218, STS3215 or XL330 (some 70 in all: look it up with `itwalks.py servo NAME`), or
+  `{"torque": N*m, "speed": rad/s, "mass": kg}` (add `"bus": "feetech"` or `"dynamixel"` for a serial-bus servo). Its weight is added for you at each joint. For a few bus servos there is no sketch, `servo` says so.
 - `servo_test`: what the person's own servo lifted, like `"300 g at 4 cm"`. It replaces our torque for `servo`.
 - An unknown key is an error, so that a misspelled `mass` cannot pass unnoticed. For remarks use `name` or `about`, on any part.
 - Parts that overlap as drawn do not touch in the simulation. That is fine at a joint. A guard drawn through a leg is not: the exam reports parts that sink more than 3 mm deeper.

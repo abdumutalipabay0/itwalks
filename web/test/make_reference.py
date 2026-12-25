@@ -16,6 +16,7 @@ import inspect
 import json
 import sys
 import textwrap
+import unittest.mock
 from pathlib import Path
 
 import numpy as np
@@ -73,7 +74,7 @@ BAD = [                          # drawings with a mistake: both tools must say 
     {"body": [{"size": [.1, .1]}], "limbs": [{"links": [{"to": [0, 0, -.1]}]}]},
     {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"to": [0, 0, 0]}]}]},
     {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"to": [0, 0, -.1], "range": [10, 40]}]}]},
-    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"to": [0, 0, -.1], "servo": "MG90"}]}]},
+    {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"to": [0, 0, -.1], "servo": "MG91"}]}]},
     {"body": [{"size": [.1, .1, .1]}], "limbs": [{"links": [{"to": [0, 0, -.1], "servo": {"torque": 1}}]}]},
     {"body": [{"size": [.1, .1, .1], "color": "red"}], "limbs": [{"links": [{"to": [0, 0, -.1]}]}]},
     {"body": [{"size": [.1, .1, .1]}], "travel": "up", "limbs": [{"links": [{"to": [0, 0, -.1]}]}]},
@@ -106,7 +107,7 @@ TESTS = [("SG90", "450 g at 4 cm"), ("MG996R", "1,2 KG @ 5 cm"), ("MG996R", "11 
          ("MG996R", "30 g at 4 cm"), ("MG996R", "300 kg at 4 cm"), ("MG996R", "strong"), ("MG996R", "1.2.3 g at 4 cm"), ("MG996R", "3 kg")]
 
 
-FIND = ["mg995", "MG 996 R", "12x TowerPro mg-996r", "Dynamixel XL430-W250-T", "ds3225 25kg", "ds32", "20kg", "20 kg/cm", "20,0 kg.cm", "1.9 Nm", "196 N cm", "280 oz in", "20", "35kg", "1.8 kg", "60kg",
+FIND = ["EZ-Robot kit servo", "mg995 digital servo", "mg995", "MG 996 R", "12x TowerPro mg-996r", "Dynamixel XL430-W250-T", "ds3225 25kg", "ds32", "20kg", "20 kg/cm", "20,0 kg.cm", "1.9 Nm", "196 N cm", "280 oz in", "20", "35kg", "1.8 kg", "60kg",
         "it lifted 600 g at 10 cm", "MG996R 600 g at 10 cm", "xl430 485g at 10cm", "MG996R 60 kg at 10 cm", "", "?", "SG9000", "0 kg", "banana", "mg", "sts", "9g", "1.2.3 kg at 4 cm", "DS3218@50%", "17,5 kg*cm"]
 MORE = ["dog8", "hexapod12", "sesame", "spotmicro"]      # bodies that learn nothing here; only how they stand and what they can carry
 LIMITS = [("dog", None), ("dog", "MG996R", .6), ("dog", "SG90"), ("dog", "XL430-W250"), ("dog", dict(name="MG996R", test="6 kg at 1 cm")), ("spider", None), ("hexapod", None), ("biped", None), ("lizard", None), *((n, None) for n in MORE)]
@@ -224,6 +225,18 @@ def exam(name, gait, servo, threads):
     return dict(servo=servo, result=res, rows=w.exam_rows(res))
 
 
+def wrong():
+    """What Python says about each drawing with a mistake."""
+    said = []
+    for b in BAD:
+        try:
+            w.Robot(b)
+            raise SystemExit(f"this robot should not work: {b}")
+        except (w.Problem, ValueError, KeyError, TypeError) as e:
+            said.append([b, str(e) if isinstance(e, w.Problem) else None])      # None: Python has no message of its own
+    return said
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--threads", type=int, default=3)
@@ -233,6 +246,7 @@ def main():
     a = a.parse_args()
     old = json.loads((HERE / "reference.json").read_text()) if a.quick else {}
     out = dict(version=w.__version__, tool=old.get("tool") or hashlib.sha256(TEXT).hexdigest(), small=SMALL, exam=w.EXAM, servos=w.SERVOS, border=w.LIMITS, quick=w.QUICK, robots=old.get("robots", {}))
+    out["bad"] = wrong()                      # first: a servo that got a name in the table must not cost the long part below
     with concurrent.futures.ProcessPoolExecutor(a.threads) as pool:
         for name, o in zip(ROBOTS, () if old else pool.map(one, ROBOTS, [max(a.walks, WALKS.get(n, 0)) for n in ROBOTS])):
             out["robots"][name] = o
@@ -348,11 +362,34 @@ def overlap():
     return dict(robot=src, gait=gait, fell=bool(M["fell"][0]), overlaps=r.overlaps, sinks_in=w.sinks_in(r, M["states"][0]))
 
 
+def searches(threads):
+    """Short searches with the same random numbers. The first seed whose search repeats itself when every walk starts one billionth of a meter higher: the biped's often does
+    not, and then no other program can be expected to get the same numbers."""
+    def search(name, walks, seed, higher=0.0):
+        r, start = w.load_robot(name), w.Robot.start_state
+
+        def begin(self, q=None):
+            s = start(self, q)
+            s[3 + self.fq] += higher
+            return s
+        with unittest.mock.patch.object(w.Robot, "start_state", begin):
+            return w.train(r, walks, name == "biped", seed, threads, log=lambda s: None)
+    out = []
+    with same_numbers():
+        for name, walks in (("dog", 800), ("biped", 600), ("spider", 700)):
+            for seed in range(3, 12):
+                g, again = search(name, walks, seed), search(name, walks, seed, 1e-9)
+                if max(abs(a[1] - b[1]) for a, b in zip(g["history"], again["history"])) < 1e-6:
+                    break
+            out.append(dict(robot=name, budget=walks, seed=seed, best=[h[1] for h in g["history"]], **{q: g[q] for q in ("idea", "evals", "score", "chosen", "freq", "sin", "off", "fb")}))
+    return out
+
+
 def trained(out, threads):
     """Searches with the same random numbers, and the exam of a dog that is drawn higher."""
     dog = w.load_robot("dog")
+    out["search"] = searches(threads)
     with same_numbers():
-        found = [(n, k, w.train(w.load_robot(n), k, n == "biped", 3, threads, log=lambda s: None)) for n, k in (("dog", 800), ("biped", 600), ("spider", 700))]
         drive = w.learn_steering(dog, short(out["robots"]["dog"]["gait"]), threads)
         drive.pop("seconds")
         two, keep = w.load_robot("biped"), dict(w.STEER)          # two legs learn it in another way; a few rounds are enough to see that it is the same
@@ -361,7 +398,6 @@ def trained(out, threads):
         w.STEER.update(keep)
         legs2.pop("seconds")
     out["steer"] = [dict(robot="dog", drive=drive, rounds={}), dict(robot="biped", drive=legs2, rounds=dict(back=2, turn=1))]
-    out["search"] = [dict(robot=n, budget=k, seed=3, best=[h[1] for h in x["history"]], **{q: x[q] for q in ("idea", "evals", "score", "chosen", "freq", "sin", "off", "fb")}) for n, k, x in found]
     # the same dog drawn 20 cm higher: the frame of its trunk is on the floor now, and nothing may change
     high = json.loads(json.dumps(dog.source))
     for part in high["body"] + high["limbs"]:
@@ -374,13 +410,7 @@ def rest(out):
     dog, gait = w.load_robot("dog"), out["robots"]["dog"]["gait"]
     out["odd"] = dict(robot=ODD, body=body(w.Robot(ODD)))
     out["overlap"] = overlap()
-    out["bad"] = []
-    for b in BAD:
-        try:
-            w.Robot(b)
-            raise SystemExit(f"this robot should not work: {b}")
-        except (w.Problem, ValueError, KeyError, TypeError) as e:
-            out["bad"].append([b, str(e) if isinstance(e, w.Problem) else None])      # None: Python has no message of its own
+    out["short"] = {n: w.short_list(w.load_robot(n), threads=1) for n in (*ROBOTS, "dog8", "spider12", "spotmicro")}      # which servos to try first
     # what a tested servo lifted, in words; the power plan on every servo; sketches for other servos and for a robot that is nothing like the six
     out["tests"] = []
     for name, says in TESTS:

@@ -129,19 +129,19 @@ class Bodies(unittest.TestCase):
         self.assertFalse(w.load_robot("dog").bent)
 
     def test_legs_that_stand_too_wide_are_pulled_in(self):
-        r = w.load_robot("spider")
+        wide = w.feet_at(w.load_robot("spider").source, .083)                                            # as it stood until December 2026: too much for its MG90S
+        r = w.Robot(wide)
         self.assertGreater(r.eased, 0)
         load = lambda r: max(standing(r)["load"].values())
         with unittest.mock.patch.object(w.Robot, "_ease", lambda *a: None):
-            drawn = w.load_robot("spider")
+            drawn = w.Robot(wide)
         self.assertGreater(load(drawn), w.EXAM["warm"])
         self.assertLess(load(r), .3)
         self.assertAlmostEqual(r.height, drawn.height, delta=.007)
         q = r.home[r.qadr]
         np.testing.assert_allclose(q[r.twin] * r.twin_sign, q, atol=2e-3)                                # still the same in the mirror
         self.assertGreater(min((q - r.range[:, 0]).min(), (r.range[:, 1] - q).min()), .1)
-        self.assertEqual(w.load_robot("crab").eased, 0)                                                   # its MG996R hold it as drawn, now that they count with 0.96 N*m
-        for name in ("dog", "hexapod", "lizard", "biped"):                                               # nobody else is touched
+        for name in ("dog", "hexapod", "lizard", "biped", "crab"):                                        # nobody else is touched
             self.assertEqual(w.load_robot(name).eased, 0, name)
 
     def test_mistakes_get_a_plain_message(self):
@@ -745,6 +745,21 @@ class Power(unittest.TestCase):
         with self.assertRaises(w.Problem):
             w.find_servo("MG996R 60 kg at 10 cm")
 
+    def test_look_a_servo_up(self):
+        """`servo NAME`: what an agent asks instead of reading 104 kB of servos.json."""
+        code, out, _ = run("servo", "mg 996")
+        self.assertEqual(code, 0)
+        self.assertRegex(out, r"^MG996R: 9\.8 kg cm, measured on a similar one.* at 6 V")
+        self.assertIn("5 V 7.9 kg cm", out)
+        self.assertLess(len(out), 2500)
+        got = json.loads(run("servo", "AX-12A", "--json")[1])[0]
+        self.assertEqual((got["name"], got["why"], got["basis"], got["holds"]), ("AX-12A", "name", "measured", 1.82))
+        self.assertTrue(all(x["url"] is None or x["url"].startswith("http") for x in got["sources"]))
+        self.assertEqual([x["why"] for x in json.loads(run("servo", "20kg", "--json")[1])][-1], "number")
+        code, _, err = run("servo", "MZ996")
+        self.assertEqual(code, 2)
+        self.assertIn(f"in the table of {len(w.SERVOS)}", err)
+
     def test_a_servo_without_a_sketch_still_gets_a_parts_list(self):
         r = w.load_robot("dog", servo_name="LX-16A")
         g = dict(gait_for(r), fb=np.zeros((r.nu, 6)).tolist())
@@ -874,7 +889,8 @@ class Limits(unittest.TestCase):
     def test_the_answer(self):
         seen = []
         out = w.limits(self.source(), "mg 996r", threads=2, progress=seen.append)
-        self.assertEqual(set(out), {"servo", "basis", "mass", "leg", "level", "load", "joint", "gets_up", "says", "max_kg", "copies", "chart"})
+        self.assertEqual(set(out), {"servo", "basis", "mass", "leg", "level", "load", "joint", "gets_up", "posts", "says", "max_kg", "copies", "chart"})
+        self.assertFalse(out["posts"])
         self.assertEqual((out["servo"], out["basis"], out["level"]), ("MG996R", "similar", "race"))
         self.assertEqual((seen[0]["max_kg"], seen[0]["chart"]), (out["max_kg"], []))          # the answer for this robot comes first
         self.assertEqual([c["strength"] for c in out["copies"]], [1, .7, .5, .3])
@@ -928,7 +944,10 @@ class Limits(unittest.TestCase):
         self.assertEqual(holds, sorted(holds, reverse=True))                                  # further out never carries more
         self.assertIn("feet 8.5 cm out", " ".join(near["says"]))
         self.assertNotIn("like posts", " ".join(far["says"]))
-        self.assertIn("like posts", " ".join(ask("sesame")["says"]))
+        sesame = ask("sesame")                                                                  # its limits are no limits of the servos
+        self.assertTrue(sesame["posts"])
+        self.assertIn("like posts", " ".join(sesame["says"]))
+        self.assertNotRegex(" ".join(sesame["says"]), r"\d+(\.\d+)? kg")
         self.assertIn("balance decides", " ".join(ask("biped")["says"]))
         self.assertTrue(near["link"].endswith("#ask=spider12,SG90,0.35kg,8.5cm+out"), near["link"])
         self.assertEqual(ask("spider8", "--servo", "S3003", "--weight", ".91", "--feet", ".127")["level"], "sinks")
@@ -952,9 +971,12 @@ class Limits(unittest.TestCase):
             self.assertAlmostEqual(w.leg_length(q), w.leg_length(src), delta=3e-4)            # only the angles change
 
     def test_standing_is_not_getting_up(self):
+        # the MG996R of a Spot Micro whose builder says that it stands but cannot get up by itself (github.com/mike4192/spotMicro/issues/66), at the 5.3 V he had: 8.4 kg cm
+        servo = dict(name="MG996R at 5.3 V", torque=.824, speed=6.2, mass=.055, volts=5.3, amps=1.77)
+
         def at(kg, name="dog"):
             with unittest.mock.patch.dict(w.LIMITS, copies=(1.0,)):                           # only this robot, not its weak copies
-                return w.limits(w.sized(self.source(name), total=kg)[0], legs=[], threads=2)
+                return w.limits(w.sized(self.source(name, servo=servo), total=kg)[0], legs=[], threads=2)
         light = at(2)
         self.assertTrue(light["gets_up"])
         self.assertNotIn("get up by itself", " ".join(light["says"]))
@@ -964,8 +986,32 @@ class Limits(unittest.TestCase):
         self.assertNotIn("holds this pose", " ".join(over["says"]))                           # what sinks does not stand: one state, one wording
         self.assertIsNone(at(1.2, "biped")["gets_up"])
         for kg in (2.6, 3.4):                                                                 # the exam says the same
-            rise = standing(w.Robot(w.sized(self.source("dog8"), total=kg)[0]))["rise"]
+            rise = standing(w.Robot(w.sized(self.source("dog8", servo=servo), total=kg)[0]))["rise"]
             self.assertEqual((at(kg, "dog8")["gets_up"], max(rise["slippery"], rise["grippy"]) >= .9), (kg < 3,) * 2)
+        spot = at(2.0, "spotmicro")
+        self.assertEqual((spot["level"], spot["gets_up"]), ("doubtful", False))                # as he said
+
+    def test_which_servos_to_try_first(self):
+        """`motors` and the race do not try all of the table: at most eight that people use and that hold the robot."""
+        for name in ("dog", "spider12", "spotmicro"):
+            r = w.load_robot(name)
+            good, below = w.short_list(r, threads=2)
+            with self.subTest(name):
+                self.assertTrue(4 <= len(good) <= 8, good)
+                self.assertEqual(good, sorted(good, key=lambda n: w.moves(w.SERVOS[n])))
+                bus = bool(r.servos[r.names[0]].get("bus"))                                 # a bus servo needs another board: the kind that the robot has counts three times
+                used = lambda n: w.SERVOS[n]["seen"] * (3 if bool(w.SERVOS[n].get("bus")) == bus else 1)
+                least = min(map(used, good))
+                better = [n for n in w.SERVOS if used(n) > least and n not in good]
+                for n in good + better:                                                    # it holds the robot, and none that people use more was left out without a reason
+                    sc = w.Scales(w.Robot(r.source, servo_name=n), 2)
+                    ok, load = sc.test([(sc.r.mass, 1.0)])
+                    sc.close()
+                    self.assertEqual(bool(ok[0]) and load[0].max() <= w.EXAM["hot"], n in good, n)
+                if below:
+                    self.assertLess(w.moves(w.SERVOS[below]), w.moves(w.SERVOS[good[0]]))
+        self.assertIn("MG996R", w.short_list(w.load_robot("dog"), threads=2)[0])
+        self.assertEqual(run("motors", "dog", "--servos", "banana")[0], 2)
 
     def test_a_tested_servo_is_a_weak_copy(self):
         text = f"{round(.5 * .96 / 9.81 * 1e4)} g at 10 cm"
@@ -1059,6 +1105,15 @@ class Supply(unittest.TestCase):
         self.assertAlmostEqual(v("two 18650", "STS3215", 14, 9.8), 5.05, delta=.1)
         self.assertAlmostEqual(v("9 V block", "SG90", 4, .36), 4.91, delta=.05)
 
+    def test_strength_at_other_volts(self):
+        """Where somebody measured a servo at several volts, straight lines between these points; else the volts, and above the table half of what they promise."""
+        s = dict(volts=6, torque=1.0, speed=6, volts_max=8)
+        for at, volts, want in ((None, 3, .5), (None, 7, 1 + .5 / 6), (None, 9, 1 + 1 / 6), ([[4, .5], [6, 1.0], [7, 1.2]], 2, .25), ([[4, .5], [6, 1.0], [7, 1.2]], 5, .75),
+                                ([[4, .5], [6, 1.0], [7, 1.2]], 6.5, 1.1), ([[4, .5], [6, 1.0], [7, 1.2]], 12, 1.2 * (1 + .5 / 7))):
+            self.assertAlmostEqual(w.strength_at(dict(s, at=at) if at else s, volts), want, places=9, msg=f"{at} at {volts} V")
+        self.assertAlmostEqual(w.strength_at(w.servo("MG996R"), 5), .776 / .96)          # one MG995 on a scale: 7.9 kg cm at 5 V, 9.8 at 6
+        self.assertAlmostEqual(w.strength_at(w.servo(dict(name="MG996R", test="500 g at 10 cm")), 5), .776 / .96)          # a weak copy loses the same share
+
     def test_danger_comes_first(self):
         two = w.power_check(w.find_supply("2S LiPo 2200 mAh"), w.servo("MG996R"), 12)
         self.assertEqual(two["verdict"], "danger")
@@ -1071,14 +1126,15 @@ class Supply(unittest.TestCase):
         """Every text on three servos and two numbers of them, through power.js and through itwalks.py."""
         if not shutil.which("node"):
             self.skipTest("needs node")
-        jobs = [[text, name, n] for text in self.TEXTS for name in ("MG996R", "SG90", "STS3215") for n in (8, 18)]
+        names = ("MG996R", "SG90", "STS3215", "DS3218", "XL330-M288")
+        jobs = [[text, name, n] for text in self.TEXTS for name in names for n in (8, 18)]
         quick = lambda n: dict(stand=.1 * n, walk=[.2 * n, .45 * n], peak=[.4 * n, .8 * n], stall=2 * n)
         code = f"""import fs from 'node:fs'
 import {{setPower, findSupply, powerCheck, underLoad}} from {json.dumps((ROOT / 'web/power.js').as_uri())}
 const [data, servos, jobs] = JSON.parse(fs.readFileSync(0, 'utf8')); setPower(data)
 console.log(JSON.stringify(jobs.map(([text, name, n, quick]) => {{ const f = findSupply(text); return f && [f, powerCheck(f, servos[name], n), powerCheck(f, servos[name], n, quick), underLoad(f, servos[name], n, .3 * n, {{wires: {{awg: 22, meters: .3}}}})] }})))"""
         done = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, encoding="utf-8",
-                              input=json.dumps([w.POWER, {n: w.servo(n) for n in ("MG996R", "SG90", "STS3215")}, [[*j, quick(j[2])] for j in jobs]]))
+                              input=json.dumps([w.POWER, {n: w.servo(n) for n in names}, [[*j, quick(j[2])] for j in jobs]]))
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
 
         def same(a, b, at):
@@ -1163,7 +1219,8 @@ console.log(JSON.stringify(BODIES.map(({{id, robot: r}}) => [id, r, spread(r), p
         if not shutil.which("node"):
             self.skipTest("needs node")
         asked = [("dog", "MG996R", 2, .14, "4 AA", None), ("hexapod", "20kg", None, .38, None, None), ("spider12", "MG996R 600 g at 10 cm", .9, None, "2S LiPo 2200 mAh 25C, 6 V 10 A BEC", None),
-                 ("spider8", "S3003", .91, None, "6 V NiMH 2000 mAh", .127), ("dog-6legs", "sg90", None, None, None, None), ("sesame", "MG90S", None, None, "two 18650, 5 A buck", None), ("hexapod-8legs", "ds3218", 3.25, None, None, None)]
+                 ("spider8", "S3003", .91, None, "6 V NiMH 2000 mAh", .127), ("dog-6legs", "sg90", None, None, None, None), ("sesame", "MG90S", None, None, "two 18650, 5 A buck", None), ("hexapod-8legs", "ds3218", 3.25, None, None, None),
+                 ("dog8", "DS3218 PRO", 1.5, None, "4 AA", None)]
         links = [w.ask_link(w.load_robot(n).name, w.servo(w.servo_from_text(s)), kg, leg, power, feet) for n, s, kg, leg, power, feet in asked]
         self.assertTrue(links[0].endswith("/#ask=dog12,MG996R,2kg,14cm,4+AA"), links[0])
         self.assertTrue(links[2].endswith("/#ask=spider12,MG996R@61%,0.9kg,,2S+LiPo+2200+mAh+25C%2C+6+V+10+A+BEC"), links[2])
@@ -1173,11 +1230,12 @@ console.log(JSON.stringify(JSON.parse(fs.readFileSync(0, 'utf8')).map(h => readA
         done = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, encoding="utf-8", input=json.dumps(links))
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
         got = json.loads(done.stdout)
-        self.assertEqual([q["out"] for q in got], [False, False, False, True, False, False, False])
+        self.assertFalse([x for x in links if " " in x])           # a link with a space breaks in a forum
+        self.assertEqual([q["out"] for q in got], [False, False, False, True, False, False, False, False])
         self.assertEqual([(q["body"], q["legs"], q["total"], q["leg"], q["supply"]) for q in got],
                          [("dog12", None, 2, .14, "4 AA"), ("hexapod18", None, None, .38, ""), ("spider12", None, .9, None, "2S LiPo 2200 mAh 25C, 6 V 10 A BEC"), ("spider8", None, .91, .127, "6 V NiMH 2000 mAh"),
-                          ("dog12", 6, None, None, ""), ("sesame", None, None, None, "two 18650, 5 A buck"), ("hexapod18", 8, 3.25, None, "")])
-        self.assertEqual([(q["servo"]["name"], q["strength"]) for q in got][:3], [("MG996R", 1), ("20 kg cm servo", 1), ("MG996R", .61)])
+                          ("dog12", 6, None, None, ""), ("sesame", None, None, None, "two 18650, 5 A buck"), ("hexapod18", 8, 3.25, None, ""), ("dog8", None, 1.5, None, "4 AA")])
+        self.assertEqual([(q["servo"]["name"], q["strength"]) for q in got if q["servo"]][:3] + [got[-1]["servo"]["name"]], [("MG996R", 1), ("20 kg cm servo", 1), ("MG996R", .61), "DS3218 PRO"])
 
     def test_the_battery_decides_whether_it_stands(self):
         dog = w.load_robot("dog")

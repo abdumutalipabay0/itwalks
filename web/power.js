@@ -45,6 +45,7 @@
 
    supplyText(supply) -> '4 AA alkaline cells, straight to the servos'
    voltsLimit(servo) -> {volts, basis, url}    // the most the servo may get. servo.volts_max wins, then power.json, else an estimate from its volts
+   strengthAt(servo, volts) -> share           // of the torque in the servo table. servo.at: [[volts, torque], ...] where somebody gives it for several volts
    wireOhms(awg, meters) -> ohms, there and back
    servo: an entry of SERVOS or of servos.json with its name ({name, volts, torque, speed, amps or stall_amps, bus or kind}). Its numbers are never copied here.
 
@@ -75,6 +76,19 @@ export function voltsLimit(servo) {
   if (Array.isArray(known) && servo.name !== 'guess') return {volts: known[0], basis: known[1], url: D.sources[known[2]].url}
   const row = D.servo_volts.guess.find(g => servo.volts <= g[0] + 1e-9)
   return {volts: row ? row[1] : servo.volts, basis: 'estimate', url: null}
+}
+
+/** The share of its strength in the table that a servo has at these volts. Where somebody gives its strength at several volts (`at`): straight lines between these points,
+    below the lowest in proportion to the volts. Otherwise in proportion below the volts of the table. Above the highest point half of what the volts promise, as measured
+    servos gained, and never more than at the most volts it may get. */
+export function strengthAt(servo, v) {
+  const r = v / servo.volts, most = voltsLimit(servo).volts, P = (servo.at || []).map(p => Array.isArray(p) ? p : [p.volts, p.torque]).sort((a, b) => a[0] - b[0])      // servos.json has more in each point
+  if (P.length < 2) return r <= 1 ? r : 1 + .5 * (Math.min(r, Math.max(1, most / servo.volts)) - 1)
+  const torque = u => {
+    const k = P.findIndex(p => p[0] >= u), [a, s] = P[Math.max(0, k < 0 ? P.length - 1 : k - 1)], [b, t] = P[Math.max(0, k)]
+    return k < 0 ? s * (1 + .5 * (Math.min(u, Math.max(a, most)) / a - 1)) : k === 0 ? s * u / a : s + (t - s) * (u - a) / (b - a)
+  }
+  return torque(v) / torque(servo.volts)
 }
 
 export function wireOhms(awg, meters) {
@@ -356,8 +370,7 @@ function solve(sup, servo, count, amps, which, {moment, wires}) {
     if (out > cap) { limit = 'battery'; if (out > 1.1 * cap) { stops = true; flow *= cap / out; volts = Math.min(volts, flow / g); out = cap } }
   }
   volts = Math.max(0, volts)
-  const r = volts / servo.volts, most = voltsLimit(servo).volts / servo.volts
-  const strength = r <= 1 ? r : 1 + .5 * (Math.min(r, Math.max(1, most)) - 1)                            // measured servos gained about half of what the volts promise
+  const strength = strengthAt(servo, volts)
   if (!limit && strength < .9) limit = wire * flow > .1 * servo.volts && wire > inner ? 'wires' : inner * out > .06 * open ? 'battery' : null
   return {volts, strength, amps: flow, out, limit, stops, open}
 }

@@ -21,7 +21,7 @@ const engine = () => shared ||= createEngine({mujocoUrl: url, workers: 2})
 test.after(() => shared?.close())
 
 /** The exam rounds some of its numbers, and a last digit may tip over: how much that is, by where the number stands. */
-const digit = where => /\.(load|foot_on_ground)\.|\.(hottest|from_height)$/.test(where) ? .0101 : /\.heading_off$/.test(where) ? .101 : /\.peak_torque\./.test(where) ? .00101 : 0
+const digit = where => /\.(load|foot_on_ground)\.|\.(hottest|from_height)$|\.(walking|peak)_range\.\d$/.test(where) ? .0101 : /\.heading_off$/.test(where) ? .101 : /\.peak_torque\./.test(where) ? .00101 : 0
 /** Every number in `want` within rel (of the largest number next to it) or abs. */
 function close(got, want, rel, abs, where = '') {
   if (typeof want === 'number') return assert.ok(Math.abs(got - want) <= Math.max(abs, rel * Math.abs(want), digit(where)), `${where}: ${got}, Python says ${want}`)
@@ -248,7 +248,8 @@ test('can it stand? The quick answer is the answer of the exam', {skip}, async t
   for (const n of NAMES) {
     for (const servo of ['SG90', 'MG996R', 'STS3215-12V']) {
       const c = await ask(robot(n), {servo}), full = await engine().canStand(robot(n), {servo, worlds: EXAM.stand_worlds, seed: 9})
-      assert.deepEqual([c.stands, c.level], [full.stands, full.level], `${n} ${servo}`)
+      const [low, high] = [c.load, full.load].sort((a, b) => a - b), close_ = high - low < .05 && [EXAM.warm, EXAM.hot].some(b => low <= b && b <= high)      // a border between the two: it can go either way, as the top of engine.js says
+      if (close_) t.diagnostic(`${n} ${servo}: a close call, ${c.load} and ${full.load}`); else assert.deepEqual([c.stands, c.level], [full.stands, full.level], `${n} ${servo}: ${c.load}, ${full.load}`)
       assert.ok(c.mass > 0 && c.load === Math.max(...Object.values(c.loads)) && c.load === c.loads[c.joint], `${n} ${servo}`)
       // a robot that folds up lies differently every time, and so does its load: only one that stands can be compared
       if (c.stands) assert.ok(Math.abs(c.load - full.load) < .05, `${n} ${servo} ${c.load} ${full.load}`)
@@ -271,6 +272,12 @@ test('the same answers in the search field for servos', () => {
     close([got, got.map(h => servo(h.servo))], [hits, known], 1e-8, 0, text)
     assert.deepEqual(got.map(h => Object.keys(h).sort()), hits.map(h => Object.keys(h).sort()), text)
   }
+})
+
+test('the same short list of servos to try first', {skip}, async () => {
+  for (const [n, [servos, below]] of Object.entries(ref.short)) assert.deepEqual(await engine().shortlist(robot(n)), {servos, below}, n)
+  const rows = await engine().compare({...robot('dog'), body: [{shape: 'box', size: [.2, .1, .05], mass: 90}]}, undefined, {budget: 1})
+  assert.deepEqual(rows, [], 'nothing holds ninety kilograms, so nothing learns')
 })
 
 const twin = x => typeof x === 'string' ? x.replace(/_[LR]\b/g, '') : x      // left and right carry the same; which of them is ahead by a billionth does not matter

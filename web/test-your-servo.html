@@ -47,13 +47,13 @@
 <script type="module">
 import {askLink, askServo, h, issueLink, KG_CM, lifted, liftSays, load, number} from './pages.js'
 const $ = q => document.querySelector(q), val = id => $('#' + id).value.trim(), plain = t => t.toLowerCase().replace(/[^a-z0-9]/g, '')
-let servos = []
+let servos = [], lost = false                  // lost: our table did not load
 const known = name => servos.find(s => [s.name, ...s.also].some(x => plain(x) === plain(name))), can = s => (s.lift ?? s.torque) / KG_CM
 function show() {
   const tries = ['g1', 'g2', 'g3'].map(id => number(val(id))), arm = number(val('arm')), got = lifted({lifts: tries, arm, stickGrams: number(val('sg')), stickCm: number(val('sl'))}), s = known(val('servo')), box = $('#result')
   $('#acts').hidden = got === null; box.classList.remove('warn')
   if (got === null) return box.replaceChildren(h('p', {style: 'margin:0'}, 'Fill in one try and the distance.'))
-  const {text, odd} = val('servo') ? liftSays(got, s ? can(s) : null, s?.name) : {text: 'Which servo is it?', odd: !(got > .3 && got < 100)}
+  const {text, odd} = lost ? {text: ' Our servo table did not load, so we cannot compare it. Reload the page to try again.', odd: !(got > .3 && got < 100)} : val('servo') ? liftSays(got, s ? can(s) : null, s?.name) : {text: 'Which servo is it?', odd: !(got > .3 && got < 100)}
   box.classList.toggle('warn', odd)
   box.replaceChildren(h('b', {}, `${got.toFixed(got < 1 ? 2 : 1)} kg cm`), text)
   $('#use').hidden = odd
@@ -67,7 +67,7 @@ try {
   const round = g => Math.round(g / (g < 500 ? 10 : 50)) * (g < 500 ? 10 : 50)
   $('#guide tbody').append(...[['SG90', 5, 'SG90 or MG90S'], ['MG996R', 10, 'MG995 or MG996R'], ['DS3218', 20, 'DS3218, sold as 20 kg cm'], ['DS3225', 20, 'DS3225, sold as 25 kg cm']].map(([n, cm, words]) => h('tr', {}, h('td', {}, words), h('td', {}, `${cm} cm`), h('td', {}, `${round(can(known(n)) * 1000 / cm)} g`))))
   if (!val('servo')) $('#servo').value = known(askServo(location.hash))?.name || ''
-} catch { $('#guide').hidden = true }
+} catch { lost = true; $('#guide').hidden = true }
 show()
 </script>
 </body></html>

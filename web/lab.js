@@ -6,7 +6,7 @@ import {createEngine, SERVOS, steerText, withServo, moves, servo as servoOf} fro
 import {createScene, shape, mul} from './scene.js'
 import {createDrive} from './drive.js'
 import {standing, resting, heats, reach, TESTS} from './show.js'
-import {derive, neutral, carry, deck, countServos, pairChoices, measure, sprawls, spread, feetAt, planted, fitted, stronger, kgcm, pretty} from './body.js'
+import {derive, neutral, carry, deck, countServos, pairChoices, measure, sprawls, spread, feetAt, planted, fitted, stronger, stronger_, popular, kgcm, pretty} from './body.js'
 import {limits, toHash, fromHash, raceToHash, raceFromHash} from './share.js'
 import {createRace, pickServos, servoName, servoData, ownServo, holding, entry, judged, answer, passes, jointName, typical, rgb, COLORS, MAX_LANES, HOT, EXAMPLE} from './race.js'
 import {START} from './start.js'
@@ -128,7 +128,7 @@ const Q = {body: Ask.BODIES[0], servo: {name: 'MG996R', ref: 'MG996R'}, own: fal
 /** What came out: limits() of this robot, the limits of good copies, amps, the supply, what would help. state: judge() of ask.js, null while nobody knows. plan: what to buy, while there is no battery. base: limits() with
     steady volts, for the robot of `key`, so that a new battery is answered at once. */
 const A = {res: null, chart: [], copies: [], quick: null, check: null, plan: null, state: null, tips: [], says: null, base: null, key: ''}, FRESH = {res: null, chart: [], copies: [], quick: null, check: null, plan: null, state: null, tips: []}
-let bodies = [...Ask.BODIES], dial = null, touched = false, allBodies = false
+let bodies = [...Ask.BODIES], dial = null, touched = false, allBodies = false, cells = null      // cells: the battery data: null on its way, true there, false not to be had
 const plainServo = () => typeof S.base.servo === 'string' || !S.base.servo ? servoName(S.base.servo || 'MG996R') : null
 
 /** The robot of a question, before its size: the body with its sliders and these servos at this strength. */
@@ -190,12 +190,12 @@ function fields() {
   if (typing !== $('supply')) $('supply').value = Q.supplyText
   if (typing !== $('total')) $('total').value = Q.total ? +Q.total.toFixed(2) : ''
   if (typing !== $('leg')) $('leg').value = Q.leg ? +(Q.leg * 100).toFixed(1) : ''
-  try { $('servoSays').textContent = Q.servo.ref ? Ask.servoLine(Q.servo.ref) : 'As in your file.' } catch (e) { $('servoSays').textContent = e.message }
+  try { $('servoSays').textContent = Q.servo.ref ? Ask.servoLine(Q.servo.ref) + (Q.servo.also ? ' ' + Q.servo.also : '') : 'As in your file.' } catch (e) { $('servoSays').textContent = e.message }
   const fits = Q.body.preset?.fits; if (fits && theClass(Q.servo.ref) && !fits.includes(theClass(Q.servo.ref))) $('servoSays').textContent += ` It does not fit the printed parts of ${Q.body.name}.`
   $('servoSays').classList.remove('bad')
   $('betweenRow').hidden = !Q.supply
   if (Q.supply) { const k = Q.supply.between?.kind || 'straight'; $('between').value = /^(buck|bec|boost)$/.test(k) ? 'buck' : /^(arduino|breadboard)$/.test(k) ? 'arduino' : 'straight'; $('betweenAmps').hidden = $('between').value !== 'buck'; if (typing !== $('regAmps')) $('regAmps').value = Q.supply.between?.amps || '' }
-  $('supplySays').textContent = Q.supply ? [Q.supply.read, ...Q.supply.unsure || []].filter(Boolean).map(t => cap(t).replace(/[.]?$/, '.')).join(' ') : Q.supplyText ? 'We cannot read this one, so we cannot warn you either: that is not an all-clear. Try "4 AA", "2S LiPo 2200 mAh" or "5 V 3 A adapter".' : ''
+  $('supplySays').textContent = Q.supply ? [Q.supply.read, ...Q.supply.unsure || []].filter(Boolean).map(t => cap(t).replace(/[.]?$/, '.')).join(' ') : Q.supplyText && cells !== true ? cells === null ? 'Loading the battery data…' : 'The battery data did not load, so we cannot check this battery. That is not an all-clear. Reload the page to try again.' : Q.supplyText ? 'We cannot read this one, so we cannot warn you either: that is not an all-clear. Try "4 AA", "2S LiPo 2200 mAh" or "5 V 3 A adapter".' : ''
   $('supplySays').classList.toggle('bad', !!Q.supplyText && !Q.supply)
 }
 function numbers() {
@@ -245,8 +245,9 @@ async function build() {
 }
 /** A servo that is not in the table: no answer is better than one about another servo, with its volts and its dangers. Three usual sizes are one press away. */
 function strange(text) {
-  asked++; A.halt?.abort(new DOMException('stopped', 'AbortError')); trouble(`We do not know "${text.trim().slice(0, 30)}". Type its strength, like 20kg, or take the usual one of its size.`)
-  $('ours').replaceChildren(...[['SG90', '9 g'], ['MG996R', 'standard'], ['DS3218', 'standard, sold as 20 kg']].flatMap(([n, size]) => [button(`${n} (${size})`, () => { Object.assign(Q, {servo: {name: n, ref: n}, own: true, strength: 1}); S.base = comes(Q.body); $('servo').value = n; $('servo').setAttribute('aria-invalid', false); touch_() }, 'text'), ' '])); A.tips = []; nudge()
+  const twin = /99\d/.test(text)                // MZ996, DM996: most likely the same servo under another name
+  asked++; A.halt?.abort(new DOMException('stopped', 'AbortError')); trouble(`We do not know "${text.trim().slice(0, 30)}". ${twin ? 'It sounds like a copy of the MG996R. Take that one, or type its strength, like 15kg.' : 'Type its strength, like 20kg, or take the usual one of its size.'}`)
+  $('ours').replaceChildren(...[...twin ? [['MG996R', 'standard'], ['SG90', '9 g']] : [['SG90', '9 g'], ['MG996R', 'standard']], ['DS3218', 'standard, sold as 20 kg']].flatMap(([n, size]) => [button(`${n} (${size})`, () => { Object.assign(Q, {servo: {name: n, ref: n}, own: true, strength: 1}); S.base = comes(Q.body); $('servo').value = n; $('servo').setAttribute('aria-invalid', false); touch_() }, 'text'), ' '])); A.tips = []; nudge()
 }
 /** No answer: say why, in the place of the answer. */
 function trouble(text) { A.state = null; $('answer').classList.add('none'); $('level').hidden = true; $('head').textContent = text; $('why').textContent = $('ours').textContent = ''; $('danger').replaceChildren(); $('answer').classList.remove('wait'); caption(); gauges() }
@@ -297,7 +298,7 @@ async function ask_() {
     const quick = await engine.quickPower(robot).catch(() => null)
     if (!here()) return                       // an old question must not write over a newer one
     A.quick = Ask.forCount(quick, (Q.count || f.joints) / f.joints)
-    A.check = Q.supply ? feedCheck(f, Q.supply) : null; A.plan = Q.supply ? null : feedCheck(f, findSupply('4 AA'))      // no battery yet: what it says against a weak one is what to buy
+    A.check = Q.supply ? feedCheck(f, Q.supply) : null; A.plan = Q.supply ? null : feedCheck(f, readSupply('4 AA'))      // no battery yet: what it says against a weak one is what to buy
     const c = A.check, strength = c && Ask.left(c.stand) || 1      // when it gives up there is no strength to count with
     let feet = null
     const take = (raw, part) => {
@@ -327,7 +328,7 @@ async function ask_() {
   } catch (e) { if (e.name !== 'AbortError' && here()) { if (e.name !== 'Problem') console.warn(e); trouble(e.name === 'Problem' ? cap(e.message) : 'The simulation stopped: ' + e.message) } }
 }
 /** The supply and all servos together. peak: the hardest moment of a walk, which powerCheck() only mentions. */
-function feedCheck(f, supply) { try { const own = servoOf(Q.servo.ref), s = SERVOS[own.name] ? own : {...own, name: 'this servo'}, n = Q.count || f.joints; return powerCheck(supply, s, n, A.quick) } catch (e) { console.warn(e); return null } }
+function feedCheck(f, supply) { if (!supply) return null; try { const own = servoOf(Q.servo.ref), s = SERVOS[own.name] ? own : {...own, name: 'this servo'}, n = Q.count || f.joints; return powerCheck(supply, s, n, A.quick) } catch (e) { console.warn(e); return null } }
 /** The limits as they are on this supply: the chart of the page. */
 function chartNow() {
   const full = !A.res?.guess && A.res?.copies?.find(c => c.strength === 1)
@@ -548,13 +549,12 @@ async function tips(here) {
     A.tips = out.slice(); if (here()) paintTips()
     const now = safeServo(), fits = Q.body.preset?.fits
     if (now) {
-      const all = Object.keys(SERVOS).filter(n => moves(SERVOS[n]) > moves(now) * 1.1 && (!fits || fits.includes(SERVOS[n].class))).sort((a, b) => !!SERVOS[a].bus !== !!now.bus ? 1 : !!SERVOS[b].bus !== !!now.bus ? -1 : moves(SERVOS[a]) - moves(SERVOS[b]))
-      for (const n of all) {
+      for (const n of stronger_(now, 1.1).filter(n => !fits || fits.includes(SERVOS[n].class)).slice(0, 12)) {      // each one is tried, so not all of the table
         const q = {...Q, servo: {name: n, ref: n}, strength: 1}, h = await make(q).then(r => engine.canStand(planted(r))).catch(() => null)
         if (!here()) return
         if (!h || h.level !== 'ok' || h.load > HOT) continue
         const s = SERVOS[n]
-        out.push({text: `${n} instead: standing takes ${pct(h.load)} of its strength${A.res.load < 1.5 ? `, not ${pct(A.res.load)}` : ''}.${s.class !== now.class ? ' It has another size, so other brackets.' : ''}${!!s.bus !== !!now.bus ? ' It needs a bus board.' : ''}`, label: `Use ${n}`, use: () => { Object.assign(Q, {servo: {name: n, ref: n}, own: true, strength: 1}); touch_() }})
+        out.push({text: `${n} instead: standing takes ${pct(h.load)} of its strength${r.id === 'sinks' ? '' : `, not ${pct(A.res.load)}`}.${s.class !== now.class ? ' It has another size, so other brackets.' : ''}${!!s.bus !== !!now.bus ? ' It needs a bus board.' : ''}`, label: `Use ${n}`, use: () => { Object.assign(Q, {servo: {name: n, ref: n}, own: true, strength: 1}); touch_() }})
         break
       }
     }
@@ -584,12 +584,12 @@ function pickField(input, list, find, choose) {
   })
 }
 pickField($('servo'), $('servoList'), text => {
-  const all = () => Object.keys(SERVOS).sort((a, b) => moves(SERVOS[a]) - moves(SERVOS[b])).map(n => ({label: n, note: `${(moves(SERVOS[n]) / .0980665).toFixed(1)} kg cm, ${SERVOS[n].basis === 'similar' ? 'similar one measured' : SERVOS[n].basis}`, value: {name: n, ref: n}}))
+  const all = () => Object.keys(SERVOS).sort((a, b) => popular(b) - popular(a) || moves(SERVOS[a]) - moves(SERVOS[b])).map(n => ({label: n, note: `${(moves(SERVOS[n]) / .0980665).toFixed(1)} kg cm, ${SERVOS[n].basis === 'similar' ? 'similar one measured' : SERVOS[n].basis}`, value: {name: n, ref: n}}))
   if (!text.trim()) return all()
   try { return Ask.servosFor(text).map(h => ({label: h.name, note: h.why === 'number' ? 'just this number, as sold' : h.why === 'test' ? 'your test' : `${(moves(servoOf(h.servo)) / .0980665).toFixed(1)} kg cm, ${SERVOS[h.name]?.basis === 'similar' ? 'similar one measured' : SERVOS[h.name]?.basis || ''}`, value: Ask.pickHit(h)})) } catch { return [] }
 }, (v, text) => {
   if (!v && !text.trim()) { $('servo').value = Q.servo.name; $('servo').setAttribute('aria-invalid', false); fields(); return }
-  try { const s = v || Ask.takeServo(text); servoOf(s.ref); Object.assign(Q, {servo: {name: s.name, ref: s.ref}, own: true, strength: 1}); S.base = comes(Q.body); $('servo').value = s.name; $('servo').setAttribute('aria-invalid', false); touch_() }
+  try { const s = v || Ask.takeServo(text); servoOf(s.ref); Object.assign(Q, {servo: {name: s.name, ref: s.ref, also: v ? '' : Ask.mixed(text, s.name)}, own: true, strength: 1}); S.base = comes(Q.body); $('servo').value = s.name; $('servo').setAttribute('aria-invalid', false); touch_() }
   catch (e) { $('servo').setAttribute('aria-invalid', true); $('servoSays').textContent = `${cap(e.message)}.`; $('servoSays').classList.add('bad'); strange(text) }
 })
 const SUPPLIES = [['4 AA', 'batteries, 6 V when new'], ['4 AA NiMH', 'rechargeable'], ['6 V 5 cell NiMH 2000 mAh', 'RC pack'], ['two 18650', 'in a row, 7.4 V'], ['2S LiPo 2200 mAh 25C', '7.4 V'], ['2S LiPo 2200 mAh 25C through a 10 A buck', 'set to 5 or 6 V'], ['9 V block', ''], ['USB power bank', '5 V'], ['5 V 3 A adapter', ''], ['5 V 10 A adapter', ''], ['5 V pin of the Arduino', '']]
@@ -905,9 +905,15 @@ function strip() {                            // which foot stood on the ground 
 // ------------------------------------------------------------------ which servos do I need
 
 /** The race: who runs, what they did, and what was asked for. entries stay until the robot or its load changes. */
-const T = {example: false, paused: false, servos: [], chosen: false, mine: null, holds: {}, entries: null, extra: 0, need: 1, asked: false, track: null, live: [], sent: false, back: null, of: null, order: 0, shown: false}
+const T = {example: false, paused: false, servos: [], list: null, all: false, chosen: false, mine: null, holds: {}, entries: null, extra: 0, need: 1, asked: false, track: null, live: [], sent: false, back: null, of: null, order: 0, shown: false}
 const canStand = async r => holding(await engine.canStand(r))
-const what = () => Q.body.noun, laden = () => carry(S.robot, T.extra), all = () => [...Object.keys(SERVOS), ...T.mine ? [T.mine] : []]
+const what = () => Q.body.noun, laden = () => carry(S.robot, T.extra)
+/** The list to choose from: at most eight servos that people use, with one that is just too weak, all of the table on request, and always what races, the robot's own and mine. */
+function all() {
+  const out = [...T.all ? Object.keys(SERVOS) : T.list || []]
+  for (const s of [...T.servos, ...T.of?.servo ? [T.of.servo] : [], ...T.mine ? [T.mine] : []]) { const i = out.findIndex(x => servoName(x) === servoName(s)); if (i < 0) out.push(s); else if (typeof s === 'object') out[i] = s }
+  return out
+}
 
 /** One bar for one question: how much of its strength does a servo need just to hold the robot? */
 function gauge(bar, h) { const i = bar.firstElementChild; i.style.width = clamp(h.share * 100, 2, 100) + '%'; bar.className = 'bar ' + (!h.ok ? 'bad' : h.level === 'problem' || h.share > HOT ? 'warn' : 'good') }
@@ -978,7 +984,7 @@ function gauges() {
   const c = A.check, r = A.res, st = A.state, on = !!r && !!st && !!rest && S.mode === 'design' && !S.sample; $('gauges').hidden = !on
   if (!on) return
   const phase = doing.phase ?? 2, down = st.id === 'sinks' && phase > 0 || st.id === 'drops' && phase === 2, load = down ? 1 : r.load
-  dials.load.set({max: 100, zones: LOADS, to: 100 * load, text: down ? 'over 100%' : load < .05 ? 'under 5%' : pct(load), cls: load > .5 ? 'sinks' : load > HOT ? 'doubtful' : 'race'})
+  dials.load.set({title: st.id === 'drops' && phase === 2 ? 'To stand, on the volts left' : 'Strength used just to stand', max: 100, zones: LOADS, to: 100 * load, text: down ? 'over 100%' : load < .05 ? 'under 5%' : pct(load), cls: load > .5 ? 'sinks' : load > HOT ? 'doubtful' : 'race'})
   $('gVolts').hidden = !c; document.body.classList.toggle('fed', !!c)
   const servo = c && safeServo(); if (!servo) return
   const most = voltsLimit(servo).volts, least = servo.volts < .95 * most ? servo.volts : .85 * servo.volts, src = Q.supply.source.volts, b = Q.supply.between, set = b.volts || Ask.bestVolts(servo, {volts: most}), idle = /^(buck|bec|boost)$/.test(b.kind) ? [set, set] : src
@@ -1062,7 +1068,9 @@ function picker() {
     box.onchange = () => { T.chosen = true; T.servos = all().filter(x => servoName(x) === n ? box.checked : on.has(servoName(x))).sort((a, b) => servoData(a).torque - servoData(b).torque); outdated(); picker(); $('servos').querySelector(`[data-name="${CSS.escape(n)}"] input`)?.focus() }
     return l
   }))
+  $('allServos').hidden = T.all; $('allServos').textContent = `All ${Object.keys(SERVOS).length} servos`
 }
+$('allServos').onclick = async () => { T.all = true; picker(); await holdAll().catch(e => { if (e.name !== 'AbortError') console.warn(e) }); picker() }
 
 /** Columns are racers, rows are questions: it fits a phone that way. */
 function table() {
@@ -1148,7 +1156,7 @@ async function stage() {
 }
 async function openRace(fresh = false) {
   leave(); mode('race'); look('race'); $('raceTitle').focus({preventScroll: true})
-  if (T.of !== S.robot || fresh && T.example) { Object.assign(T, {of: S.robot, example: false, sent: false, extra: 0, entries: null, chosen: false, holds: {}, asked: false, need: 1, lanes: null}); T.servos = [] }
+  if (T.of !== S.robot || fresh && T.example) { Object.assign(T, {of: S.robot, example: false, sent: false, extra: 0, entries: null, chosen: false, holds: {}, list: null, all: false, asked: false, need: 1, lanes: null}); T.servos = [] }
   $('raceTitle').textContent = 'Which servos do I need?'; $('raceTitle').className = ''; $('raceLead').textContent = engine?.mj ? '' : 'Loading the physics engine, 1.5 MB…'; T.shown = !!T.entries; T.live = []
   paintRace(); picker()
   if (await ready()) { if (T.entries) { await stage(); run() } else learnRace() }
@@ -1156,8 +1164,9 @@ async function openRace(fresh = false) {
 async function ready() {
   try {
     await physics()
+    if (!T.list || T.listAt !== T.extra) { const {servos, below} = await engine.shortlist(laden(), {most: 7}); Object.assign(T, {list: [...below ? [below] : [], ...servos], listAt: T.extra}) }
     if (!await holdAll()) return false
-    if (!T.chosen && !T.entries) T.servos = pickServos(S.robot.servo && servoData(S.robot.servo) ? S.robot.servo : null, T.holds)
+    if (!T.chosen && !T.entries) T.servos = pickServos(S.robot.servo && servoData(S.robot.servo) ? S.robot.servo : null, T.holds, T.list)
     picker(); return S.mode === 'race'
   } catch (e) { const t = e.name === 'Problem' ? cap(e.message) : offline(e); if (T.shown) $('caption').replaceChildren(el('span', t)); else $('raceLead').textContent = t; return false }      // an answer that stands there stays
 }
@@ -1248,9 +1257,10 @@ function raceFrame() {
     if (!t) return
     const [x, y, d] = tr.tag(l), n = servoName(T.servos[i]), w = $('view').clientWidth, m = Math.max(0, l.way).toFixed(2) + ' m'
     t.textContent = tr.mode === 'heat' ? n : l.lost && !l.gait ? `${n} is out` : l.down && !l.lost ? `${n} fell at ${m}` : `${n} ${m}`
-    const h = t.offsetWidth / 2 + 6, X0 = x > -10 && x < w + 10 ? clamp(x, h, w - h) : x; let Y = Math.max(y, 32)
+    if (t.hidden = d < 0 || x < -10 || x > w + 10) return      // its robot has left the picture
+    const h = t.offsetWidth / 2 + 6, X0 = clamp(x, h, w - h); let Y = Math.max(y, 32)
     for (const [X, q, g] of at) if (Math.abs(X - X0) < h + g && Math.abs(q - Y) < 22) Y = q < 46 ? q + 22 : q - 22      // beside the other one, and never out of the picture
-    at.push([X0, Y, h]); t.style.left = X0 + 'px'; t.style.top = Y + 'px'; t.hidden = d < 0 || x < -h || x > w + h; t.classList.toggle('won', !!l.crossed && racing && !l.lost); t.classList.toggle('pick', T.shown && !racing && i === T.pick)
+    at.push([X0, Y, h]); t.style.left = X0 + 'px'; t.style.top = Y + 'px'; t.classList.toggle('won', !!l.crossed && racing && !l.lost); t.classList.toggle('pick', T.shown && !racing && i === T.pick)
   })
 }
 /** A racer takes the whole stage; its robot is the one on screen from then on. */
@@ -1300,7 +1310,7 @@ $('raceLink').onclick = async () => copyLink($('raceLink'), await raceToHash({ro
 async function showRace(got, example) {
   const {robot} = got, entries = got.entries(countServos(robot))      // checked in share.js
   leave()
-  Object.assign(T, {of: example ? S.robot : robot, extra: 0, need: got.need, asked: !example, chosen: true, servos: entries.map(e => e.servo), mine: entries.map(e => e.servo).find(s => typeof s === 'object') || null, holds: {}, entries, shown: true, sent: !example, example, paused: false, live: [], lanes: null})
+  Object.assign(T, {of: example ? S.robot : robot, extra: 0, need: got.need, asked: !example, chosen: true, servos: entries.map(e => e.servo), mine: entries.map(e => e.servo).find(s => typeof s === 'object') || null, holds: {}, list: null, all: false, entries, shown: true, sent: !example, example, paused: false, live: [], lanes: null})
   $('need').max = Math.max(3, Math.ceil(got.need), Math.ceil(1.3 * Math.max(...entries.map(e => typical(e.distances)))))
   const here = () => T.entries === entries && (example ? S.sample : S.mode === 'race')
   if (example) { S.sample = true; paintSample() } else {
@@ -1355,9 +1365,8 @@ async function help(E, needed) {
   try {
     await physics()
     const fine = h => h && h.ok && h.level === 'ok' && h.share <= HOT, test = r => canStand(r).catch(() => null), here = () => me === helping && S.mode === 'race' && T.entries === E
-    // a stronger servo that has not raced, first of the same kind: a bus servo needs another board
-    const kind = s => servoData(s).bus === servoData(strong).bus
-    const more = all().filter(s => servoData(s).torque > servoData(strong).torque && !T.servos.some(x => N(x) === N(s))).sort((a, b) => kind(b) - kind(a) || servoData(a).mass - servoData(b).mass || servoData(a).torque - servoData(b).torque)
+    // a stronger servo that has not raced, of the whole table
+    const more = stronger_(servoData(strong), 1.01).filter(s => !T.servos.some(x => N(x) === s)).slice(0, 12)
     const holds = await Promise.all(more.map(s => test(withServo(laden(), s)))), k = holds.findIndex(fine)
     if (!here()) return
     if (k >= 0) tip(`${N(more[k])} is stronger and can hold this robot: ${pct(holds[k].share)} of its strength.`, `Race ${N(more[k])} too`, () => { T.servos = [...T.servos.slice(T.servos.length >= MAX_LANES ? 1 : 0), more[k]].sort((a, b) => servoData(a).torque - servoData(b).torque); T.chosen = true; T.asked = true; learnRace() })
@@ -1499,7 +1508,7 @@ $('forum').onclick = async () => {
 }
 /** Robots that other people published, with their numbers and links. */
 const presets = (async () => { try { const r = await fetch('presets.json'); if (!r.ok) throw new Error(r.status); bodies = [...bodies, ...(await r.json()).presets.map(Ask.known)]; knobs() } catch (e) { console.warn('presets', e) } })()
-const powers = (async () => { try { setPower(await (await fetch('power.json')).json()) } catch (e) { console.warn('power', e) } })()
+const powers = (async () => { try { const r = await fetch('power.json'); if (!r.ok) throw new Error(r.status); setPower(await r.json()); cells = true } catch (e) { cells = false; console.warn('power', e) } if (Q.supplyText) { Q.supply = readSupply(Q.supplyText); fields() } })()      // somebody may have typed a battery already
 addEventListener('hashchange', () => open(location.hash))
 
 look('design'); knobs(); stageOf(); numbers(); display()
@@ -1507,7 +1516,7 @@ if (!location.hash && Ask.FIRST) { const {quick} = Ask.FIRST, res = paged(Ask.FI
 requestAnimationFrame(t => { last = t; frame(t) })
 Promise.all([presets, powers]).then(() => {
   portraits().catch(() => {})
-  if (/^#(walk|race|ask)/.test(location.hash)) open(location.hash); else changed()
+  if (/^#(walk|race|ask)/.test(location.hash) && location.hash !== own_) open(location.hash); else changed()      // own_: the question that somebody asked while this was loading
 })
 new ResizeObserver(() => { if (S.mode === 'learn') chart() }).observe($('chart'))
 /** For tests. */

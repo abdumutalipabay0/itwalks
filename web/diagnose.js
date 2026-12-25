@@ -164,7 +164,7 @@ const CAUSES = {
   regulator: {
     name: 'The regulator is too small, or gets too few volts',
     e: c => c.known && !c.regulated ? null : c.thin && c.sag === null ? Math.max(1.5, lost(c, 'regulator')) : Math.max(c.blind ? .5 : -2, lost(c, 'regulator')),
-    why: c => (c.thin && c.sag === null ? `Your battery falls to about ${say(c.f.supply.source.volts[0])} V before it is empty. A regulator needs about 2 V more than it gives, and fails first when the robot pushes. ` : '') + lostText(c, 'regulator') || (c.regulated && c.f.supply.between.amps ? `Yours is sold as ${say(c.f.supply.between.amps)} A. Cheap ones give less for long.` : ''),
+    why: c => (c.thin && c.sag === null ? `Your battery falls to about ${say(c.f.supply.source.volts[0])} V before it is empty. A regulator needs about 2 V more than it gives, and fails first when the robot pushes. ` : '') + (c.thin && c.where === 'supply' ? '' : lostText(c, 'regulator')) || (c.regulated && c.f.supply.between.amps ? `Yours is sold as ${say(c.f.supply.between.amps)} A. Cheap ones give less for long.` : ''),
     test: () => `${METER} Read the input and the output of the regulator while the robot stands. ${HOLD} Input steady but output falls: the regulator is the weak part.`,
     fix: c => (c.at?.limit === 'regulator' || c.where === 'regulator') && repair(c.P) || 'A regulator for more amps, or one for each half of the legs with the outputs not joined. Its input needs about 2 V more than its output, so perhaps one more cell in a row. Measure its output before you connect a servo.',
   },

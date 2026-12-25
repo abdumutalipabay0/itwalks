@@ -14,6 +14,7 @@ It does not answer "will it walk?". Only `walk` with its exam does.
 | `load`, `joint` | how much of its strength the hardest-working servo needs just to stand, and which servo that is |
 | `lever` | how far the foot stands from that servo, in m, seen from above |
 | `max_kg` | `holds`: the heaviest total that stands. `race`: the heaviest that is worth a try. `null`: even the bare servos and legs are too much |
+| `posts` | true: the legs stand like posts, so the servos carry almost nothing. Then `max_kg`, `copies` and `chart` say how strong the drawing is, not the servos: do not pass them on |
 | `copies` | the same for servos with 100, 70, 50 and 30% of their strength |
 | `chart` | the same for other leg lengths, or with the feet further in and out. `bare`: servos and legs alone, nothing lighter can exist |
 | `servo_numbers` | the strength that was used, where it comes from (`basis`), and links |
@@ -47,6 +48,13 @@ How to read the border from the result was written down before the first one sta
 The border is 37%: there a curve through all 64 says that 4 of 5 walk. So `race` is no promise, and `doubtful` does not mean never. Below about 25% most of them have no problem at all.
 Then we drew 40 fresh robots at or below the border. 3 of them failed, all because they barely moved: a biped, a crab and a small dog. 20 had no problem at all.
 
+## When the feet stay where they are
+
+`limits` leaves the feet of spiders, hexapods, crabs and lizards where you say they stand. But 19 of the 64 robots behind the border had pulled theirs in. So we drew 24 more, six bodies on small and
+standard servos, feet 3.6 to 13 cm out, standing load between 18% and the border, by a rule written down first. For two of them even the bare servos and legs were too heavy. That left 22 robots whose feet stayed where they were. All
+22 walked, 13 without any problem. So the border holds for feet that stay. Most of the 9 with a problem could not get up by themselves, or only with fresh servos.
+`walk` still pulls the feet in where it thinks that standing is too hard, and says so. Its estimate is a little too careful for four-legged spiders: the real robot may stand with them further out.
+
 ## How exact is "holds"?
 
 The exam stands every robot in many worlds with changed weights. Its answer and ours were compared for 63 cases: they differ by 3% or less in 56 of them, by 11% in the worst one, a spider on long legs.
@@ -58,13 +66,13 @@ Five public cases, with the numbers that their builders gave:
 
 | Case | What happened | We say |
 |---|---|---|
-| [Spider, 4 legs, 8 Futaba S3003, 0.91 kg, foot 12.7 cm from the lifting servo](https://forum.arduino.cc/t/479774) | could not lift itself; on legs pointing down it walked | `spider8`: sinks. As `dog8`, with legs pointing down: worth a try |
+| [Spider, 4 legs, 8 Futaba S3003, 0.91 kg, foot 12.7 cm from the lifting servo](https://forum.arduino.cc/t/479774) | could not lift itself; on legs pointing down it walked | `spider8`: sinks. As `dog8`, with legs pointing down: stands, walking doubtful |
 | [Hexapod, 18 "20 kg" servos, 5 kg, 38 cm](https://forum.arduino.cc/t/955627) | servos burned while standing | sinks |
-| [Spider, 12 SG90, feet 12.5 cm out](https://forum.arduino.cc/t/492845), 0.45 kg is our guess | could not push itself up; stood with the feet at 8.5 cm | sinks at 12.5 cm, stands at 8.5, walking doubtful |
-| [4 legs, MG995, 2.5 kg, 8 + 12.2 cm](https://forum.arduino.cc/t/296938) | walks, but wears servos out | `dog`: stands, walking doubtful, 52% load |
+| [Spider, 12 SG90, feet 12.5 cm out](https://forum.arduino.cc/t/492845), nobody weighed it, 0.35 kg is our guess | could not push itself up; stood with the feet at 8.5 cm | sinks at 12.5 cm, stands at 8.5, walking doubtful. At 0.4 kg it sinks at 8.5 cm too |
+| [4 legs, MG995, 2.5 kg, 8 + 12.2 cm](https://forum.arduino.cc/t/296938) | walks, but wears servos out | `dog`: stands, walking doubtful, 40% load |
 | [Hexapod, 18 MG90S that lifted 0.54 kg cm, 0.7 kg](https://habr.com/ru/articles/149038/) | barely stood | sinks. With servos of 1.2 kg cm: stands, walking doubtful |
 
-In one point we were too harsh: at 0.5 kg the last hexapod just managed to stand, and we call it too heavy from 0.48 kg on.
+In one point we were too harsh: at 0.5 kg the last hexapod just managed to stand, and we call it too heavy from 0.46 kg on.
 This is no test: we knew these cases, and they are why the tool asks how far out the feet stand. Before, it asked for the length of the legs, pulled the feet in by itself, and called the 5 kg hexapod "worth a try".
 
 ## What it does not know
@@ -72,6 +80,8 @@ This is no test: we knew these cases, and they are why the tool asks how far out
 - The way your robot really stands. What counts is how far a foot stands from the servo that lifts it: measure it with a ruler along the floor.
 - Your frame: bending parts, loose screws, cables, a battery that hangs to one side.
 - Your servos: copies differ more than anything here. [Test one](servos.md) before you buy eighteen.
+- Holding. Friction in the gears helps a servo to hold more than it can lift. For six DYNAMIXEL servos somebody measured how much, and there we use it, up to their stall torque. For all others we count what
+  they lift, so a robot that you set on its feet may stand a little heavier than we say.
 - Low bodies. A robot counts as standing while its trunk keeps three quarters of its height. One that stands wide and low loses that with a small sag, even if its servos could still hold it.
 - Heat over a long time. It counts a servo as too hot when standing takes more than half of its strength.
 - Nobody has built a robot from these limits yet.
