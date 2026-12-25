@@ -5848,11 +5848,11 @@ def with_remote(text, robot, board, phone="", button=""):
         put(head, f"""//
 // PHONE: this one is for an ESP32 (the usual board: DevKit with a WROOM-32 module). It opens its own WiFi: name and password below.
 // Join it with the phone, stay connected when the phone says that there is no internet, and open http://192.168.4.1
-// If the page does not open, switch off mobile data. It walks as long as a finger holds a button, and stops {PHONE_LOST:g} s after the phone is gone.
+// If the page does not open, switch off mobile data. It walks as long as a finger holds a button, and stops about 2 s after the phone is gone.
 // Only one phone should drive; STOP works from every one. NOT YET TRIED ON A REAL ESP32, only on a computer with stand-ins.
 {''.join(f'// Wiring on this board: {w}.' + chr(10) for w in wires)}// Feed the board from a regulator of its own: WiFi pulls up to half an ampere for moments, and a dip restarts it.
 """ + head)
-        ssid = re.sub(r"[^A-Za-z0-9 _.-]", "-", robot.name)[:32].strip() or "robot"
+        ssid = re.sub(r"[^A-Za-z0-9 _.-]", "-", robot.name)[:32].strip(" -") or "robot"
         put(remote, f"""#define PHONE 1                    // 1: the ESP32 opens a WiFi with a page to steer from. 0: only the serial port
 const char WIFI_NAME[] = "{ssid}";
 const char WIFI_PASSWORD[] = "{phone}";      // made at random for this robot. Before you give this file away, write another one, at least 8 characters
@@ -5879,6 +5879,13 @@ const char WIFI_PASSWORD[] = "{phone}";      // made at random for this robot. B
         stops = "".join(f'#if {PINS[k][0]}\n#error "Pin {pin} is not free on this board: {why}. Write another one behind BUTTON_PIN and delete this line."\n#endif\n' for k, why in no.items())
         put("const unsigned long STOP_AFTER", f"{stops}const int BUTTON_PIN = {pin};\nconst unsigned long BUTTON_WALK = 10000;   // ms that a press lasts\nconst unsigned long STOP_AFTER")
         put(setup_, BUTTON.lstrip("\n") + "\n" + setup_ + "  pinMode(BUTTON_PIN, INPUT_PULLUP);\n")
+        if phone:
+            put('{ halt(); say("Button: stop."); }', """{
+      halt(); say("Button: stop.");
+#if PHONE
+      phone.stop();                // a finger that holds Forward has to press again
+#endif
+    }""")
         last = "  if (mode != STANDING) return;\n  checkBattery();\n"
         put(last, "  button();\n" + last)
         if pin == 2:
@@ -5886,7 +5893,6 @@ const char WIFI_PASSWORD[] = "{phone}";      // made at random for this robot. B
     return text
 
 
-PHONE_LOST = 1.5            # s without a sign of the phone until it stops; also in phone.h
 ARROWS = dict(w="M12 20V5M5 11l7-7 7 7", s="M12 4v15M5 13l7 7 7-7", q="M20 12H5M11 5l-7 7 7 7", e="M4 12h15M13 5l7 7-7 7", a="M8 4L3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3", d="M16 4l5 5-5 5M21 9H10a6 6 0 0 0 0 12h3")
 
 

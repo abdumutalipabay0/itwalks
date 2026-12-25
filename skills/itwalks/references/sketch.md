@@ -72,12 +72,12 @@ folder `arduino/NAME`: `phone.h` belongs to the sketch.
 1. Join the WiFi with the phone. "No internet" is right: stay connected. If the page does not open, switch off mobile data.
 2. Open `http://192.168.4.1`: STOP, hold to walk, turn or step sideways, stand up, servos off, the setup, the battery volts (only with `BATTERY_PIN`, a pin from 32 to 39), the words of the sketch.
 
-- It walks while a finger holds a button. Let go, and it stops; if the phone is gone, it stops after 1.5 s and waits for a new press. STOP works from every phone in the WiFi and goes before everything that waits. Only while it stands up leg by leg (1 to 2 s) or makes a test move does it hear nothing.
+- It walks while a finger holds a button. Let go, and it stops; if the phone is gone, it stops after about 2 s and waits for a new press. STOP works from every phone in the WiFi and cancels everything that waits, except "Servos off". Only while it stands up leg by leg (1 to 2 s) or makes a test move does it hear nothing.
 - The password is random, a new one for each robot, and stays the same when you run `walk` again into the same folder. Take it out before the sketch is published.
 - WiFi pulls up to half an ampere for moments: the board needs a regulator of its own.
 - `#define PHONE 0` at the top switches it off. An Uno, Nano, Mega or Pico cannot do this: there an HC-05.
 
-`--button 4`: a push button between pin 4 and ground, for a toy without a computer. A press, and it walks for 10 seconds (`BUTTON_WALK`); a press while it walks, and it stops. After a fall: set it up, press, and it stands. It works on every board, but only after the setup was saved once. `walk` says no when the pin is taken.
+`--button PIN`: a push button between that pin and ground, for a toy without a computer. `--button 4` suits an ESP32, `--button A1` an Uno; on an Uno pin 4 moves a joint when the servos plug into the board. A press, and it walks for 10 seconds (`BUTTON_WALK`); a press while it walks, and it stops. After a fall: set it up, press, and it stands. It works only after the setup was saved once. `walk` says on which boards the pin is taken; there the program stops with an error when you compile it.
 
 ## Which board and servo
 

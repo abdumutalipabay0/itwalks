@@ -30,13 +30,16 @@ def make(folder, name="dog8", board="pins", phone=True, button="", **drive):
 
 
 @unittest.skipUnless(shutil.which("c++") and hasattr(socket, "AF_UNIX"), "no C++ compiler, or no sockets as on an ESP32")
-class Page(unittest.TestCase):
+class Live(unittest.TestCase):
+    """The sketch in real time, with its page on a port of this computer."""
+    button = ""
+
     @classmethod
     def setUpClass(cls):
         t = tempfile.TemporaryDirectory()
         cls.addClassCleanup(t.cleanup)
         cls.dir = Path(t.name)
-        cls.robot, cls.gait, cls.ino, _ = make(t.name)
+        cls.robot, cls.gait, cls.ino, _ = make(t.name, button=cls.button)
         p = subprocess.run(["c++", "-std=c++17", "-Wall", "-O1", "-DLIVE", *ESP32, "-I", str(STUBS), f'-DSKETCH="{cls.ino.as_posix()}"', str(STUBS / "live.cpp"), "-o", str(cls.dir / "live"), "-pthread"],
                            capture_output=True, text=True)
         if p.returncode or "phone.h" in p.stderr:
@@ -121,6 +124,8 @@ class Page(unittest.TestCase):
         t = np.array(self.at)
         return float(np.diff(t[t > first]).max())
 
+
+class Page(Live):
     def test_the_page_has_the_buttons_of_this_robot(self):
         page = self.ask("/")
         self.assertTrue(page.startswith("<!doctype html>") and page.endswith("</html>"))
@@ -181,6 +186,37 @@ class Page(unittest.TestCase):
         self.assertEqual(self.state()[0], "s")
         self.assertFalse(self.moving())
 
+    def test_servos_off_is_not_lost_to_a_stop_after_it(self):
+        self.ask("/k?g&0")
+        time.sleep(.1)
+        self.ask("/k?o&0")
+        self.ask("/x")
+        self.until(lambda: "Servos off." in self.ask("/s"))
+        time.sleep(.1)
+        self.assertEqual((self.state()[0], max(self.us[-1])), ("o", 0))
+        self.stand()                                                     # once is enough: it gets up again, and stays up
+        time.sleep(.3)
+        self.assertEqual(self.state()[0], "s")
+
+    def test_it_is_as_careful_while_it_gets_up_from_the_setup(self):
+        def done():
+            self.ask("/k?c&0")
+            self.until(lambda: self.state()[0] == "c")
+            self.ask("/k?x&0")
+            time.sleep(.1)
+            self.assertEqual(self.state()[0], "c")                       # it hears nothing until it stands
+            return self.state()[1]
+        n = done()
+        self.ask("/x")
+        self.ask(f"/k?w&{n}")                                            # was on its way when STOP came
+        self.until(lambda: self.state()[0] != "c")
+        time.sleep(.2)
+        self.assertEqual(self.state()[0], "s")
+        self.ask(f"/k?w&{done()}")                                       # a finger on Forward, then the phone is gone
+        self.until(lambda: self.state()[0] != "c")
+        time.sleep(1.7)
+        self.assertEqual(self.state()[0], "s")
+
     def test_setup_from_the_phone(self):
         self.ask("/k?c&0")
         self.until(lambda: self.state()[0] == "c")
@@ -217,6 +253,37 @@ class Page(unittest.TestCase):
             print({k: round(v, 1) for k, v in gaps.items()})
         for k, v in gaps.items():
             self.assertLess(v, 150, k)                                   # generous: this computer does other things too. A server that waits holds the legs for seconds
+
+
+class PageAndButton(Live):
+    button = "4"
+
+    def test_the_button_stops_it_while_a_finger_holds_forward(self):
+        self.stand()
+        n = self.state()[1]
+
+        def press():
+            for _ in range(2):
+                self.p.stdin.write("!")
+                self.p.stdin.flush()
+                time.sleep(.1)
+        self.hold("w", .5)
+        self.assertEqual(self.state(), ("w", n))
+        press()
+        self.assertIn("Button: stop.", self.ask("/s"))
+        self.ask(f"/k?w&{n}")                                            # the finger is still down
+        time.sleep(.2)
+        self.assertEqual(self.state(), ("s", n + 1))
+        self.hold("w", .5)                                               # a new press
+        self.assertEqual(self.state()[0], "w")
+        self.ask("/x")
+        time.sleep(.2)
+        press()                                                          # nobody drives: the button does, longer than a lost phone may
+        time.sleep(1.8)
+        self.assertEqual(self.state()[0], "w")
+        self.ask("/x")
+        time.sleep(.2)
+        self.assertEqual(self.state()[0], "s")
 
 
 @unittest.skipUnless(shutil.which("c++"), "no C++ compiler")
@@ -302,6 +369,29 @@ class Text(Compiled):
         self.assertEqual(w.phone_file(r, still(r)).split('R"page(')[1].count(')page"'), 1)
         self.assertNotIn("<b>", w.phone_file(r, still(r)).split('R"page(')[1])
         self.assertLessEqual(len(re.search(r'WIFI_NAME\[\] = "([\w .-]+)"', w.sketch(r, still(r), "pins", "12345678"))[1]), 32)
+        r.name = "\u0441\u043e\u0431\u0430\u043a\u0430"                                  # no letter of it is left for the name of a WiFi
+        self.assertIn('WIFI_NAME[] = "robot"', w.sketch(r, still(r), "pins", "12345678"))
+
+    @unittest.skipUnless(shutil.which("node"), "no node")
+    def test_the_setup_buttons_are_grey_outside_the_setup(self):
+        """The script of the page in node, with only as much of a browser as it touches: which buttons can be pressed while the robot is in a state?"""
+        r = w.load_robot("dog8")
+        page = w.phone_file(r, still(r)).split('R"page(')[1].split(')page"')[0]
+        html, script = page.split("<script>")[0], page.split("<script>")[1].split("</script>")[0]
+        keys = re.findall(r'data-k="?([^\s">])', html.split("id=set ")[1])
+        self.assertEqual("".join(keys), "c-+ntfpSox")
+        fake = """
+const made = {}, el = k => ({dataset: {k}, style: {}, classList: {toggle() {}}, textContent: '', disabled: false}), set = KEYS.map(el);
+globalThis.document = {getElementById: i => made[i] ??= el(), querySelector: () => null, querySelectorAll: q => q === '#set [data-k]' ? set : []};
+globalThis.setInterval = globalThis.setTimeout = () => 0;
+globalThis.fetch = async () => ({text: async () => '? 0.00 0\\n'});
+SCRIPT
+let n = 100;
+for (const s of 'oscwbc') { show(s + ' 0.00 0\\nwords\\n', ++n); console.log(s + ' ' + set.filter(b => !b.disabled).map(b => b.dataset.k).join('')) }
+""".replace("KEYS", json.dumps(keys)).replace("SCRIPT", script)
+        p = subprocess.run(["node", "-e", fake], capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr[:2000])
+        self.assertEqual(p.stdout.split("\n")[:-1], ["o co", "s co", "c " + "".join(keys), "w co", "b co", "c " + "".join(keys)])
 
     def test_the_parts_list(self):
         r = w.load_robot("dog8")
@@ -328,6 +418,7 @@ class Text(Compiled):
             self.ready()
             walks.append(self.play(120, "10:w", "80:x"))
         np.testing.assert_array_equal(*walks)
+        self.build(w.sketch(r, g, "pca9685", "12345678", "4").replace("#define PHONE 1", "#define PHONE 0"), BOARDS["Uno, Nano"])
 
     def test_what_cannot_be_is_said_before_it_learns(self):
         for args, why in ((("dog8", "--button", "x"), "name one pin"), (("dog", "--servo", "XL430-W250", "--phone"), "OpenRB-150"), (("dog", "--servo", "AX-12A", "--phone"), "none for these servos"), (("hexapod", "--board", "pins", "--phone"), "13 servos")):

@@ -1,4 +1,4 @@
-// The sketch with its phone page, in real time: a client of this computer comes in through $PORT. Usage: live SECONDS. Letters on stdin go to the serial port.
+// The sketch with its phone page, in real time: a client of this computer comes in through $PORT. Usage: live SECONDS. Letters on stdin go to the serial port, ! presses the button or lets it go.
 // Prints a line whenever the servos got new pulses: the time in ms, and the pulse of every servo, 0 = none. "# stood MS" after setup(). What the sketch says goes to stderr.
 #include "Arduino.h"
 #include "Wire.h"
@@ -19,7 +19,7 @@ int main(int, char **argv) {
   while (live_ms() < 1000 * atof(argv[1])) {
     pollfd in = {0, POLLIN, 0};
     char c;
-    if (poll(&in, 1, 0) > 0 && read(0, &c, 1) == 1) Serial.in += c;
+    if (poll(&in, 1, 0) > 0 && read(0, &c, 1) == 1) { if (c == '!') pressed = !pressed; else Serial.in += c; }
     loop();
     if ((long)next_ != last) {                       // it was a step, not only a look at the clock
       last = next_;

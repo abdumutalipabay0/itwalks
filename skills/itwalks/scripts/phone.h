@@ -37,9 +37,9 @@ class Phone : public Print {
   std::atomic<unsigned long> driven{0};
   std::atomic<char> state{'o'};
   std::atomic<float> volts{0};
+  bool off = false;                         // Servos off waited when STOP came. Only the legs' side uses it
 
   void put(char c) { if (in - out < sizeof(box)) { box[in % sizeof(box)] = c; in = in + 1; } }
-  void stop() { stops++; driving = false; before = (unsigned)in; halt_ = true; }
   static int hex(char c) { return c <= '9' ? c - '0' : (c | 32) - 'a' + 10; }
 
   void letters(const char *p) {             // wa&7: these letters, and the number of stops that the page knew
@@ -49,7 +49,7 @@ class Phone : public Print {
       char c = *p;
       if (c == '%' && isxdigit(p[1]) && isxdigit(p[2])) { c = hex(p[1]) * 16 + hex(p[2]); p += 2; }
       if (!c) continue;
-      if (state != 'c' && strchr("@@DRIVE@@", c)) {
+      if (strchr("@@DRIVE@@", c)) {
         if (late) continue;
         driven = millis(); driving = true;
       } else if (strchr("goc", c)) { stops++; driving = false; }
@@ -134,6 +134,7 @@ class Phone : public Print {
   static void task(void *me) { ((Phone *)me)->run(); }
 
  public:
+  void stop() { stops++; driving = false; before = (unsigned)in; halt_ = true; }
   void begin(unsigned long baud) {
     Serial.begin(baud);
     WiFi.mode(WIFI_AP);
@@ -143,19 +144,21 @@ class Phone : public Print {
     xTaskCreatePinnedToCore(task, "phone", 8192, this, 1, NULL, 0);        // loop() runs on core 1
   }
 
-  // For loop(), 50 times a second. True: STOP, a finger that let go, or a phone that is gone. It goes before every letter that waits
+  // For loop(), 50 times a second. True: STOP, a finger that let go, or a phone that is gone. It goes before every letter that waits,
+  // and throws them away: all but Servos off
   bool stopped() {
-    if (driving && (long)(millis() - driven) > (long)PHONE_LOST) { stop(); println(F("Phone gone: stopped.")); }
+    if (driving && (long)(millis() - driven) > (long)PHONE_LOST) { stop(); if (state == 'w') println(F("Phone gone: stopped.")); }
     if (!halt_.exchange(false)) return false;
-    if ((int)(before - out) > 0) out = (unsigned)before;
+    for (; (int)(before - out) > 0; out = out + 1) if (box[out % sizeof(box)] == 'o') off = true;
     return true;
   }
   void tell(char mode, float v) {
     state = mode;
     volts = volts > 0 ? volts + 0.02f * (v - volts) : v;
   }
-  int available() { return halt_ ? 0 : Serial.available() + (in != out); }      // it may have waited in standUp() while STOP came
+  int available() { return halt_ ? 0 : Serial.available() + (in != out) + off; }      // it may have waited in standUp() while STOP came
   int read() {
+    if (off) { off = false; return 'o'; }
     if (in == out) return Serial.read();
     char c = box[out % sizeof(box)];
     out = out + 1;
@@ -186,6 +189,7 @@ h1{font-size:22px;line-height:1.2;letter-spacing:-.01em;margin:0;overflow:hidden
 #log{flex:1;min-height:58px;margin:0;padding:11px 13px;border-radius:14px;border:1px solid var(--line);color:var(--dim);font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 button{font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 6px;min-height:52px;touch-action:manipulation;cursor:pointer}
 button:active,button.on{background:var(--on);color:var(--onink);border-color:var(--on)}
+button:disabled{opacity:.4;cursor:default}
 button:focus-visible,input:focus-visible{outline:3px solid var(--good);outline-offset:2px}
 .two,.pad,.set{display:grid;gap:10px}.two{grid-template-columns:1fr 1fr}
 .pad{grid-template-columns:repeat(3,1fr);touch-action:none}
@@ -218,6 +222,7 @@ const show=(text,n)=>{
   if(n<newest)return;newest=n;
   const cut=text.indexOf('\n'),[s,v,c]=text.slice(0,cut).split(' '),log=SAYS.reduce((t,[a,b])=>t.replaceAll(a,b),text.slice(cut+1).trim());
   $('state').textContent=WORDS[s]||s;$('state').className=s;$('pad').className='pad '+s;$('volts').textContent=+v?(+v).toFixed(1)+' V':'';
+  document.querySelectorAll('#set [data-k]').forEach(b=>b.disabled=s!=='c'&&!'co'.includes(b.dataset.k));      // the robot hears these only in the setup
   if($('log').textContent!==log){$('log').textContent=log;$('log').scrollTop=1e6}
   if(n<from)return;
   stops=+c;if(held.size&&mine!==null&&mine!==stops)release()};      // somebody else pressed STOP, or it lost us: a new press is needed
