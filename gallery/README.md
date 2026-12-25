@@ -6,5 +6,7 @@ Nobody has built one of them.
 
 Changed since: print files are finer than a screen needs, so the shapes are packed smaller. Sizes, weights, joints and walks are as they were.
 
+`crab/folder/` is the whole folder of the crab as its agent handed it over: print files, program, building guide, shopping list, video.
+
 `python gallery/make.py` runs the exam again and makes the pages, films and pictures of the website and the README from these files. `about.json` holds the words;
 `money` and `minutes` are what the agent said. `minutes` counts everything: reading, drawing, searching for prices, writing the guide.

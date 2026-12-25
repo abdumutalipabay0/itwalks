@@ -109,6 +109,12 @@ test('a link that was shared before the calculator moved opens the calculator wi
     await p.until(() => /lab\.html$/.test(location.pathname) && window.lab?.A.res && !lab.A.first, 45000, 'the answer in the calculator')
     assert.match(await p.js(() => location.hash), /^#ask=spider12,SG90/)
     assert.match(await p.js(() => document.querySelector('#head').textContent), /spider/)
+    await p.until(() => /^Try /.test(document.querySelector('#nudge').textContent) && !document.querySelector('#nudge').hidden, 20000, 'the button with a better battery')
+    for (const [width, height] of [[1440, 900], [1280, 800], [1100, 700], [820, 1180], [390, 844]]) {
+      await p.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false}); await new Promise(ok => setTimeout(ok, 400))
+      const [button, line] = await p.js(() => ['#nudge', '#caption'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }))
+      assert.ok(button[3] <= line[1] || line[3] <= button[1] || button[2] <= line[0] || line[2] <= button[0], `${width}x${height}: the button ${button.map(Math.round)} lies on the verdict ${line.map(Math.round)}`)
+    }
     assert.deepEqual(p.errors, [])
   } finally { await p.close() }
 })

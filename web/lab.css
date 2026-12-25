@@ -100,7 +100,7 @@ body[data-mode=design]{grid-template-columns:348px minmax(0,1fr) 416px}body.samp
 #dims{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}#dims path{fill:none;stroke:var(--ink);stroke-width:1.2;opacity:.75}#dims text{font-size:13px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:rgba(233,237,241,.92);stroke-width:4px;stroke-linejoin:round}#dims circle{fill:#fff;stroke:var(--ink);stroke-width:1.2}#dimMass g path{fill:var(--ink);stroke:none;opacity:1}#dims .on path{stroke:var(--hot);stroke-width:2.2;opacity:1}#dims .on text{fill:#b93c17}#dims .on circle{stroke:var(--hot)}
 #lead path{fill:none;stroke:var(--ink);stroke-width:1.2}#lead circle{fill:rgba(255,255,255,.35);stroke:var(--ink);stroke-width:2}#lead.bad path,#lead.bad circle{stroke:var(--bad)}
 body[data-mode=design] #caption{bottom:20px;gap:0 12px;font-size:14px;background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:7px 14px 7px 11px;color:var(--ink);flex-wrap:wrap;justify-content:center}body[data-mode=design].nudged #caption{bottom:66px}body[data-mode=design] #caption span{background:none;padding:0;color:var(--dim)}#caption b.lamp{display:inline-flex;align-items:center;font-weight:650}
-#nudge{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);max-width:calc(100% - 28px);padding:8px 15px;font-size:14px;border-color:var(--ink);z-index:2}#nudge:hover{background:var(--ink);color:#fff}#nudge.go{flex:none}
+#nudge{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);padding:8px 15px;font-size:14px;border-color:var(--ink);z-index:2}#nudge:hover{background:var(--ink);color:#fff}#nudge.go{flex:none}
 
 /* ---- the example on the first page */
 .pill{display:inline-block;background:var(--ink);color:#fff;border-radius:6px;padding:1px 8px;font-size:12.5px;font-weight:650;margin-right:3px}
@@ -173,7 +173,7 @@ body[data-mode=race] #caption{bottom:72px}:is(body[data-mode=race],body.sample) 
  #answer{display:grid;grid-template-columns:1.12fr 1fr;grid-template-rows:auto auto 1fr auto;column-gap:24px;align-content:start}
  #tell{grid-column:1}#numbers{display:contents}#plot{grid-column:1;margin-top:10px}#chart2{height:212px}#causes{grid-column:1}#rest{grid-column:2;grid-row:1/4;padding-bottom:12px;margin-top:-15px;clip-path:inset(16px 0 0)}#prove{grid-column:2;grid-row:4;align-self:end;padding-top:16px}
  /* the scales, the state and the button on the left, the robot on the right */
- #gauges{width:282px}body[data-mode=design]:not(.sample) #caption,body[data-mode=design].nudged:not(.sample) #caption{left:22px;bottom:18px;transform:none;width:282px;justify-content:flex-start;text-align:left;flex-wrap:wrap}body[data-mode=design].nudged:not(.sample) #caption{bottom:66px}#nudge{left:22px;bottom:18px;transform:none;width:282px;padding:8px 10px;font-size:13.5px}
+ #gauges{width:282px}body[data-mode=design]:not(.sample) #caption,body[data-mode=design].nudged:not(.sample) #caption{left:22px;bottom:18px;transform:none;width:282px;justify-content:flex-start;text-align:left;flex-wrap:wrap}body[data-mode=design].nudged:not(.sample) #caption{bottom:66px}#nudge{left:22px;bottom:18px;transform:none;min-width:282px;padding:8px 10px;font-size:13.5px}
 }
 @media(max-width:899px) and (min-width:761px){
  body.sample #clock{top:206px}#replay{left:8px;right:8px;transform:none;justify-content:center;gap:6px}#replay .seg button,#rerun{padding:6px 9px;font-size:13px}

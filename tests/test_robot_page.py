@@ -305,6 +305,7 @@ class Browser(unittest.TestCase):
             self.assertIn("It does not walk yet.", bad[0])
             for text, cards, title in (good, bad):
                 self.assertIn("A rather long name", text)
+                self.assertIn("Loading", text)
                 self.assertIn("A rather long name", title)
                 self.assertEqual(cards, [])
 

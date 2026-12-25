@@ -4169,7 +4169,8 @@ def write_viewer(path, robots, title, about, size, meshes, ground=(), sheet=None
     data = dict(title=title, about=about, robots=robots, fps=30, size=size, meshes=meshes, ground=list(ground), sheet=sheet)
     page = (HERE / "viewer.html").read_text(encoding="utf-8").replace("<title>itwalks<", f"<title>{escape(title)} · itwalks<")
     if sheet:                                                # what a slow line shows before the data is there
-        for a, b in (('<body class="wait">', f'<body class="wait sheet {sheet["tone"]}">'), ('id="sheet" hidden', 'id="sheet"'), ('id="title">', f'id="title">{escape(title)}'), ('id="verdict">', f'id="verdict">{escape(sheet["verdict"])}')):
+        for a, b in (('<body class="wait">', f'<body class="wait sheet {sheet["tone"]}">'), ('id="sheet" hidden', 'id="sheet"'), ('id="title">', f'id="title">{escape(title)}'), ('id="verdict">', f'id="verdict">{escape(sheet["verdict"])}'),
+                     ('id="lead">', 'id="lead">Loading the robot ...')):
             page = page.replace(a, b, 1)
     text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     Path(path).write_text(page.replace("/*DATA*/null", text), encoding="utf-8")
