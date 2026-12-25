@@ -1,0 +1,234 @@
+{
+ "supply": {
+  "text": "4 AA NiMH",
+  "read": "4 AA NiMH cells, straight to the servos",
+  "volts": [
+   2.32,
+   5.15
+  ],
+  "amps": 2.92,
+  "strength": [
+   0.46,
+   1.0
+  ],
+  "gives_up": false,
+  "limit": "battery",
+  "warn": [],
+  "unsure": [],
+  "says": "2.3 to 5.2 V at 2.9 A on average while it walks: 46 to 100% of the strength (4 AA NiMH cells, straight to the servos)"
+ },
+ "distance_10s": 0.9537230333581396,
+ "speed": 0.09537230333581395,
+ "fell": false,
+ "drift": 0.004470319206983597,
+ "heading_off": 0.6,
+ "foot_on_ground": [
+  0.51,
+  0.58,
+  0.55,
+  0.46,
+  0.51,
+  0.58
+ ],
+ "trunk_drags": 0.0,
+ "slip": 0.002669845620922986,
+ "power_w": 0.36727110629794885,
+ "peak_torque": {
+  "front_hip_L": 0.067,
+  "front_knee_L": 0.074,
+  "front_hip_R": 0.041,
+  "front_knee_R": 0.069,
+  "mid_hip_L": 0.093,
+  "mid_knee_L": 0.094,
+  "mid_hip_R": 0.089,
+  "mid_knee_R": 0.065,
+  "back_hip_L": 0.059,
+  "back_knee_L": 0.075,
+  "back_hip_R": 0.035,
+  "back_knee_R": 0.068
+ },
+ "fine_physics": {
+  "distance": 0.9563510395005056,
+  "fell": false
+ },
+ "sinks_in": null,
+ "drawn_into": [],
+ "disturbed": {
+  "worlds": 100,
+  "walked": 100,
+  "calm": 100,
+  "fell": 0,
+  "median_distance": 1.0528195353131955,
+  "worst_distance": 0.7462896729498496
+ },
+ "load": {
+  "front_hip_L": 0.18,
+  "front_knee_L": 0.24,
+  "front_hip_R": 0.13,
+  "front_knee_R": 0.22,
+  "mid_hip_L": 0.29,
+  "mid_knee_L": 0.28,
+  "mid_hip_R": 0.32,
+  "mid_knee_R": 0.24,
+  "back_hip_L": 0.15,
+  "back_knee_L": 0.25,
+  "back_hip_R": 0.11,
+  "back_knee_R": 0.22
+ },
+ "rated": null,
+ "stop": {
+  "worlds": 40,
+  "upright": 40,
+  "again": 40,
+  "creep": 8.1894760156926e-05,
+  "turn_rate": null,
+  "fell_when": {
+   "walking": 0,
+   "stopping": 0,
+   "starting": 0,
+   "turning": 0
+  }
+ },
+ "bumps": {
+  "height": 0.006,
+  "worlds": 40,
+  "walked": 40
+ },
+ "stand": {
+  "held_no_grip": 1.0,
+  "held_grip": 1.0,
+  "held_no_grip_weak": 1.0,
+  "held_grip_weak": 1.0,
+  "load": {
+   "front_hip_L": 0.16,
+   "front_knee_L": 0.01,
+   "front_hip_R": 0.15,
+   "front_knee_R": 0.01,
+   "mid_hip_L": 0.15,
+   "mid_knee_L": 0.01,
+   "mid_hip_R": 0.14,
+   "mid_knee_R": 0.01,
+   "back_hip_L": 0.14,
+   "back_knee_L": 0.01,
+   "back_hip_R": 0.13,
+   "back_knee_R": 0.01
+  },
+  "rise": {
+   "from_floor": false,
+   "from_height": 0.63,
+   "slippery": 1.0,
+   "grippy": 1.0,
+   "slippery_weak": 1.0,
+   "grippy_weak": 1.0
+  }
+ },
+ "play": {
+  "2": 0.10488306509214532,
+  "4": 0.10264545907196572
+ },
+ "shove": 0.8,
+ "power": {
+  "volts": 5,
+  "walking": 2.92,
+  "peak": 3.99,
+  "walking_range": [
+   2.12,
+   3.72
+  ],
+  "peak_range": [
+   3.39,
+   4.59
+  ],
+  "all_stalled": 7.2,
+  "regulator": 6,
+  "cells": 2,
+  "watts": 18.7,
+  "battery_peak": 4.3,
+  "packs": [
+   {
+    "mah": 500,
+    "grams": 40,
+    "minutes": 10,
+    "c": 8.6
+   },
+   {
+    "mah": 1000,
+    "grams": 70,
+    "minutes": 19,
+    "c": 4.3
+   },
+   {
+    "mah": 1500,
+    "grams": 100,
+    "minutes": 29,
+    "c": 2.9
+   },
+   {
+    "mah": 2200,
+    "grams": 140,
+    "minutes": 42,
+    "c": 2.0
+   },
+   {
+    "mah": 3300,
+    "grams": 200,
+    "minutes": 63,
+    "c": 1.3
+   },
+   {
+    "mah": 5000,
+    "grams": 290,
+    "minutes": 95,
+    "c": 0.9
+   },
+   {
+    "mah": 8000,
+    "grams": 470,
+    "minutes": 152,
+    "c": 0.5
+   }
+  ],
+  "ten_minutes": {
+   "mah": 530,
+   "grams": 40
+  },
+  "estimated": false
+ },
+ "weights": null,
+ "seconds_to_learn": 21.2,
+ "walks_tried": 2136,
+ "mass": 0.40891000000000016,
+ "height": 0.03349999999999975,
+ "length": 0.15460607999999998,
+ "joints": 12,
+ "verdict": "WALKS",
+ "problems": [],
+ "spare_kg": 0.16356400000000007,
+ "spare_kg_more": false,
+ "spare_check": {
+  "walked": 46,
+  "worlds": 48
+ },
+ "copies": {
+  "worlds": 40,
+  "walked": 26,
+  "hottest": 0.68,
+  "works_down_to": 0.9
+ },
+ "steering": {
+  "back": 1,
+  "side": 0.0,
+  "turn": 0.0,
+  "back_speed": 0.10221829985546288,
+  "side_speed": 0.0,
+  "turn_rate": 0.0,
+  "curve_rate": 0.0,
+  "seconds": 78.7,
+  "rides": 64,
+  "upright": 64
+ },
+ "robot": "crab",
+ "terrain": "flat",
+ "servos": "12x SG90",
+ "imu": false
+}

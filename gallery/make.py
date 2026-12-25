@@ -98,6 +98,11 @@ def open_robot(name):
     return about, r, itw.Outside(str(own), r) if own.exists() else json.loads((HERE / name / "gait.json").read_text(encoding="utf-8"))
 
 
+# what a page of the gallery has and a page of `walk` has not: the way back, and the sentence. In a low window the sentence makes room for the robot
+ASKED = """<style>#home{display:inline-block;pointer-events:auto;color:var(--dim);font-size:14px;padding:6px 0;margin:-6px 0 6px;text-underline-offset:3px}#home::before{content:"\\2190";display:inline-block;margin-right:6px}#home:hover{color:var(--ink)}
+#asked{margin:0 0 12px;max-width:39ch;line-height:1.42;text-wrap:pretty}@media(max-width:720px){#home{margin-bottom:0}#asked{font-size:14px;margin-bottom:7px;max-width:none}[data-view=build] #asked{display:none}}@media(max-height:720px) and (max-width:720px),(max-height:620px){#asked{display:none}}</style>"""
+
+
 def page(name, about, robot, gait, threads):
     """The exam and the 3D page. -> states of the walk"""
     res, states = itw.evaluate(robot, gait, threads, supply=about["power"])
@@ -111,7 +116,9 @@ def page(name, about, robot, gait, threads):
     says = html.escape(about["sentence"], quote=True)
     head = (f'<meta name="description" content="Asked for in one sentence: {says}"><meta property="og:title" content="{html.escape(about["name"])}, made with itwalks">'
             f'<meta property="og:description" content="{says}"><meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/card.png">')
-    text = text.replace("</title>", "</title>" + head, 1)
+    text = text.replace("</title>", "</title>" + head + ASKED, 1)
+    a, b = text.index("<h1 id=\"title\">"), text.index("<p id=\"verdict\">")
+    text = f'{text[:a]}<a id="home" href="../../index.html">All robots</a>{text[a:b]}<p id="asked">\u201c{html.escape(about["sentence"])}\u201d</p>{text[b:]}'
     (MADE / name / "index.html").write_text(text, encoding="utf-8")
     return states
 
@@ -270,7 +277,7 @@ def front(robots):
         verdict = {"WALKS": "Walks", "WALKS, WITH PROBLEMS": "Walks, with problems", "DOES NOT WALK": "Does not walk"}[a["verdict"]]
         out.append(f'''<article{' class="first"' if i == 0 else ""}><a class="stage" href="robots/{n}/index.html" data-film="robots/{n}/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/{n}/still-dark.webp"><img src="robots/{n}/still.webp" width="{W}" height="{H}" alt="{e['name']}, walking in the simulation"{' fetchpriority="high"' if i == 0 else ' loading="lazy"'}></picture><span class="open">Open in 3D</span></a>
 <blockquote>{e['sentence']}</blockquote>
-<p class="facts"><span><span><b>{verdict}</b>, {a['worlds']} of 100 worlds</span> <span>{e['servos']}</span> <span>{e['money']}</span> <span>{a['minutes']} minutes</span></span></p>
+<p class="facts"><span><span><b>{verdict}</b>, {a['worlds']} of 100 worlds</span> <span>{e['servos']}</span> <span>{e['money']}</span> <span>designed in {a['minutes']} minutes</span></span></p>
 <p class="mind">{e['mind']}</p></article>''')
     if len(robots) % 2 == 0:                               # with the headline that leaves one place on the floor
         out.append(f'''<article class="yours"><div class="stage"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/floor-dark.webp"><img src="robots/floor.webp" width="{W}" height="{H}" alt="" loading="lazy"></picture></div>

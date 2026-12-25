@@ -17,11 +17,24 @@ test('every robot of the gallery is on the page, with all that belongs to it and
     for (const f of ['index.html', 'walk.mp4', 'walk-dark.mp4', 'still.webp', 'still-dark.webp']) assert.ok(size(`robots/${n}/${f}`) > 1000, `${n}/${f}`)
     const a = about(n)
     for (const k of ['sentence', 'servos', 'money', 'mind']) assert.ok(text.includes(a[k]), `${n}: ${k} is not the one of about.json; run gallery/make.py`)
-    assert.ok(text.includes(`${a.worlds} of 100 worlds`) && text.includes(`${a.minutes} minutes`), n)
+    assert.ok(text.includes(`${a.worlds} of 100 worlds`) && text.includes(`designed in ${a.minutes} minutes`), n)
     const film = fs.readFileSync(path.join(ROOT, `web/robots/${n}/index.html`), 'utf8')
     assert.ok(film.includes(`"${a.worlds} of 100"`), `${n}: its page counts other worlds than the caption`)
   }
   assert.ok(size('../assets/six.webp') < 5e6, 'six.webp is over 5 MB')
+})
+
+test('the page says what it knows about its own errors, in the numbers of known.json', () => {
+  const k = JSON.parse(fs.readFileSync(path.join(ROOT, 'web/known.json'), 'utf8')), {of, scores: [ours, always, alone]} = k.earlier.find(e => e.version === '0.1.0'), text = html.replace(/<[^>]+>/g, '')
+  assert.match(html, /href="known\.html"/)
+  assert.ok(text.includes(`${of} robots that people had built and was right about ${ours.right}`) && text.includes(`without itwalks was right about ${alone.right.join(' to ')}`) && ours.right === always.right)
+  assert.equal(text.includes('Version 0.2 has no result yet'), k.status !== 'done', 'the front page and known.json disagree about version 0.2')
+})
+
+test('the folder that the page links to is there, whole, and names no folder of our computer', () => {
+  const at = html.match(/itwalks\/tree\/main\/(gallery\/[\w/-]+)"/)[1], files = fs.readdirSync(path.join(ROOT, at), {recursive: true}).map(String)
+  for (const f of ['answer.md', 'BUILD.md', 'robot.html', 'walk.mp4', 'arduino/crab/crab.ino', 'print/test_cradle.stl', 'simulation/robot.xml']) assert.ok(files.includes(f), f)
+  for (const f of files) { const p = path.join(ROOT, at, f); if (fs.statSync(p).isFile()) assert.doesNotMatch(fs.readFileSync(p, 'latin1'), /\/(?:private\/|Users\/|home\/\w|var\/folders)/, f) }
 })
 
 let chrome
@@ -53,6 +66,26 @@ test('down to the end of the page: every robot walks, nothing is missing', {skip
     await p.js(() => scrollTo(0, document.documentElement.scrollHeight)); await new Promise(ok => setTimeout(ok, 500))
     assert.deepEqual(p.errors, [])
   } finally { await p.close() }
+})
+
+for (const [what, o] of Object.entries({desk: {width: 1280, height: 800}, phone: {width: 390, height: 844, mobile: true}})) test(`${what}: the first screen says that it is a simulation`, {skip: missing, timeout: 30000}, async () => {
+  const p = await chrome.open('web/index.html', o)
+  try { assert.ok(await p.js(() => { const b = document.querySelector('#ours b'), r = b.getBoundingClientRect(); return /simulated\. Nobody has built/.test(b.textContent) && r.bottom < innerHeight })) } finally { await p.close() }
+})
+
+for (const [what, o] of Object.entries({desk: {width: 1280, height: 800}, phone: {width: 390, height: 844, mobile: true}})) test(`${what}: every robot's page shows its sentence and a way back to the front page`, {skip: missing, timeout: 90000}, async () => {
+  for (const n of names) {
+    const p = await chrome.open(`web/robots/${n}/index.html`, {...o, reduced: true})
+    try {
+      await p.until(() => !!window.itwalks && document.readyState === 'complete', 20000, n)
+      const [asked, home, room] = await p.js(() => { const a = document.querySelector('#home'), r = a.getBoundingClientRect(), h = document.querySelector('#head').getBoundingClientRect(), low = document.querySelector(innerWidth > 720 ? '#low' : '#views').getBoundingClientRect()
+        return [document.querySelector('#asked').checkVisibility() && document.querySelector('#asked').innerText, document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === a && a.href, low.top - h.bottom] })
+      assert.equal(asked, `“${about(n).sentence}”`)
+      assert.match(String(home), /\/web\/index\.html$/, `${n}: nobody can tap the link home`)
+      assert.ok(room > 250, `${n}: ${room} pixels are left for the robot`)
+      assert.deepEqual(p.errors, [])
+    } finally { await p.close() }
+  }
 })
 
 test('who wants less motion gets still pictures', {skip: missing, timeout: 30000}, async () => {

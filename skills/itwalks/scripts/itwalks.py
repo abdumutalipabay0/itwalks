@@ -22,6 +22,7 @@ import time
 import types
 import urllib.parse
 import xml.etree.ElementTree as ET
+from html import escape
 from pathlib import Path
 
 if sys.version_info < (3, 11):
@@ -4166,7 +4167,10 @@ def live(robot, gait, balls=3):
 
 def write_viewer(path, robots, title, about, size, meshes, ground=(), sheet=None):
     data = dict(title=title, about=about, robots=robots, fps=30, size=size, meshes=meshes, ground=list(ground), sheet=sheet)
-    page = (HERE / "viewer.html").read_text(encoding="utf-8")
+    page = (HERE / "viewer.html").read_text(encoding="utf-8").replace("<title>itwalks<", f"<title>{escape(title)} · itwalks<")
+    if sheet:                                                # what a slow line shows before the data is there
+        for a, b in (('<body class="wait">', f'<body class="wait sheet {sheet["tone"]}">'), ('id="sheet" hidden', 'id="sheet"'), ('id="title">', f'id="title">{escape(title)}'), ('id="verdict">', f'id="verdict">{escape(sheet["verdict"])}')):
+            page = page.replace(a, b, 1)
     text = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     Path(path).write_text(page.replace("/*DATA*/null", text), encoding="utf-8")
 
@@ -4204,7 +4208,7 @@ def figures(res):
            [f"{x:.0%}", f"hottest servo, {n}", "hot" if x > EXAM["warm"] else ""]]
     if up:
         lo, hi = (f"{v:.1f}" for v in up["volts"])
-        out.append([f"{lo} V" if lo == hi else f"{lo} to {hi} V", f"from {up['text']}" + (f", at {up['amps']:.1f} A" if up.get("amps") else ""), "hot" if up.get("strength") and up["strength"][0] < .6 else ""])
+        out.append([f"{lo} V" if lo == hi else f"{lo} to {hi} V", ("from " if lo == hi else "bad to good ") + up["text"] + (f", at {up['amps']:.1f} A" if up.get("amps") else ""), "hot" if up.get("strength") and up["strength"][0] < .6 else ""])
     else:
         out.append(["Full volts", "no battery named", "mild"])
     return out
@@ -4288,7 +4292,8 @@ def leave_page(folder, robot, states, res, fall=None, live=None, video=True):
     sheet = dict(tone=tone, verdict=verdict, lead=lead, numbers=figures(res), fixes=todo, note=UNBUILT, mid=round(.6 * robot.height, 4), open="fall" if down and tone == "bad" else "walk", fall=down, build=build_view(robot),
                  ask="How it was tested" if not todo else "What to fix" if tone == "bad" else "What to look at",
                  more=f"{weight_text(robot.mass)}, {servo_list(robot)}. A changed world has another floor, up to {EXAM['mass']:.0%} more or less weight in every part, servos at {EXAM['strength'][0]:.0%} to {EXAM['strength'][1]:.0%} "
-                      f"of their strength, late commands, loose gears and a nudge, all at once. The hottest servo: how much of its strength it gives on average. More than a third is too much for long.")
+                      f"of their strength, late commands, loose gears and a nudge, all at once. The hottest servo: how much of its strength it gives on average. More than a third is too much for long."
+                      + (" The volts are those at the servos while it walks: first with a bad, nearly empty one of this supply, then with a good one. Every world has another one between the two." if res.get("supply") else ""))
     page, title = folder / "robot.html", shown(robot.name)
     write_viewer(page, [dict(scene_robot(robot, states, [], meshes), live=live)], title, "", drawn_size(robot), meshes, ground_geoms(robot.model), sheet)
     film = None
