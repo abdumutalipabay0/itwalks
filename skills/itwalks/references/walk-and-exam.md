@@ -5,7 +5,7 @@ The order of work, from [SKILL.md](../SKILL.md): `check`, `walk` with the batter
 | Command | Takes | Leaves |
 |---|---|---|
 | `check robot.xml --servo MG90S` | 1 s | a picture, feet, weight, legs that cut into each other |
-| `walk robot.xml --servo MG90S --power "4 AA NiMH"` | one to three minutes on four cores or more; on two threads of a busy laptop 2.5 minutes with 8 servos, 5 with 18 | a folder, `NAME-walk` or what `-o` says |
+| `walk robot.xml --servo MG90S --power "4 AA NiMH"` | one to three minutes on four cores or more; on two threads of a busy laptop 2.5 minutes with 8 servos, 5 with 18 | a folder, `NAME-walk` or what `-o` says; a file called `robot.xml` gets the name of its folder |
 | `exam robot.xml controller.py --servo MG90S --power "4 AA NiMH" -o robot-exam` | 10 to 40 s | the verdict in the first line, a page and a video in `robot-exam` |
 | `motors robot.json` | about five minutes for four legs, longer for others | the weakest servo that walks |
 
@@ -16,6 +16,8 @@ Do not sleep for a fixed time: run them in the foreground, or in the background 
 - `robot.json` ([robot-json.md](robot-json.md)): the servos' weight is added for you. Terrain, `motors`, `limits` and other servos work best with it.
 - `robot.xml` (MuJoCo) or a URDF, yours or somebody's. **The weight stays as in the file**: servos, battery and boards have to be in it. The standing pose is the keyframe `home` or `stand`, else the first keyframe, else all joints at 0.
   Give every joint a name and a range that the servo can turn, 180 degrees in all for hobby servos.
+- **Only a joint with a motor is a servo.** In a MuJoCo file that is a joint with an actuator; other hinges stay free, and those tied by `<equality><joint joint1="pin" joint2="hip" polycoef="0 1 0 0 0"/>` follow, as the rods of a parallel leg do.
+  In a file without any motor, as every URDF, each hinge gets a servo, except those with `<mimic>`.
 - Without `--servo` the file's own torque limits count, and a file that has none is refused. A URDF brings effort and velocity; a MuJoCo file mostly has no speed, then 20 rad/s is assumed.
 - Read the notes that it prints, they are also in the report. Feet without grip, or motors that pull harder one way than the other, are listed as problems.
 
