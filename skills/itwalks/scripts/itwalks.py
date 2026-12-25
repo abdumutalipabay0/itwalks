@@ -4141,6 +4141,7 @@ def live(robot, gait, balls=3):
     for things in (s.meshes, s.sensors, s.keys, s.lights, s.textures, s.materials):
         for x in list(things):
             s.delete(x)
+    s.meshdir = s.texturedir = ""                # no name of a folder on this computer in a page that is sent to friends
     for g in s.geoms:
         g.material = ""
     size = float(np.clip(.22 * robot.height, .012, .09))
@@ -5963,9 +5964,25 @@ def export_xml(robot, path):
         s.compile()
     if s.meshes:
         base = Path(robot.source).resolve().parent if not isinstance(robot.source, dict) else Path(".")
-        d = Path(s.meshdir or ".")
-        s.meshdir = str(d if d.is_absolute() else base / d)
-    head, rest = s.to_xml().split("\n", 1)
+        d, here, was = base / (s.meshdir or "."), Path(path).parent / "mesh", (s.meshdir, [(x, x.file) for x in s.meshes])
+        used = {d / f for _, f in was[1] if f}                   # the drawings come along, so that the folder can be sent to somebody and names no place on this computer
+        if all(f.is_file() for f in used):
+            here.mkdir(parents=True, exist_ok=True)
+            names = {f: f.name if sum(g.name == f.name for g in used) == 1 else f"{k}-{f.name}" for k, f in enumerate(sorted(used))}
+            for f, n in names.items():
+                if f.resolve() != (here / n).resolve():
+                    shutil.copyfile(f, here / n)
+            for x, f in was[1]:
+                x.file = names[d / f] if f else f
+            s.meshdir = "mesh"
+        else:
+            s.meshdir = str(d)
+    xml = s.to_xml()
+    if s.meshes:
+        s.meshdir = was[0]
+        for x, f in was[1]:
+            x.file = f
+    head, rest = xml.split("\n", 1)
     Path(path).write_text(head + """
   <!-- Written by itwalks. How a servo is modelled: actuator forcerange = stall torque; joint damping = stall torque / no-load speed,
        so the torque that reaches the leg falls with speed and is zero at the no-load speed. -->

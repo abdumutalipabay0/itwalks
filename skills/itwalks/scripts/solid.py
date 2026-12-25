@@ -515,7 +515,36 @@ def _surface(s, h, shift, wide=.9):
     Q = np.where(inside[:, None], Q, Q[:, ::-1])
     one, two = (np.abs(_chunks(s.f, (V[Q[:, i]] + V[Q[:, i + 2]]) / 2)) for i in (0, 1))
     Q = np.where((two < one - 1e-9)[:, None], np.roll(Q, -1, 1), Q)                  # the diagonal that lies on the surface
-    return Mesh(V, np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]))
+    return _mend(Mesh(V, np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])))
+
+
+def _mend(m):
+    """Where two walls meet at a sharp angle, four triangles can share one edge. Two of them, with solid between them, get a point of their own in its middle."""
+    N, F, V = len(m.V), m.F.tolist(), list(m.V)
+    k, times = np.unique(m.F.ravel() * N + np.roll(m.F, -1, 1).ravel(), return_counts=True)
+    bad = {(int(x // N), int(x % N)) for x in k[times > 1]}
+    if not bad or len(bad) > 2000:
+        return m
+    near = np.flatnonzero(np.isin(m.F, [x for e in bad for x in e]).sum(1) > 1).tolist()
+    for a, b in {(min(e), max(e)) for e in bad}:
+        def third(t, p, q):
+            f = F[t]
+            return next((f[(i + 2) % 3] for i in range(3) if f[i] == p and f[(i + 1) % 3] == q), None)
+        one = [(t, c) for t in near if (c := third(t, a, b)) is not None]
+        two = [(t, c) for t in near if (c := third(t, b, a)) is not None]
+        if len(one) != 2 or len(two) != 2:
+            continue
+        e = (V[b] - V[a]) / max(np.linalg.norm(V[b] - V[a]), 1e-12)
+        side = lambda c: V[c] - V[a] - (V[c] - V[a]) @ e * e
+        (t, c), u = one[0], side(one[0][1])
+        w = np.cross(e, u)
+        r, g = min(two, key=lambda x: math.atan2(-side(x[1]) @ w, side(x[1]) @ u) % (2 * math.pi))
+        mid = len(V)
+        V.append((V[a] + V[b]) / 2)
+        F[t], F[r] = [a, mid, c], [b, mid, g]
+        near += [len(F), len(F) + 1]
+        F += [[mid, b, c], [mid, a, g]]
+    return Mesh(np.array(V), np.array(F))
 
 
 def _thin(m, tol, rounds=80):

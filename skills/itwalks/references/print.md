@@ -76,7 +76,7 @@ So that the simulated robot weighs what the printed one weighs, and the 3D page 
 
 ## Do the parts meet?
 
-1. `s.clash` for every joint over its whole travel, with the servos in their places: limb against body, limb against the next limb. Then give the joints in `robot.xml` only the range that is free.
+1. `s.clash` for every joint over its whole travel, with the servos in their places: limb against body, limb against the next limb. Then give the joints in `robot.xml` only the range that is free, and the same both ways from the pose you drew: the sketch takes the middle of the range as the pose in which the horns go on.
 2. See it find something once: turn too far on purpose. A check that always says "free" may be looking at nothing.
 3. `itwalks.py check robot.xml --servo MG90S`, and look at the picture. Its own search for legs inside each other sees boxes, capsules and balls, no meshes. One agent found its legs 23 mm inside each other after two searches for a gait: look before you run `walk`.
 

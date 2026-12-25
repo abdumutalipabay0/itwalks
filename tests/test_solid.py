@@ -71,6 +71,16 @@ class Shapes(unittest.TestCase):
         self.assertLess(np.abs(np.ptp(back.V, axis=0) - [31.37, 20.21, 7.93]).max(), .1)
         self.assertLess(len(m.F), 1500)
 
+    def test_thin_walls_that_cross_at_a_sharp_angle(self):
+        """Four triangles on one edge: one of 60 random parts stayed open before this was mended."""
+        crossed = 0
+        for a in (4, 7, 11, 16):
+            wall = s.box((-20, -.6, 0), (20, .6, 20))
+            part = wall + wall.turn("z", a) + wall.turn("y", a).turn("z", -a)
+            crossed += s._surface(part, .4, .137).open_edges() == 0
+            self.assertEqual(part.mesh().open_edges(), 0, a)
+        self.assertGreaterEqual(crossed, 3)
+
     def test_rods_of_any_shape(self):
         for r, r2, long in ((3, 1, 20), (9, 2, 3), (2, 9, 8), (4, 4, .5)):
             m = s.rod((0, 0, 0), (long, 0, 0), r, r2).mesh()
@@ -227,6 +237,14 @@ class Example(unittest.TestCase):
             self.assertEqual(sum(g["t"] == 7 for g in drawn), 4 + 4 * 3)                 # body, head, eyes, hip servos; thigh, knee servo and shin of each leg
             self.assertEqual({g["t"] for g in drawn}, {7, 6})                            # and two boxes, battery and board: nothing that only touches
             self.assertEqual(len(meshes), 4 + 2 * 3)
+            np.testing.assert_allclose(robot.range.mean(1), 0, atol=1e-6)                 # the horns go on in the pose that was drawn
+            Path(d, "sent").mkdir()                                                      # the folder that the person gets: whole, and without a path of this computer
+            w.export_xml(robot, Path(d, "sent/robot.xml"))
+            Path(d, "sent").rename(Path(d, "far"))
+            text = Path(d, "far/robot.xml").read_text(encoding="utf-8")
+            self.assertNotIn(Path(d).name, text)
+            self.assertEqual(mujoco.MjModel.from_xml_path(str(Path(d, "far/robot.xml"))).nmesh, 10)
+            robot.spec.compile()                                                         # and the robot in memory still knows its own files
 
 
 class Texts(unittest.TestCase):

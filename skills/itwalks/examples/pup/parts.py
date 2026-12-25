@@ -22,7 +22,7 @@ HIP_X, WALL_Y = 36, 24                   # hip shafts in front of and behind the
 THIGH, SHIN, FOOT = 46, 50, 6            # shaft to shaft, shaft to foot, radius of the foot
 LEAN = 30                                # degrees that the thigh leans back while it stands
 BACK = math.degrees(math.asin(THIGH * math.sin(math.radians(LEAN)) / SHIN))      # the shin leans forward, so that the foot is under the hip
-TRAVEL = (-40, 30)                       # how far a joint may turn from there; the clash check below looks at all of it
+TRAVEL = (-30, 30)                       # how far a joint may turn from there. The same both ways: the sketch takes the middle as the pose in which the horns go on
 T = 4                                    # plates
 GOLD, CREAM, BLUE, DARK = "#e8a33d", "#f6ead2", "#2f4b7c", "#2b2d42"
 
