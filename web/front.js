@@ -1,6 +1,6 @@
 /* The front page: films start when they come into view, and the command goes to the clipboard.  (MIT) */
 (() => {
-  const dark = matchMedia('(prefers-color-scheme:dark)'), calm = matchMedia('(prefers-reduced-motion:reduce)'), stages = [...document.querySelectorAll('.stage')]
+  const dark = matchMedia('(prefers-color-scheme:dark)'), calm = matchMedia('(prefers-reduced-motion:reduce)'), stages = [...document.querySelectorAll('.stage[data-film]')]
   const film = s => `${s.dataset.film}${dark.matches ? '-dark' : ''}.mp4`
   const see = new IntersectionObserver(all => { for (const {target: s, isIntersecting: near} of all) near ? play(s) : s.querySelector('video')?.pause() }, {rootMargin: '80px'})
 

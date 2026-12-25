@@ -43,6 +43,18 @@ for (const [what, o] of Object.entries({desk: {width: 1280, height: 800}, phone:
   } finally { await p.close() }
 })
 
+test('down to the end of the page: every robot walks, nothing is missing', {skip: missing, timeout: 60000}, async () => {
+  const p = await chrome.open('web/index.html', {width: 1280, height: 800})
+  try {
+    for (const n of names) {
+      await p.js(n => document.querySelector(`[data-film="robots/${n}/walk"]`).scrollIntoView({block: 'center'}), n)
+      await p.until(new Function(`return document.querySelector('[data-film="robots/${n}/walk"].on video')?.currentTime > .2`), 15000, `the film of ${n}`)
+    }
+    await p.js(() => scrollTo(0, document.documentElement.scrollHeight)); await new Promise(ok => setTimeout(ok, 500))
+    assert.deepEqual(p.errors, [])
+  } finally { await p.close() }
+})
+
 test('who wants less motion gets still pictures', {skip: missing, timeout: 30000}, async () => {
   const p = await chrome.open('web/index.html', {reduced: true})
   try { await new Promise(ok => setTimeout(ok, 800)); assert.equal(await p.js(() => document.querySelectorAll('video').length), 0); assert.ok(!p.asked.some(f => /mp4$/.test(f))) } finally { await p.close() }

@@ -1,0 +1,13 @@
+{
+ "name": "Robot dog",
+ "sentence": "I want a robot dog with 12 servos, controlled by an ESP32, under 100 dollars all in. What do I need and can you make it walk?",
+ "servo": "MG90S",
+ "power": "4 AA NiMH 2000 mAh",
+ "verdict": "WALKS",
+ "worlds": 93,
+ "servos": "12 MG90S",
+ "money": "93 dollars",
+ "minutes": 64,
+ "mind": "Weak copies of the servo are the big risk: at half strength it walked in only 14 of 40 worlds. It cannot step sideways or carry extra weight.",
+ "from": 128
+}
