@@ -301,6 +301,33 @@ class Servos(unittest.TestCase):
             self.assertIn("every link can have its own", run("exam", "dog8", "x.py", "--servos", str(f))[2])
 
 
+class WalkServos(unittest.TestCase):
+    def test_walk_takes_one_servo_per_joint(self):
+        """Plain r6 mixed two kinds, skill r7 put a gear on every knee. The whole folder has to know, and `race` reads it again."""
+        with tempfile.TemporaryDirectory() as t, small():
+            Path(t, "boxdog").mkdir()
+            xml, js, left = Path(t, "boxdog/robot.xml"), Path(t, "servos.json"), Path(t, "o")
+            xml.write_text(box_dog())
+            js.write_text(json.dumps({"*_hip": "MG90S", "*_knee": {"name": "SG90", "ratio": 1.4}}))
+            code, out, err = run("walk", str(xml), "--servos", str(js), "--power", "5 V 6 A adapter", "--walks", "300", "--once", "--no-steer", "--no-video", "--threads", "1", "-o", str(left))
+            self.assertIn(code, (0, 1), err)
+            self.assertIn("boxdog: 8 servos", out)
+            self.assertRegex(out, r"Battery: [\d.]+ to [\d.]+ V")
+            res = json.loads((left / "result.json").read_text())
+            self.assertIn("4x MG90S", res["servos"])
+            self.assertIn("4x SG90", res["servos"])
+            self.assertEqual(res["supply"]["text"], "5 V 6 A adapter")
+            self.assertNotIn("_fall", res)
+            self.assertIn("You named the supply", (left / "report.md").read_text())
+            self.assertIn("as you named it", (left / "parts.md").read_text())
+            self.assertTrue((left / "arduino/boxdog/boxdog.ino").is_file(), out)
+            code, out, err = run("exam", str(xml), str(left / "controller.py"), "--servos", str(js), "--threads", "1", "--json")
+            self.assertEqual(json.loads(out)["servos"], res["servos"], err)
+            code, out, err = run("race", str(left), str(left), "-o", f"{t}/race.html")
+            self.assertEqual(code, 0, err)
+            self.assertIn("boxdog", out)
+
+
 class Weights(unittest.TestCase):
     """A URDF without weights: MuJoCo makes them up from the shapes, and 81 worlds became 2."""
 

@@ -7401,7 +7401,10 @@ def cmd_race(a):
 
 def load_robot_source(src, terrain, servo_name):
     servo_name = json.loads(servo_name) if servo_name and servo_name.startswith("{") else servo_name
-    return Robot(src, terrain, servo_name)
+    r = Robot(src, terrain, servo_name)
+    if not isinstance(src, dict):
+        call_it(r, src)
+    return r
 
 
 def main(argv=None):
