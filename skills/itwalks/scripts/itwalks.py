@@ -518,7 +518,7 @@ def import_spec(path, sv, facts=None):
         if probe.jnt_type[j] != mujoco.mjtJoint.mjJNT_HINGE:
             continue
         lim = act.get(j, 0)
-        if facts is not None and act and j not in act:       # a hinge without a motor stays one
+        if act and j not in act:                             # a hinge without a motor stays one: a pin of a linkage, say
             continue
         if probe.jnt_actfrclimited[j]:
             lim = abs(probe.jnt_actfrcrange[j]).max()
