@@ -189,9 +189,28 @@ class Page(unittest.TestCase):
         low = dict(no, supply=dict(text="4 AA NiMH", volts=[2.5, 5.2], amps=2.9, strength=[.4, 1], says=""))
         self.assertIn("the volts this battery leaves", data(w.leave_page(self.dir, r, tape(r), low, self.fall(r), video=False)["page"])["sheet"]["fall"]["lead"])
         S = data(w.leave_page(self.dir, r, tape(r), result(walked=97), self.fall(r, None), video=False)["page"])["sheet"]
-        self.assertEqual((S["open"], S["fall"]["label"]), ("walk", "Where it stays behind"))        # it never fell: do not call it a fall
+        self.assertEqual((S["open"], S["fall"]["label"]), ("walk", "In a bad world"))        # it never fell: do not call it a fall
         S = data(w.leave_page(self.dir, r, tape(r), no, None, video=False)["page"])["sheet"]
         self.assertEqual((S["open"], S["fall"]), ("walk", None))
+
+    def test_the_next_step_and_nothing_to_build_after_a_no(self):
+        r = stranger(self.dir)
+        S = data(w.leave_page(self.dir, r, tape(r), result(), video=False, ino="arduino/x/x.ino")["page"])["sheet"]
+        self.assertIn("Next: test one servo, see parts.md.", S["note"])
+        self.assertIn("The program is arduino/x/x.ino.", S["build"]["lead"])
+        S = data(w.leave_page(self.dir, r, tape(r), result(), video=False)["page"])["sheet"]         # from `exam`: there is no parts.md
+        self.assertNotIn("parts.md", json.dumps(S))
+        S = data(w.leave_page(self.dir, r, tape(r), result("DOES NOT WALK", walked=6, problems=["It falls."]), video=False, ino="arduino/x/x.ino")["page"])["sheet"]
+        self.assertIsNone(S["build"])
+        self.assertNotIn("Next", S["note"])
+
+    def test_the_film_says_fails_not_falls(self):
+        """A robot that stands and creeps failed in 100 worlds and fell in none; the film said "it falls in 100"."""
+        r, said, real = stranger(self.dir), [], w.write_video
+        self.addCleanup(setattr, w, "write_video", real)
+        w.write_video = lambda *a, **k: said.extend(text for text, _ in k["line"])
+        w.leave_page(self.dir, r, tape(r), result("DOES NOT WALK", walked=0, problems=["It creeps."]), self.fall(r, None))
+        self.assertIn("With ordinary faults: it fails in 100 of 100 worlds", said)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "no ffmpeg")
     def test_the_film(self):
@@ -245,6 +264,9 @@ class Browser(unittest.TestCase):
         cls.good = w.leave_page(t / "good", r, tape(r, 3), result(supply=supply), None, video=False)["page"]
         cls.bad = w.leave_page(t / "bad", r, tape(r, 3), result("DOES NOT WALK", walked=6, supply=supply | dict(strength=[.5, 1]), problems=["It walks only in the ideal world: with ordinary faults (friction, weight, weak servos, delay, 2 degrees of gear play) "
                                "it falls by itself in 94 of 100 worlds. Widen the stance.", "Second."]), p.fall(r), video=False)["page"]
+        cls.short = w.leave_page(t / "short", r, tape(r, 3), dict(result("DOES NOT WALK", walked=6, problems=["It falls."]), disturbed=dict(walked=6, worlds=100, median_distance=.12)), p.fall(r), video=False)["page"]
+        six = w.load_robot("hexapod")
+        cls.many = w.leave_page(t / "many", six, tape(six, 1), result(), None, video=False)["page"]
         cls.race = t / "race.html"
         meshes = []
         w.write_viewer(cls.race, [w.scene_robot(r, tape(r), [], meshes, lane=y) for y in (-.2, .2)], "Race", "", r.size, meshes)
@@ -265,7 +287,7 @@ class Browser(unittest.TestCase):
 
     def test_words_stay_on_the_page_and_off_each_other(self):
         sizes = dict(desk=(1280, 800), phone=(390, 844), small=(360, 640), tablet=(820, 1180), wide=(1920, 1080), flat=(844, 390))
-        jobs = [dict(file=f, width=a, height=b, mobile=a < 900, steps=[f"itwalks.show('{v}');itwalks.seek(3.4)", PLACES]) for a, b in sizes.values() for f, v in ((self.good, "walk"), (self.bad, "fall"), (self.bad, "build"))]
+        jobs = [dict(file=f, width=a, height=b, mobile=a < 900, steps=[f"itwalks.show('{v}');itwalks.seek(3.4)", PLACES]) for a, b in sizes.values() for f, v in ((self.good, "walk"), (self.bad, "fall"), (self.good, "build"))]
         for j, a in zip(jobs, self.look(*jobs)):
             with self.subTest(page=Path(j["file"]).parent.name, view=j["steps"][0][:22], size=(j["width"], j["height"])):
                 self.assertEqual(a[1], [])
@@ -284,7 +306,7 @@ class Browser(unittest.TestCase):
         self.assertTrue(good[4].startswith("0FL_swing"), good[4])
         self.assertTrue(good[6].startswith("7RR_lift"), good[6])
         self.assertEqual((good[7], good[9]), (7, 4))
-        self.assertEqual(bad[0][0::3], ["fall", ["As designed", "A typical fall*", "Build"]])
+        self.assertEqual(bad[0][0::3], ["fall", ["As designed", "A typical fall*"]])          # nobody should screw on the horns of one that does not walk
         self.assertIn("94 of 100", bad[0][2])
         self.assertEqual(bad[2][0], "walk")
         self.assertIn("only in the ideal world", bad[2][2])
@@ -308,6 +330,18 @@ class Browser(unittest.TestCase):
                 self.assertIn("Loading", text)
                 self.assertIn("A rather long name", title)
                 self.assertEqual(cards, [])
+
+    def test_beside_a_fall_stands_how_far_it_really_gets(self):
+        first = "document.querySelector('#numbers div').textContent"
+        (a, _, b), = self.look(dict(file=self.short, steps=[first, "document.querySelector('#views [data-v=walk]').click()", first]))
+        self.assertEqual((a, b), ("in 10 seconds, typically0.12 m", "in 10 seconds1.23 m"))
+
+    def test_the_numbers_of_many_servos_do_not_cover_each_other(self):
+        """18 servos on a phone."""
+        near = "(()=>{const b=[...document.querySelectorAll('#tags button')].map(e=>e.getBoundingClientRect());let d=1e9;for(let i=0;i<b.length;i++)for(let j=0;j<i;j++)d=Math.min(d,Math.hypot(b[i].x-b[j].x,b[i].y-b[j].y));return[b.length,d]})()"
+        for (_, (n, d)) in self.look(*(dict(file=self.many, width=a, height=b, mobile=a < 900, hash="#build", steps=["itwalks.seek(5)", near]) for a, b in ((390, 844), (1280, 800)))):
+            self.assertEqual(n, 18)
+            self.assertGreater(d, 23)
 
     def test_light_and_dark(self):
         (light,), (dark,) = self.look(dict(file=self.good, steps=[INK]), dict(file=self.good, dark=True, steps=[INK]))

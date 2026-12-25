@@ -548,5 +548,84 @@ class Answer(unittest.TestCase):
             self.assertTrue(up < .55 or end[1 + r.fq + 2] + r.lift < .5 * r.height, (up, end[1 + r.fq + 2], r.height))
 
 
+class Diaries(unittest.TestCase):
+    """What seven fresh agents stumbled over while they built a robot each."""
+
+    def dog(self, folder, name=None):
+        """The box dog with the weight of its servos, in a folder of its own."""
+        text = box_dog(mass='mass=".03"')
+        Path(folder, "robot.xml").write_text(text.replace("<mujoco>", f'<mujoco model="{name}">') if name else text, encoding="utf-8")
+        return str(Path(folder, "robot.xml"))
+
+    def test_check_takes_the_battery_and_a_folder(self):
+        """`check --power` was refused although it stands beside `walk --power`; `check -o FOLDER` ended in a traceback."""
+        with tempfile.TemporaryDirectory() as t:
+            xml = self.dog(t, "box-dog")
+            for out, png in ((f"{t}/a/folder", "a/folder/box-dog-check.png"), (f"{t}/v0.2", "v0.2/box-dog-check.png"), (f"{t}/pic.png", "pic.png")):
+                code, said, err = run("check", xml, "--servo", "MG90S", "--power", "4 AA NiMH", "-o", out)
+                self.assertEqual(code, 0, err)
+                self.assertTrue(Path(t, png).is_file(), said)
+                self.assertRegex(said, r"Battery, before the first step: [\d.]+ to [\d.]+ V")
+            code, _, err = run("check", xml, "--servo", "MG90S", "--power", "something")
+            self.assertEqual(code, 2)
+            self.assertIn("cannot read the supply", err)
+
+    def test_the_note_about_servo_weights_comes_only_when_they_are_missing(self):
+        """It came at every run, also when the file had them: noise that hides the runs where it matters."""
+        with tempfile.TemporaryDirectory() as t:
+            r = w.load_robot(self.dog(t), servo_name="MG90S")
+            self.assertEqual(r.notes, [])
+            f = Path(t, "light.xml")                                          # printed legs of 4 g, two servos of 13 g
+            f.write_text(box_dog(mass='mass=".001"'), encoding="utf-8")
+            self.assertIn("leave out the weight of the servos: everything on FL_thigh weighs 4 g, but 1 of its 2 servos alone weigh 13 g", " ".join(w.load_robot(str(f), servo_name="MG90S").notes))
+            f.write_text(box_dog(mass='mass=".006"', trunk='mass=".06"'), encoding="utf-8")
+            self.assertIn("Are frame, battery and boards in it?", " ".join(w.load_robot(str(f), servo_name="MG90S").notes))
+
+    def test_a_robot_is_called_as_it_calls_itself(self):
+        """Title, film and sketch said "Skill 1 r3", the name of the folder, though the file says model="stickwalker"."""
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t, "r3")
+            d.mkdir()
+            for model, name in (("stick walker", "stick-walker"), (None, "r3"), ("robot", "r3"), ("MuJoCo Model", "r3")):
+                r = w.load_robot(self.dog(d, model), servo_name="MG90S")
+                w.call_it(r, r.source)
+                self.assertEqual(r.name, name, model)
+
+    def test_the_page_can_be_made_again_with_drive_it(self):
+        """A wrong colour cost one agent 14 minutes of learning, or "Drive it"."""
+        kept = {}
+        r, g = base.dog()
+        with tempfile.TemporaryDirectory() as t, small(), unittest.mock.patch.object(w, "leave_page", lambda folder, *a, **k: kept.update(k) or dict(page=Path(folder, "robot.html"), video=None)):
+            w.export_xml(r, Path(t, "robot.xml"))
+            Path(t, "gait.json").write_text(json.dumps(dict(g, drive=base.drive_for(r, back=.35))), encoding="utf-8")
+            Path(t, "controller.py").write_text(w.controller(r, g), encoding="utf-8")
+            run("exam", f"{t}/robot.xml", f"{t}/gait.json", "--servo", "MG996R", "--threads", "2", "-o", f"{t}/again")
+            self.assertEqual((kept["live"]["gait"]["drive"]["back"], kept["live"]["names"]), (.35, r.names))
+            self.assertAlmostEqual(kept["live"]["mass"], r.mass, places=3)
+            run("exam", f"{t}/robot.xml", f"{t}/controller.py", "--servo", "MG996R", "--threads", "2", "-o", f"{t}/other")
+            self.assertIsNone(kept["live"])                                   # the page knows only gaits of this tool
+
+    def test_nobody_is_told_to_search_who_brought_the_controller(self):
+        r = w.load_robot("dog")
+        for more in ({}, dict(not_tested=[])):
+            for part in (dict(fell=True), dict(calm=30, walked=20), dict(calm=100, walked=80)):
+                res = dict(fell=False, speed=.2, distance_10s=2.0, drift=0, length=.3, trunk_drags=0, slip=0, load={"a": .2}, fine_physics=dict(fell=False, distance=2.0), disturbed=dict(worlds=100, walked=100, calm=100, fell=0, median_distance=1.9),
+                           stand=dict(held_no_grip=1, held_grip=1, held_no_grip_weak=1, held_grip_weak=1, rise=None, load={"a": .1}), **more)
+                res = {**res, "fell": part.get("fell", False), "disturbed": {**res["disturbed"], **{k: v for k, v in part.items() if k != "fell"}}}
+                said = " ".join(w.judge(r, res)["problems"])
+                self.assertEqual("search longer" in said, not more, said)
+                self.assertEqual("slow" in said, bool(more), said)
+
+    def test_the_long_steering_says_that_it_is_alive(self):
+        """4.5 minutes without a line of output."""
+        r, g = base.dog()
+        said, clock = [], iter(range(0, 10 ** 6, 20))
+        with unittest.mock.patch.object(w, "STEER", dict(w.STEER, back=4, turn=4, worlds=2, seconds=1.0)), unittest.mock.patch.object(w.time, "time", lambda: next(clock)):
+            w.learn_steering(r, g, threads=2, log=said.append)
+        self.assertIn("now it learns to go back, turn and step sideways", said[0])
+        self.assertTrue(any(re.search(r"steering: going back, round \d of 4", x) for x in said), said)
+        self.assertTrue(any("steering: turning and stepping sideways, round" in x for x in said), said)
+
+
 if __name__ == "__main__":
     unittest.main()

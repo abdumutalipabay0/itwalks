@@ -267,6 +267,114 @@ class Playback(Compiled):
                     self.assertLess(worst, .6, (name, board))
 
 
+class Setup(Compiled):
+    """What somebody measures, buys and screws on by it has to fit the robot and the battery that were named."""
+
+    def geared(self, folder):
+        f = Path(folder, "servos.json")
+        f.write_text(json.dumps({"*_hip": "MG90S", "*_knee": {"name": "MG90S", "ratio": 2}}), encoding="utf-8")
+        return w.Robot(stranger(folder), "flat", w.each_servo(str(f)))
+
+    @unittest.skipUnless(shutil.which("c++"), "no C++ compiler")
+    def test_behind_a_gear_the_joint_turns_less(self):
+        """The page and the letter t promised 30 degrees at a knee that turned 15: somebody would have "corrected" a right scale."""
+        with tempfile.TemporaryDirectory() as t:
+            r = self.geared(t)
+        self.assertEqual([abs(d) for d, _ in w.joint_ways(r)], [30, 15] * 4)
+        self.assertEqual([abs(j["deg"]) for j in w.build_view(r)["joints"]], [30, 15] * 4)
+        text, back = w.sketch(r, still(r), "pins"), "delay(1200); middle(pick, 0);"
+        self.assertEqual(text.count(back), 1)
+        self.build(text.replace(back, ""), BOARDS["Uno, Nano"])                              # it stays where t moved it
+        got = self.play(150, "5:c", "60:1", "100:t")
+        self.assertIn("FL_knee moves 15 degrees", self.said)
+        self.assertAlmostEqual(np.degrees(np.abs(got[-1, 1])), 30, delta=.2)                 # the servo itself
+        self.assertIn("the servo moves 30 degrees up", "\n".join(w.servo_test_steps(r, {})))     # it is tested without its gear
+        plain = w.sketch(w.load_robot("dog8"), still(w.load_robot("dog8")))
+        self.assertNotIn("GEAR", plain)
+
+    @unittest.skipUnless(shutil.which("c++"), "no C++ compiler")
+    def test_the_low_battery_limit_is_that_of_the_named_battery(self):
+        """4 AA got the 6.6 V of two lithium cells: with the pin connected this robot never walked."""
+        for text, low, divider in (("4 AA NiMH", 4.0, 2), ("4 AA alkaline", 3.6, 3), ("6 V NiMH pack 3000 mAh", 5.0, 3), ("2S LiPo 2200 mAh, 6 V 10 A BEC", 6.6, 3), ("3S LiPo 2200 mAh, 6 V 10 A BEC", 9.9, 4),
+                                   ("2S LiFe 1500 mAh", 5.6, 3), ("5 V 10 A adapter", 0.0, 2), ("", 6.6, 3)):
+            r = w.load_robot("dog8", servo_name="MG90S")
+            r.supply = text or None
+            s = w.sketch(r, still(r), "pins")
+            self.assertEqual((float(re.search(r"LOW_BATTERY = ([\d.]+);", s)[1]), int(re.search(r"DIVIDER = (\d+);", s)[1])), (low, divider), text)
+            self.assertIn(f"{10 * divider - 10}k resistor", s)
+            if text:
+                self.assertLess(w.named_supply(text)["full"] / divider, 3.3, text)            # no board gets more at its pin
+        r.supply = "4 AA NiMH"
+        self.build(w.sketch(r, still(r), "pins").replace("BATTERY_PIN = -1", "BATTERY_PIN = A0"), BOARDS["Uno, Nano"])
+        self.play(100, "-1!volts=5.4", "5:c", "60:S")
+        self.assertGreater(np.ptp(self.play(200, "-1!volts=5.4", "10:w")[60:], axis=0).max(), .1)
+        self.assertNotIn("Battery low", self.said)
+        self.play(400, "-1!volts=5.4", "10:w", "50!volts=3.7")
+        self.assertIn("Battery low: stopped.", self.said)
+
+    def listed(self, power, name="dog8", servo="MG90S"):
+        r = w.load_robot(name, servo_name=servo)
+        fed, _ = w.feeding(r, power, 2.0)
+        return r, w.parts(r, still(r), dict(power=w.power_plan(r, 2., 3.), weights=w.weights(r), supply=fed))
+
+    def test_the_shopping_list_has_the_battery_that_was_named(self):
+        _, aa = self.listed("4 AA NiMH")
+        for word in ("| 4 AA NiMH cells |", "Holder for 4 AA cells", "Fuse and switch", "Charger for NiMH"):
+            self.assertIn(word, aa)
+        for word in ("lithium battery", "Step-down", "Low-voltage alarm", "Set the regulator", "leave out", "regulator, servo"):
+            self.assertNotIn(word, aa)
+        self.assertIn("take 6 V at most, and it gives up to 5.6 V", aa)
+        for power in ("2S LiPo 2200 mAh, 6 V 10 A BEC", "two 18650, 5 A buck", "2S LiPo 2200 mAh"):
+            _, li = self.listed(power)
+            for word in ("Fuse and switch", "Low-voltage alarm and a charger for lithium"):       # whatever sits between: it can burn
+                self.assertIn(word, li, power)
+            self.assertNotIn("leave out", li)
+        self.assertIn("**Do not connect this supply as it is.**", li)
+        self.assertIn("| BEC | 1 | 6 V out, 10 A, as you named it", self.listed("2S LiPo 2200 mAh, 6 V 10 A BEC")[1])
+        self.assertIn("Set the regulator to 6 V", self.listed("2S LiPo 2200 mAh, 6 V 10 A BEC")[1])
+        with tempfile.TemporaryDirectory() as t:                                                  # their own design
+            r = w.Robot(stranger(t), "flat", "MG90S")
+        fed, _ = w.feeding(r, "2S LiPo 2200 mAh, 5 V 8 A BEC", 2.0)
+        self.assertIn("put a fuse close to it", w.parts(r, still(r), dict(power=w.power_plan(r, 2., 3.), supply=fed)))
+
+    def test_the_report_offers_no_other_battery(self):
+        r = w.load_robot("dog8", servo_name="MG90S")
+        fed, _ = w.feeding(r, "4 AA NiMH", 2.0)
+        text = w.power_table(dict(power=w.power_plan(r, 2., 3.), supply=fed), r)
+        self.assertNotIn("lithium", text)
+        self.assertNotIn("| Pack |", text)
+        self.assertRegex(text, r"Walks for \| about [\d.]+ to [\d.]+ minutes")
+        self.assertIn("lithium cells in series", w.power_table(dict(power=w.power_plan(r, 2., 3.), supply=None), r))
+
+    def test_the_pose_for_the_horns_is_named_beside_the_drawn_one(self):
+        """A crab with hips from -45 to 25 degrees: its agent drew the legs at 0 for the builder, the sketch wants the horns on at -10."""
+        with tempfile.TemporaryDirectory() as t:
+            r, even = w.Robot(stranger(t, hip=(-45, 25, 0), knee=(-25, 55, 0)), "flat", "MG90S"), w.load_robot("dog8")
+            says = w.horns(r)
+            self.assertIn("FL_hip at -10 degrees, not 0; FL_knee at 15 degrees, not 0; and 6 more", says)
+            text, B = w.parts(r, still(r), dict(power=w.power_plan(r, 2., 3.)), "pins"), w.build_view(r)
+            self.assertIn(says, text)
+            self.assertIn("| -10 degrees | 0 degrees |", text)
+            self.assertIn("not the standing pose of the file", B["lead"])
+            self.assertEqual(B["joints"][0]["mid"], "Middle: -10 degrees, not 0 as in the file")
+            code, out, err = run("check", r.source, "--servo", "MG90S", "-o", f"{t}/new/folder")
+            self.assertEqual(code, 0, err)
+            self.assertIn(says, out)
+            self.assertEqual(sorted(f.name for f in Path(t, "new/folder").iterdir()), [f"{Path(t).name}-check.png", f"{Path(t).name}-horns.png"])
+        self.assertEqual(w.horns(even), "")
+        self.assertFalse(any("mid" in j for j in w.build_view(even)["joints"]))
+        for name in BUILT_IN:
+            self.assertEqual(w.horns(w.load_robot(name)), "", name)
+
+    def test_the_list_names_the_program(self):
+        r = w.load_robot("dog8")
+        text = w.parts(r, still(r), {}, "pins")
+        self.assertEqual(text.count("arduino/dog8/dog8.ino") >= 2, True)
+        with tempfile.TemporaryDirectory() as t:
+            self.assertEqual(w.write_sketch(r, still(r), t, "pins")[0], Path(t, w.ino_of(r)))
+        self.assertNotIn(".ino", w.parts(r, still(r), {}, "pins", "the walk turns a servo too far"))
+
+
 class ByName(unittest.TestCase):
     """controller.py: act(t, qpos, qvel, forward) -> {joint: angle}"""
 

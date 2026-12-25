@@ -652,7 +652,7 @@ def import_spec(path, sv, facts=None):
         raise Problem(f"--servos names {', '.join(lost)}, but the file has no such joint. It has {', '.join(meta)}")
     if sv:
         kinds = {x["name"]: x for x in meta.values()}
-        notes.append("The weight stays as in the file. If its motors do not weigh " + ", ".join(f"{x['mass'] * 1000:.0f} g each like the {n}" for n, x in kinds.items()) + ", correct the masses.")
+        notes += left_out(probe, probe.body(root.name).id, meta)
         notes += [f"{n}: {x['guessed']}." for n, x in kinds.items() if x.get("guessed")]
     else:
         if one_way:
@@ -670,6 +670,25 @@ def import_spec(path, sv, facts=None):
     # a part decides about its friction only if it outranks the floor; otherwise the larger value of the two counts, as here
     mu = {probe.body(probe.geom_bodyid[g]).name: 0.0 if probe.geom_condim[g] == 1 else float(probe.geom_friction[g, 0]) for g in range(probe.ngeom) if probe.geom_priority[g] > 0}
     return s, meta, home, (notes, doubts, {b: v for b, v in mu.items() if v < EXAM["friction"][0]})
+
+
+def left_out(m, root, servos):
+    """Did somebody forget the weight of the servos in the file? Of the servos of a leg at most one can sit in the trunk; the others hang on the leg, which then weighs more than they do."""
+    legs = {}
+    for n in servos:
+        b = int(m.jnt_bodyid[m.joint(n).id])
+        while m.body_parentid[b] not in (0, root):
+            b = int(m.body_parentid[b])
+        legs.setdefault(b, []).append(servos[n]["mass"])
+    grams = lambda x: f"{x * 1000:.0f} g"
+    for b, x in legs.items():
+        if b != root and m.body_subtreemass[b] < .95 * (sum(x) - max(x)):
+            return [f"The file seems to leave out the weight of the servos: everything on {m.body(b).name} weighs {grams(m.body_subtreemass[b])}, but {len(x) - 1} of its {len(x)} servos alone weigh {grams(sum(x) - max(x))}. "
+                    "Add each servo to the part that it is screwed to. If they all sit in the trunk, this is right."]
+    total, all_ = float(m.body_subtreemass[root]), sum(s["mass"] for s in servos.values())
+    if all_ <= total < 1.15 * all_:
+        return [f"The servos alone weigh {grams(all_)} of the {grams(total)} in the file. Are frame, battery and boards in it?"]
+    return []
 
 
 def urdf_speeds(path):
@@ -909,6 +928,7 @@ class Robot:
         for n, v in home.items():
             q[m.jnt_qposadr[m.joint(n).id]] = v
         linked(m, q)
+        self.filed, self.posed = q[self.qadr].copy(), bool(home)       # the joints as somebody drew them, or as the file says that it stands
         q[self.fq:self.fq + 2] = 0
         q[self.fq + 2] = 5
         d.qpos[:] = q
@@ -1953,7 +1973,7 @@ def finish(robot, gait, res, threads=None, steer=True, log=print):
     loose = Sim(with_play(robot, robot.play, fine=False), threads)
     res["copies"] = weak_copies(robot, Own(gait), loose, res["speed"], np.random.default_rng(98))
     if steer:
-        drive = learn_steering(robot, gait, threads)
+        drive = learn_steering(robot, gait, threads, log=log)
         if drive:
             gait["drive"] = drive
             res["steering"] = {k: v for k, v in drive.items() if k != "waves"}
@@ -2124,6 +2144,8 @@ def learn_steering(robot, gait, threads=None, seed=77, log=print):
     if len(robot.feet) < 2:
         return None
     t0, rng = time.time(), np.random.default_rng(seed)
+    tell = lambda text: log(f"  {time.time() - t0:4.0f}s  steering: {text}")
+    tell("it walks; now it learns to go back, turn and step sideways. Usually half a minute to two minutes, on two legs about six")
     even, odd = steer_basis(robot, gait)
     start = np.stack([even[0], odd[0], odd[1]])
     D = start.copy()
@@ -2179,9 +2201,9 @@ def learn_steering(robot, gait, threads=None, seed=77, log=print):
         over = np.maximum(0, load.mean(1) - max(.38, robot.max_load + .02))
         return .6 * f.mean(1) + .4 * f.min(1) - 10 * over.max(1) - 5 * over.mean(1)
 
-    def search(jobs, rounds):
+    def search(jobs, rounds, what):
         """Each job tunes one row of D. Jobs that do not need each other share the simulations."""
-        pop = 16 if legs2 else STEER["pop"]
+        pop, said = 16 if legs2 else STEER["pop"], time.time()
         for j in jobs:
             if not tied:                                    # no mirror to rely on: any change goes, and practise both ways
                 j["B"] = np.concatenate([j["B"], even if j["c"] else odd])
@@ -2192,6 +2214,9 @@ def learn_steering(robot, gait, threads=None, seed=77, log=print):
                 j["x0"] = np.linalg.lstsq(j["B"].reshape(len(j["B"]), -1).T, first.ravel(), rcond=None)[0]
             j["es"] = CMA(j["x0"], .1 if legs2 else STEER["sigma"], pop, rng)
         for k_ in range(rounds):
+            if time.time() - said > 30:                     # nobody should wonder whether it hangs
+                said = time.time()
+                tell(f"{what}, round {k_} of {rounds}")
             sticks, Ds = [], []
             for j in jobs:
                 j["X"] = j["es"].ask()
@@ -2211,13 +2236,13 @@ def learn_steering(robot, gait, threads=None, seed=77, log=print):
 
     def attempt():
         D[:] = start
-        search([dict(c=0, B=even, start=0, sticks=[(-1, 0, 0, 1), (0, 0, 0, 1)])], STEER["back"] * (3 if legs2 else 1))
+        search([dict(c=0, B=even, start=0, sticks=[(-1, 0, 0, 1), (0, 0, 0, 1)])], STEER["back"] * (3 if legs2 else 1), "going back")
         if legs2 and tied:                                  # which twist turns this gait best?
             sticks, T = [(0, 0, 1, 1), (1, 0, 1, 1)], [start[2], *twists(robot)]
             Ds = [np.stack([D[0], D[1], t]) for t in T for _ in sticks]
             f = value(test(sticks * len(T), Ds, 8, STEER["seconds"], True), sticks * len(T)).reshape(-1, len(sticks))
             D[2] = T[int(np.argmax(f.mean(1) + f.min(1)))]
-        search([dict(c=1, B=odd, start=0, sticks=[(0, 1, 0, 1)]), dict(c=2, B=odd, start=1, sticks=[(0, 0, 1, 1), (1, 0, 1, 1)] + [(-1, 0, 1, 1)] * (not legs2))], STEER["turn"] * (4 if legs2 else 1))
+        search([dict(c=1, B=odd, start=0, sticks=[(0, 1, 0, 1)]), dict(c=2, B=odd, start=1, sticks=[(0, 0, 1, 1), (1, 0, 1, 1)] + [(-1, 0, 1, 1)] * (not legs2))], STEER["turn"] * (4 if legs2 else 1), "turning and stepping sideways")
 
         # how hard may it do each: full strength first, less only if that fails
         n, sec, hot = 32, 5.0, max(.42, robot.max_load + .05)
@@ -2271,6 +2296,7 @@ def learn_steering(robot, gait, threads=None, seed=77, log=print):
 
     best = attempt()
     if best[0][0] < 3:                                      # a direction is missing: one more try from the start
+        tell("a direction is missing, one more try")
         best = max(best, attempt(), key=lambda b: b[0])
     trial.close()
     _, out, D = best
@@ -2349,9 +2375,26 @@ def cells_for(volts):
     return next(c for c in range(2, 20) if 3.3 * c > volts + .7)
 
 
-def divider(cells):
-    """Battery volts for each volt at the Arduino's pin, so that a full battery gives less than 3.3 V: safe for every board."""
-    return next(k for k in range(2, 30) if 4.2 * cells / k < 3.2)
+def divider(full):
+    """Battery volts for each volt at the Arduino's pin, so that a full battery (so many volts) gives less than 3.3 V: safe for every board."""
+    return next(k for k in range(2, 30) if full / k < 3.2)
+
+
+# Volts per cell, while it walks, at which the sketch stops. Below that a rechargeable cell is harmed; the others have little left to give. The usual figures, not measured by us
+EMPTY = {"lipo": 3.3, "li-ion": 3.3, "life": 2.8, "nimh": 1.0, "nicd": 1.0, "alkaline": .9, "9v": 6.5}
+
+
+def named_supply(text):
+    """What --power named, for whoever has to buy and wire it. None: nothing was named.
+    name, way: in words. lithium: it can burn. straight: no regulator between. cells: None for an adapter or a power bank. low: volts at which the sketch stops. full: volts when charged."""
+    sup = supply_asked(text)[1]
+    if not sup:
+        return None
+    s, b = sup["source"], sup["between"]
+    name, way = sup["read"].split(", ", 1)
+    n, each = s["cells"], EMPTY.get(s["kind"])
+    return dict(name=name, way=way, kind=s["kind"], size=s["size"], cells=n, each=each, low=round(n * each, 1) if n else 0.0, empty=s["volts"][0], full=s["volts"][1], lithium=s["kind"] in ("lipo", "li-ion", "life"),
+                between=b, straight=b["kind"] not in ("buck", "bec", "boost"), sup=sup)
 
 
 def power_plan(robot, amps, amps_max):
@@ -4238,7 +4281,10 @@ def build_view(robot):
     joints = []
     turn = lambda j: dict(axis=d.xaxis[j].round(5).tolist(), at=d.xanchor[j].round(5).tolist(), b=[b for b in range(1, m.nbody) if b == m.jnt_bodyid[j] or robot._under(m, b, m.jnt_bodyid[j])])
     for i, (j, (deg, says)) in enumerate(zip(robot.joint, joint_ways(robot))):
-        joints.append(dict(n=robot.names[i], say=says, deg=int(deg), **turn(j)))
+        joints.append(dict(n=robot.names[i], say=says, deg=deg, **turn(j)))
+        a, b = math.degrees(middles(robot)[i]), math.degrees(robot.filed[i])
+        if abs(a - b) > 3:
+            joints[-1]["mid"] = f"Middle: {a:.0f} degrees, not {b:.0f} as in the {'file' if robot.posed else 'drawing'}"
         ways = {int(j): 1.0}                                 # the rods of a parallel link go along, each by its own share
         for a, b, c in coupled(m):
             if b in ways:
@@ -4247,7 +4293,8 @@ def build_view(robot):
             joints[-1]["turns"] = [dict(turn(k), k=round(x, 4)) for k, x in sorted(ways.items(), key=lambda kv: -robot._depth(m, m.jnt_bodyid[kv[0]]))]
             joints[-1]["b"] = sorted({b for x in joints[-1]["turns"] for b in x["b"]})
     return dict(head="Screw the horns on like this", still=f"servo 0 to {robot.nu - 1}, in the order of the program",
-                lead="Every servo stands in the middle of its travel. Then one after the other turns. Hold yours in the air: it should do the same.",
+                lead="Every servo stands in the middle of its travel" + (f": not {'the standing pose of the file' if robot.posed else 'the pose of the drawing'}" if horns(robot) else "")
+                     + ". Then one after the other turns. Hold yours in the air: it should do the same.",
                 pose=np.concatenate([d.xpos, d.xquat], 1).round(5).tolist(), joints=joints, front=round(math.atan2(front[1], front[0]), 5), mid=round(.3 * big + .45 * robot.height, 4))
 
 
@@ -4280,9 +4327,10 @@ def drawn_size(robot):
     return float(max(x, y, .6 * math.hypot(x, y) + .3 * z, 1.25 * z))
 
 
-def leave_page(folder, robot, states, res, fall=None, live=None, video=True):
+def leave_page(folder, robot, states, res, fall=None, live=None, video=True, ino=""):
     """What one opens and what one sends to a friend: robot.html and walk.mp4 (walk.gif without ffmpeg). -> dict(page, video)
-    fall: None, or dict(states, seconds, sim_robot) of a typical failed world. live: what `live()` gives, to drive the robot in the page."""
+    fall: None, or dict(states, seconds, sim_robot) of a typical failed world. live: what `live()` gives, to drive the robot in the page.
+    ino: the program for the board, seen from the folder, if parts.md and it lie there too: then the page names the next step."""
     folder, dt = Path(folder), robot.model.opt.timestep
     folder.mkdir(parents=True, exist_ok=True)
     D, meshes, down = res["disturbed"], [], None
@@ -4293,11 +4341,13 @@ def leave_page(folder, robot, states, res, fall=None, live=None, video=True):
         falls, bad = fall.get("fell", after < end - .1), D["worlds"] - D["walked"]
         tape = tape[:int((after + 2.2) / dt)] if falls else tape           # what comes later is only a robot on its side
         scale, frames = packed(fps_frames(robot, tape)[0])
-        down = dict(frames=frames, scale=scale, at=round(after, 2) if falls else 0, label="A typical fall" if falls else "Where it stays behind",
+        down = dict(frames=frames, scale=scale, at=round(after, 2) if falls else 0, label="A typical fall" if falls else "In a bad world", first=[f"{D['median_distance']:.2f} m", "in 10 seconds, typically"] if "median_distance" in D else None,
                     lead=f"With {'the volts this battery leaves, ' if (res.get('supply') or {}).get('strength', [1])[0] < .9 else ''}a slippery floor, weak servos or a nudge it fails in {bad} of {D['worlds']} worlds. "
                     + (f"Here it is down after {after:.1f} seconds." if falls else "Here it stays up, but hardly gets on."))
-    todo = res.get("problems", [])
-    sheet = dict(tone=tone, verdict=verdict, lead=lead, numbers=figures(res), fixes=todo, note=UNBUILT, mid=round(.6 * robot.height, 4), open="fall" if down and tone == "bad" else "walk", fall=down, build=build_view(robot),
+    todo, build = res.get("problems", []), build_view(robot) if tone != "bad" else None          # nobody should build one that does not walk
+    if build and ino:
+        build["lead"] += f" The program is {ino}."
+    sheet = dict(tone=tone, verdict=verdict, lead=lead, numbers=figures(res), fixes=todo, note=UNBUILT + " Next: test one servo, see parts.md." * bool(build and ino), mid=round(.6 * robot.height, 4), open="fall" if down and tone == "bad" else "walk", fall=down, build=build,
                  ask="How it was tested" if not todo else "What to fix" if tone == "bad" else "What to look at",
                  more=f"{weight_text(robot.mass)}, {servo_list(robot)}. A changed world has another floor, up to {EXAM['mass']:.0%} more or less weight in every part, servos at {EXAM['strength'][0]:.0%} to {EXAM['strength'][1]:.0%} "
                       f"of their strength, late commands, loose gears and a nudge, all at once. The hottest servo: how much of its strength it gives on average. More than a third is too much for long."
@@ -4311,7 +4361,7 @@ def leave_page(folder, robot, states, res, fall=None, live=None, video=True):
             if tone == "bad" and down:                       # the film tells the same as the page
                 b = max(0, int((fall["seconds"] - 4) / dt))
                 a = int(max(3.5, 11 - (len(tape) - b) * dt) / dt)
-                film = write_video(robot, states[:a], folder / "walk", title=title, line=[("In the ideal world", a), (f"With ordinary faults: it falls in {D['worlds'] - D['walked']} of {D['worlds']} worlds", None)], then=tape[b:b + int(7 / dt)])
+                film = write_video(robot, states[:a], folder / "walk", title=title, line=[("In the ideal world", a), (f"With ordinary faults: it fails in {D['worlds'] - D['walked']} of {D['worlds']} worlds", None)], then=tape[b:b + int(7 / dt)])
             else:
                 film = write_video(robot, states, folder / "walk", seconds=12, title=title, line=[(line, None)])
         except Exception as e:                               # no graphics on this machine: everything else still counts
@@ -5043,21 +5093,22 @@ def sinks_in(robot, states):
 def judge(robot, r):
     """A verdict in words, and what to change. The limits and their reasons: EXAM.md."""
     E, bad, warn = EXAM, list(r.get("impossible", [])), list(robot.doubts)
-    D, L = r["disturbed"], r["length"]
+    D, L, theirs = r["disturbed"], r["length"], "not_tested" in r                # a controller of their own: itwalks cannot search for it
+    longer = "make its steps slower and softer." if theirs else "search longer."
     v, share = min(r["speed"], D["median_distance"] / E["seconds"]), lambda k, n: k / max(n, 1)
     if r["fell"]:
-        bad.append("It falls over even in the ideal world. Widen the stance, lower the body, enlarge the feet, or search longer (--walks 60000).")
+        bad.append("It falls over even in the ideal world. Widen the stance, lower the body, enlarge the feet, or " + ("slow its steps down." if theirs else "search longer (--walks 60000)."))
     elif r["speed"] < max(E["still"][0], E["still"][1] * L):
         bad.append(f"It stays up but barely moves: {r['speed'] * 100:.1f} cm/s. Give the legs more reach (joint ranges, longer links), stronger servos, or less weight; for a robot with fewer than 4 feet also try --imu."
                    + (f" It went {r['drift']:.2f} m sideways: the exam expects forward to be +x." if r["drift"] > 4 * abs(r["distance_10s"]) + .1 else "")
                    + (" It walks backwards: the exam expects forward to be +x." if r["speed"] < -E["still"][0] else ""))
     elif share(D["calm"], D["worlds"]) < E["half"]:
         bad.append(f"It walks only in the ideal world: with ordinary faults (friction, weight, weak servos, delay, 2 degrees of gear play) it falls by itself in {D['worlds'] - D['calm']} of {D['worlds']} worlds. "
-                   "Lower the body, widen the stance, enlarge the feet, or search longer.")
+                   "Lower the body, widen the stance, enlarge the feet, or " + longer)
     elif share(D["walked"], D["worlds"]) < E["clean"]:
         alone, nudged = D["worlds"] - D["calm"], D["fell"] - (D["worlds"] - D["calm"])
         why = (f"{alone} fell by themselves, {nudged} after a nudge of {E['nudge']} m/s" if D["fell"] else "in the others it stays up but hardly gets on")
-        warn.append(f"Fragile: with all faults at once it kept walking in only {D['walked']} of {D['worlds']} changed worlds ({why}). Lower the body, widen the stance, or search longer.")
+        warn.append(f"Fragile: with all faults at once it kept walking in only {D['walked']} of {D['worlds']} changed worlds ({why}). Lower the body, widen the stance, or " + longer)
     if not bad and v < max(E["slow"][0], E["slow"][1] * L):
         (bad if v < max(E["still"][0], E["still"][1] * L) else warn).append(
             f"It only creeps: {max(v, 0) * 100:.1f} cm/s in a typical changed world, less than {'a twentieth' if v < E['still'][1] * L else 'a tenth'} of its length per second or not much more than the play in its gears. Longer steps: more joint range, longer links, less weight.")
@@ -5282,7 +5333,7 @@ const unsigned long STOP_AFTER = 5000;    // ms without a command until it stops
 const int LEG_PAUSE = 250;                // ms between two legs when the servos start: all at once would pull the supply down
 // Low battery: battery plus - {r1}k resistor - this pin - 10k resistor - ground. Example: BATTERY_PIN = A0. -1 = not connected
 const int BATTERY_PIN = -1;
-const float LOW_BATTERY = {low:.1f};           // volts; {cells} lithium cells at 3.3 V each. For another battery: write its own number
+const float LOW_BATTERY = {low:.1f};           // volts; {cells}. For another battery: write its own number
 const float DIVIDER = {ratio};                  // battery volts for each volt at the pin
 #if defined(ESP32)
 const float ADC_STEP = 3.3 / 4095;
@@ -5299,7 +5350,7 @@ const byte LEG_END[] = {{{legs}}};       // the servos start in these groups
 const int16_t HOME_[N] PROGMEM = {{{home}}};      // standing
 const int16_t LOW_[N] PROGMEM  = {{{lo}}};
 const int16_t HIGH_[N] PROGMEM = {{{hi}}};
-const int8_t TEST[N] PROGMEM = {{{tests}}};      // degrees that t moves a joint
+const int8_t TEST[N] PROGMEM = {{{tests}}};      // degrees that t moves a {tested}
 const int BLOCKS = {blocks};
 // Rows: offset, sin, cos, sin of the double angle, cos of the double angle.
 // First block: walking forward.{blocks_note}
@@ -5417,7 +5468,7 @@ void setupKey(char c) {{
     case 'f': dir = -dir; break;
     case 'R': for (int i = 0; i < N; i++) {{ cal.dir[i] = 1; cal.trim[i] = 0; }} say("All forgotten. S makes it last."); break;
     case 't':
-      sayName(pick); REMOTE.print(F(" moves ")); REMOTE.print(abs((int8_t)pgm_read_byte(&TEST[pick]))); REMOTE.print(F(" degrees: "));
+      sayName(pick); REMOTE.print(F(" moves ")); REMOTE.print({turned}); REMOTE.print(F(" degrees: "));
       way(pick); say(". Other way? Send f.");
       middle(pick, (int8_t)pgm_read_byte(&TEST[pick]) * 0.0174533); delay(1200); middle(pick, 0);
       return;
@@ -5699,9 +5750,37 @@ def middles(robot):
     return np.where(np.abs(mid) < 1e-3, 0, mid)
 
 
+def horns(robot):
+    """For somebody who would screw the horns on in the pose of the drawing: that this is wrong, and by how much. "" if the servos stand in their middle there."""
+    if any(s["name"] == "from model" for s in robot.servos.values()):
+        return ""
+    pairs = {}
+    for n, a, b in zip(robot.names, np.degrees(middles(robot)), np.degrees(robot.filed)):
+        if abs(a - b) > 3:
+            pairs.setdefault((round(a), round(b)), []).append(n)
+    if not pairs:
+        return ""
+    many, some = sum(map(len, pairs.values())), [f"{x[0]} at {a} degrees, not {b}" for (a, b), x in list(pairs.items())[:4]]
+    more = many - len(some)
+    return (f"The horns do not go on in {'the standing pose of the file' if robot.posed else 'the pose that you drew'}: the program takes the middle of each joint's range. " + "; ".join(some) + (f"; and {more} more" if more else "")
+            + ". For horns in that pose, let each range reach equally far to both sides of it.")
+
+
+def horn_pose(robot):
+    """All servos in the middle, the robot just above the floor: qpos for a picture."""
+    m, d = robot.model, mujoco.MjData(robot.model)
+    d.qpos[:] = robot.home
+    d.qpos[robot.qadr] = middles(robot)
+    linked(m, d.qpos)
+    mujoco.mj_forward(m, d)
+    d.qpos[robot.fq + 2] += .1 * robot.size - min(lowest(m, d, g) for g in range(m.ngeom) if m.geom_bodyid[g] and m.geom_rgba[g, 3])
+    return d.qpos.copy()
+
+
 def joint_ways(robot):
-    """For the setup of the real robot: how far to move each joint out of its middle, and in words where that takes the leg."""
-    m, d, mid = robot.model, mujoco.MjData(robot.model), middles(robot)
+    """For the setup of the real robot: how far to move each joint out of its middle, and in words where that takes the leg.
+    The servo turns 30 degrees, if its joint has so much room; behind a gear (`ratios`) the joint turns less than that."""
+    m, d, mid, gear = robot.model, mujoco.MjData(robot.model), middles(robot), ratios(robot)
     d.qpos[:] = robot.home
     d.qpos[robot.qadr] = mid
     linked(m, d.qpos)
@@ -5710,7 +5789,9 @@ def joint_ways(robot):
     out = []
     for i, j in enumerate(robot.joint):
         lo, hi = np.degrees(robot.range[i] - mid[i])
-        deg = 30 if hi > 29.9 else -30 if lo < -29.9 else int(round(hi if hi >= -lo else lo))
+        most = round(30 / gear[i], 1)
+        deg = most if hi > most - .1 else -most if lo < .1 - most else int(round(hi if hi >= -lo else lo))
+        deg = int(deg) if deg == int(deg) else float(deg)
         own = m.jnt_bodyid[j]
         moves = [g for g in range(m.ngeom) if m.geom_bodyid[g] == own or robot._under(m, m.geom_bodyid[g], own)]
         solid = [g for g in moves if g in robot.solid] or moves
@@ -5985,8 +6066,10 @@ def sketch_text(robot, gait, board="pca9685"):
     for i, (_, words) in enumerate(ways):
         said.setdefault(words, []).append(i)
     volts = {s.get("volts") for s in robot.servos.values()} - {None}
-    cells = cells_for(max(volts)) if volts else 2
-    ratio = divider(cells)
+    fed, cells = named_supply(robot.supply), cells_for(max(volts)) if volts else 2
+    ratio = divider(fed["full"] if fed else 4.2 * cells)
+    low = (3.3 * cells, f"{cells} lithium cells at 3.3 V each") if not fed else (fed["low"], f"{fed['name']}" + (f", {fed['each']} V for each cell" if fed["cells"] > 1 else "")) if fed["cells"] else (
+        0.0, f"{fed['name']}: " + ("it switches itself off" if fed["kind"] == "powerbank" else "it does not run empty"))
     where = " ".join(names) + "".join(f" {v:.2f}" for v in mid if v)             # a setup made with other middles is worth nothing
     ident = sum((k + 1) * ord(c) for k, c in enumerate(where)) % 65521 + 1
     includes, wire = f"#include <Wire.h>\n#include <{header}>\n", "  Wire.begin();\n#ifdef WIRE_HAS_TIMEOUT\n  Wire.setWireTimeout(3000, true);     // a loose wire must not freeze the legs\n#endif\n"
@@ -6003,11 +6086,13 @@ def sketch_text(robot, gait, board="pca9685"):
         name=robot.name, n=n, freq=gait["freq"], includes=includes, wire=wire, note=note, place=' REMOTE.print(F("  pin ")); REMOTE.print(PINS[i]);' if pins else "",
         middle="the pose of the drawing" if not mid.any() else "the angles above, not the standing pose", driver=driver.format(**fill), names=" ".join(names),
         keys=text, letters="".join(k for k, _ in keys), cases="".join(f"  if (c == '{k}') {{ {v} }}\n" for k, v in case),
-        home=whole(home), lo=whole(lo), hi=whole(hi), unit=unit, tests=", ".join(str(a) for a, _ in ways), legs=", ".join(map(str, legs)),
+        home=whole(home), lo=whole(lo), hi=whole(hi), unit=unit, tests=", ".join(str(int(round(a * k))) for (a, _), k in zip(ways, ratio_)),
+        turned="abs((int8_t)pgm_read_byte(&TEST[pick]))" if (ratio_ == 1).all() else "lround(abs((int8_t)pgm_read_byte(&TEST[pick])) / GEAR[pick])",
+        tested="joint" if (ratio_ == 1).all() else "servo; its joint turns less, by its gear:\nconst float GEAR[N] = {" + ", ".join(f"{k:g}" for k in ratio_) + "};      // turns of the servo for one turn of the joint", legs=", ".join(map(str, legs)),
         ways="".join("".join(f"    case {i}:" for i in who) + f' REMOTE.print(F("{words}")); break;\n' for words, who in said.items()),
         blocks=len(waves), blocks_note=" Then what the stick adds to it: forward (counted from full speed), side, turn." if dr else "",
         gait="".join(" {\n" + "".join("  {" + whole(r) + "},\n" for r in W) + " },\n" for W in waves),
-        id=ident, dirs=", ".join(["1"] * n), trims=", ".join(["0"] * n), cells=cells, low=3.3 * cells, ratio=ratio, r1=10 * (ratio - 1),
+        id=ident, dirs=", ".join(["1"] * n), trims=", ".join(["0"] * n), cells=low[1], low=low[0], ratio=ratio, r1=10 * (ratio - 1),
         fall_help=", after a fall (FALLEN: the servos let go)" if imu else "",
         clock_help="      k  measure the clock (see PWM_CLOCK)" if kind == "pwm" and not pins else "",
         clock_key="    case 'k': measureClock(pick); return;\n" if kind == "pwm" and not pins else "",
@@ -6195,8 +6280,8 @@ def bought(s):
     return re.sub(r" [\d.]+:1$", "", s["name"]) if s.get("gear") else s["name"]
 
 
-def servo_test_steps(robot, res):
-    """The ten-minute test of one servo, with the weights for this robot, for parts.md."""
+def servo_test_steps(robot, res, ino=""):
+    """The ten-minute test of one servo, with the weights for this robot, for parts.md. ino: the program that moves it."""
     kinds = {}
     for n in robot.names:
         kinds.setdefault(bought(robot.servos[n]), []).append(n)
@@ -6211,12 +6296,13 @@ def servo_test_steps(robot, res):
         down = (res.get("copies") or {}).get("works_down_to") or 1                    # weaker than this it fell or got too hot in the exam
         rows.append(f"| {name} | {arm} cm | {grams(listed)} | {grams(down * moves(s) / k)} | {grams(load) if load else 'see `report.md`'} |")
         example = example or f"{grams(.7 * listed)} at {arm} cm"
-    deg = abs(joint_ways(robot)[0][0])
+    deg = round(abs(joint_ways(robot)[0][0]) * ratios(robot)[0])                             # of the servo itself: it is tested without its gear
     return ["## Test one servo first (ten minutes)", "",
             "Listings are often kinder than the servo, and copies can have half the torque. A stick, a clamp, a bottle of water and a kitchen scale tell you.", "",
             "| Servo | Arm | It should lift | Enough for this robot | Must hold for ten minutes |", "|---|---|---|---|---|", *rows, "",
             "1. Screw a light, stiff stick to the horn and mark the arm length on it, measured from the middle of the shaft.",
-            "2. Clamp the servo to the edge of a table, shaft level. Use the supply and the voltage that the robot will get, plug only this servo into place 0 of the wiring table (the first joint) and send `c`. "
+            "2. Clamp the servo to the edge of a table, shaft level. Use the supply and the voltage that the robot will get, plug only this servo into place 0 of the wiring table (the first joint)"
+            + (f", upload `{ino}` with the Arduino IDE, open its Serial Monitor (9600 baud)" if ino else "") + " and send `c`. "
             "Now put the horn on so that the stick points away from the table, a little below level.",
             f"3. Hang the bottle at the mark and send `t`: the servo moves {deg} degrees up and comes back. If it goes down, send `f`. Begin with half the weight of the third column and add water until it no longer comes up past level. "
             "Do not let it push against a weight it cannot lift for more than a second or two, and let it cool in between.",
@@ -6226,6 +6312,37 @@ def servo_test_steps(robot, res):
             "6. Hang on the weight of the last column, stick level, for ten minutes. Warm is fine; too hot to touch means that this servo will not last in this robot.", ""]
 
 
+def fuse_for(amps):
+    return next((f for f in (2, 3, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100) if f >= 1.5 * amps), 150)
+
+
+def to_feed(got, p, capacitor):
+    """The rows of parts.md for the supply that was named (`named_supply`): that one, and what it needs. p: `power_plan`, None for a mix of servos."""
+    b, n, cells = got["between"], got["cells"], got["kind"] in ("alkaline", "nimh") and got["size"] in ("AA", "AAA")
+    top = p and (max(p["peak"], p["peak_range"][1]) if got["straight"] else max(p["peak"], p["peak_range"][1]) * p["volts"] / .85 / max(got["empty"], 1))
+    rows = [(got["name"][:1].upper() + got["name"][1:], 1, "as you named it" + (f"; at the hardest moment it has to give about {top:.0f} A" if p else ""))]
+    if cells:
+        rows += [(f"Holder for {n} {got['size']} cells", 1, "with firm contacts and thick leads: thin springs cost volts")]
+    if not got["straight"]:
+        rows += [(POWER["between"][b["kind"]]["name"][:1].upper() + POWER["between"][b["kind"]]["name"][1:], b["count"], (f"{b['volts']:g} V out" if b["volts"] else f"set to {p['volts']:g} V" if p else "set to the volts of the servos")
+                  + (f", {b['amps']:g} A, as you named it" if b["amps"] else "") + (f"; the servos ask for up to {p['regulator']:g} A for long" if p else ""))]
+    rows += [("Fuse and switch", "1 each", (f"about {fuse_for(top):g} A" if p else "about one and a half times the amps you measure at the hardest moment") + f", in the plus wire, close to the {'battery' if n else 'supply'}"),
+             ("Capacitor", *capacitor)]
+    if got["lithium"]:
+        rows += [("Low-voltage alarm and a charger for " + ("LiFe" if got["kind"] == "life" else "lithium") + " cells", "1 each", "an empty pack is a ruined pack")]
+    elif got["kind"] in ("nimh", "nicd"):
+        rows += [("Charger for " + ("NiCd" if got["kind"] == "nicd" else "NiMH") + " cells", 1, "not one for lithium")]
+    if n:
+        rows += [(f"Resistors {10 * divider(got['full']) - 10} kOhm and 10 kOhm", "optional", "so that the sketch notices a low battery, see Wiring")]
+    return rows
+
+
+def ino_of(robot):
+    """The program for the board, seen from the folder of `walk`."""
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", robot.name)
+    return f"arduino/{name}/{name}.ino"
+
+
 def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button=""):
     """parts.md: what to buy, which servo goes where, how it is wired. For somebody else's body only what the walk and its program need: the rest is in their design.
     board: as for `sketch`. no_sketch: why there is no program. phone, button: what its remote control needs."""
@@ -6233,7 +6350,8 @@ def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button="
     if any(s.get("name") == "from model" for s in sv.values()):
         return f"# Parts for {robot.name}\n\nThis robot came with its own motors, so there is no shopping list. Joints, in the order of `controller.py`: {', '.join(robot.names)}.\n"
     n, p, imu, ours, mid = robot.nu, res.get("power"), bool(np.any(gait["fb"])), isinstance(robot.source, dict), np.degrees(middles(robot))
-    count, spare = {}, 1 if n <= 8 else 2
+    count, spare, fed = {}, 1 if n <= 8 else 2, res.get("supply")
+    got = named_supply(fed["text"]) if fed else None
     for s in sv.values():
         count[bought(s)] = count.get(bought(s), 0) + 1
     kinds = {s.get("bus", "pwm") for s in sv.values()}
@@ -6263,9 +6381,11 @@ def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button="
         buy += [("MPU6050 motion sensor", 1, "the sketch does not start without it, and lets the servos go after a fall; mount it flat in the trunk: x forward, y left, z up")]
     if not ours:
         pass                                                # battery, regulator and fuse are in their own design
+    elif got:
+        buy += to_feed(got, p, (boards if kind == "pwm" and not pins else 1, "1000 uF, 16 V or more, across the servo supply" + (" at each servo board" if boards > 1 and kind == "pwm" and not pins else "")))
     elif p:
         est = " (from an estimated stall current)" if p["estimated"] else ""
-        fuse = next((f for f in (2, 3, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100) if f >= 1.5 * p["battery_peak"]), 150)
+        fuse = fuse_for(p["battery_peak"])
         fit = next((x for x in p["packs"] if x["minutes"] >= 10), None)
         size = (f"{fit['mah']} mAh gives about {fit['minutes']} min and weighs about {fit['grams']} g; it must deliver {fit['c']:g}C" if fit else
                 f"about {p['ten_minutes']['mah']} mAh for ten minutes, about {p['ten_minutes']['grams']} g")
@@ -6274,15 +6394,18 @@ def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button="
                 ("Fuse and switch", "1 each", f"about {fuse:g} A, in the battery's plus wire, close to the battery"),
                 ("Capacitor", boards if kind == "pwm" and not pins else 1, f"1000 uF, {16 if p['volts'] <= 8 else 25} V or more, across the servo supply" + (" at each servo board" if boards > 1 and kind == "pwm" and not pins else "")),
                 ("Low-voltage alarm and a lithium charger", "1 each", "an empty pack is a ruined pack"),
-                (f"Resistors {10 * divider(p['cells']) - 10} kOhm and 10 kOhm", "optional", "so that the sketch notices a low battery, see Wiring")]
+                (f"Resistors {10 * divider(4.2 * p['cells']) - 10} kOhm and 10 kOhm", "optional", "so that the sketch notices a low battery, see Wiring")]
     else:
         buy += [("Supply for the servos", len(volts) or 1, f"{v}; no current estimate for this mix of servos: add up the stall currents on their data sheets")]
     if ours:
-        buy += [("5 V supply for the controller", 1, "a small regulator of its own (1 A), so that a servo jerk cannot reset it"),
+        buy += [("5 V supply for the controller", 1, "a small regulator of its own (1 A), so that a servo jerk cannot reset it" if not got or got["cells"] and got["empty"] > 6 else
+                 "a small step-up/step-down converter of its own (1 A), so that a servo jerk cannot reset it: these cells fall too low for an ordinary regulator" if got["cells"] else
+                 "of its own, a USB plug or a power bank for example, so that a servo jerk cannot reset it"),
                 *[("Bluetooth serial module (HC-05)", "optional", "to steer from a phone")] * (not phone)]
     if button:
         buy += [("Push button", 1, f"between pin {button} of the controller and ground, no resistor")]
-    feed = "Regulator output" if ours else "Your servo supply"
+    ino = "" if no_sketch or kind not in ("pwm", "mixed", "feetech", "dynamixel") else ino_of(robot)
+    feed = "Your servo supply" if not ours else "Regulator output" if not got or not got["straight"] else "Plus (behind fuse and switch) and minus of the " + ("battery" if got["cells"] else "supply")
     if kind not in ("pwm", "mixed"):
         where = [(j, "bus", f"id {i + 1}") for i, j in enumerate(robot.names)]
         order = ("Give the servos their ids one at a time, before they go into the robot: new ones all have the same id.",
@@ -6311,7 +6434,6 @@ def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button="
         lines += [robot.tested, ""]
     if no_sketch:
         lines += [f"**There is no program for the board: {no_sketch}.**", ""]
-    fed = res.get("supply")
     gives = fed and fed["says"].removesuffix(f" ({fed['read']})")
     verdict = res.get("verdict", "WALKS")
     if verdict != "WALKS":
@@ -6321,9 +6443,9 @@ def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button="
         lines += ["**This robot mixes PWM and serial-bus servos. The sketch can only drive the PWM ones; use one kind.**", ""]
     lines += ["## Shopping list" if ours else "## What the walk and its program need", "", "| Part | How many | Notes |", "|---|---|---|", *(f"| {a} | {b} | {c} |" for a, b, c in buy), "",
               "Also wire that carries the current, plugs, screws, and the printed or cut parts of the body." if ours else
-              "Everything else is in your own design. " + (f"Its supply as you named it, {fed['read']}, gives the servos {gives}." if fed else f"Its supply has to give the servos {p['volts']:g} V and at least {p['regulator']:g} A." if p else f"Its supply has to give the servos {v}."), ""]
+              "Everything else is in your own design. " + (f"Its supply as you named it, {fed['read']}, gives the servos {gives}." + " It is lithium: put a fuse close to it, and use a low-voltage alarm and a lithium charger." * got["lithium"] if fed else f"Its supply has to give the servos {p['volts']:g} V and at least {p['regulator']:g} A." if p else f"Its supply has to give the servos {v}."), ""]
     if fed and ours:
-        lines += [f"You named another supply for the servos: {fed['read']}. The simulation counted with that one: {gives}. With it, leave out the regulator and the lithium battery with its fuse, alarm and charger, unless they are what you named.", ""]
+        lines += [f"The simulation counted with the supply that you named, {fed['read']}: {gives}.", ""]
     kg = res.get("weights")
     if not ours:
         lines += [f"The simulation counted {robot.mass * 1000:.0f} g for the whole robot, as in your file. If the finished one weighs more, put the real figure into the file and run `walk` again."
@@ -6332,30 +6454,39 @@ def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button="
         lines += [f"The simulation counted {kg['trunk'] * 1000:.0f} g for the trunk without servos. Frame, battery, boards and wires must fit into that; "
                   "if they weigh more, put the real figure into `mass` and run `walk` again."
                   + (f" In the simulation it still walked with {res['spare_kg'] * 1000:.0f} g more on the trunk." if res.get("spare_kg") else ""), ""]
-    lines += servo_test_steps(robot, res)
-    heads, turned = ["Joint", "Servo", *(pins or ("Board" if kind in ("pwm", "mixed") else "Bus", "Place"))], bool(mid.any())
+    lines += servo_test_steps(robot, res, ino)
+    heads, turned, told = ["Joint", "Servo", *(pins or ("Board" if kind in ("pwm", "mixed") else "Bus", "Place"))], bool(mid.any()), horns(robot)
+    if turned:
+        heads += ["Middle", "In the file"]
     lines += ["## Which servo goes where", ""]
     if ours:
         lines += ["The end of the name: L is left, R is right. The number counts the joints of a limb from the trunk outwards.", ""]
     if turned:
-        lines += ["Middle: the angle of the joint, in the numbers of `robot.xml`, at which its servo stands in the middle of its way. In this pose the horns go on.", ""]
-    lines += ["| " + " | ".join(heads + ["Middle"] * turned) + " |", "|---" * (len(heads) + turned) + "|",
-              *(f"| {j} | {sv[j]['name']} | {' | '.join(places)} |" + f" {mid[i]:.0f} degrees |" * turned for i, (j, *places) in enumerate(where)), "", "## Wiring", ""]
-    steps = ["Battery plus to the fuse, then the switch, then the regulator input. Battery minus straight to the regulator."] * ours + [*order]
+        lines += ["Middle: the angle of the joint, in the numbers of `robot.xml`, at which its servo stands in the middle of its way. In this pose the horns go on; the view Build in `robot.html` shows it. "
+                  "In the file: the angle in " + ("the standing pose of your file" if robot.posed else "the pose as drawn") + "." + (f" **{told}**" if told else ""), ""]
+    lines += ["| " + " | ".join(heads) + " |", "|---" * len(heads) + "|",
+              *(f"| {j} | {sv[j]['name']} | {' | '.join(places)} |" + f" {mid[i]:.0f} degrees | {math.degrees(robot.filed[i]):.0f} degrees |" * turned for i, (j, *places) in enumerate(where)), "", "## Wiring", ""]
+    source = "Battery" if not got or got["cells"] else "Supply"
+    steps = [f"{source} plus to the fuse, then the switch" + (f", then the regulator input. {source} minus straight to the regulator." if not got or not got["straight"] else ".")] * ours + [*order]
     if imu:
         steps.append(("Motion sensor: SDA and SCL to A4 and A5 (Uno, Nano), 20 and 21 (Mega), 21 and 22 (ESP32) or GP4 and GP5 (Pico)" if pins else "Motion sensor: SDA and SCL next to the others")
                      + ", 3.3 V or 5 V as printed on the module, ground to ground.")
-    if p and ours:
-        steps.append(f"If you want the low-battery stop: battery plus (after the switch) to the {10 * divider(p['cells']) - 10} kOhm resistor, its other end to pin {'34' if phone else 'A0'} and to the 10 kOhm resistor, "
+    if ours and (got["cells"] if got else p):
+        steps.append(f"If you want the low-battery stop: battery plus (after the switch) to the {10 * divider(got['full'] if got else 4.2 * p['cells']) - 10} kOhm resistor, its other end to pin {'34' if phone else 'A0'} and to the 10 kOhm resistor, "
                      f"that one to ground. Then set `BATTERY_PIN = {'34' if phone else 'A0'}` in the sketch. Never connect the battery to a pin without them.")
     between = "" if pins else "adapter board" if kind == "feetech" else "controller board" if kind == "dynamixel" else "servo board" + "s" * (boards > 1)
-    grounds = [x for x in ("battery, regulator" if ours else "servo supply", between, "controller" * (kind != "dynamixel"), "sensor" * imu) if x]
+    grounds = [x for x in ("servo supply" if not ours else source.lower() + ", regulator" * (not got or not got["straight"]), between, "controller" * (kind != "dynamixel"), "sensor" * imu) if x]
     steps += ["Capacitor across the servo supply, stripe to minus."] * ours + [f"All grounds together: {', '.join(grounds)}."]
     steps += ["Bluetooth module, if used: its TX to the controller's RX, its RX through a divider to TX. Unplug it while you upload."] * (ours and not phone)
     lines += [f"{i + 1}. {t}" for i, t in enumerate(steps)]
-    lines += ["", "## Check before the first step", "", f"- Set the regulator to {v} with a meter before any servo is connected." if ours else f"- Measure the servo supply with a meter before any servo is connected: it was counted with " + (f"{fed['volts'][0]:.1f} to {fed['volts'][1]:.1f} V while it walks, a little more at rest." if fed else f"{v}."),
+    most = min(volts_limit(s)["volts"] for s in sv.values()) if volts else None
+    lines += ["", "## Check before the first step", "", f"- Set the regulator to {v} with a meter before any servo is connected." if ours and not got else
+              f"- Set the regulator to {got['between']['volts'] or (p or {}).get('volts') or volts[0]:g} V with a meter before any servo is connected." if ours and not got["straight"] and volts else
+              f"- **Do not connect this supply as it is.** These servos take {most:g} V at most, and it gives up to {got['full']:.1f} V: put a regulator between, set to {volts[0]:g} V." if ours and most and got["full"] > MUCH * most else
+              f"- Measure the supply with a meter before any servo is connected: these servos take {most:g} V at most, and it gives up to {got['full']:.1f} V when {'fresh' if got['cells'] else 'nothing is connected'}."
+              + " That is above their data sheet: take a regulator, or cells that give less." * (got["full"] > 1.03 * most) if ours and most else f"- Measure the servo supply with a meter before any servo is connected: it was counted with " + (f"{fed['volts'][0]:.1f} to {fed['volts'][1]:.1f} V while it walks, a little more at rest." if fed else f"{v}."),
               "- Move every joint by hand through its whole range: nothing may rub, no cable may pull tight.",
-              "- Robot in the air, Serial Monitor at 9600 baud. The new sketch moves nothing by itself. Send `c`: all joints go to their middle, one leg after another.",
+              "- Robot in the air. " + (f"Upload `{ino}` with the Arduino IDE. " if ino else "") + "Serial Monitor at 9600 baud. The new sketch moves nothing by itself. Send `c`: all joints go to their middle, one leg after another.",
               ("- Screw the horns on so that every joint stands in its middle: the column Middle above" if turned else "- Screw the horns on so that the robot looks like the drawing") + ". Then go through the servos with `n`: `+` and `-` put each one straight, `t` moves it and says which way it should go, `f` reverses it.",
               "- `S` saves this for good, also when you upload a new gait for the same robot. `x` leaves the setup, and the robot stands."
               + "".join(f" That looks different from the drawing, on purpose. {x}" for x in stance(robot)) + " Its standing pose is another one than the middle." * turned,
@@ -6429,9 +6560,10 @@ def servo_asked(a):
 
 
 def call_it(robot, path):
-    """A robot.xml of somebody else is called like its folder: that says more than "robot"."""
+    """A robot.xml is called as it calls itself (model="..."), else like its folder: that says more than "robot"."""
     if robot.name == "robot" and Path(path).is_file():
-        robot.name = re.sub(r"[^\w-]+", "-", Path(path).resolve().parent.name).strip("-") or robot.name
+        own = re.sub(r"[^\w-]+", "-", robot.spec.modelname or "").strip("-")[:40]
+        robot.name = own if own.lower() not in ("", "mujoco-model", "robot", "model", "scene") else re.sub(r"[^\w-]+", "-", Path(path).resolve().parent.name).strip("-") or robot.name
 
 
 def stance(robot):
@@ -6456,16 +6588,32 @@ def amps_text(r):
     return f"about {a} A" if a == b else f"{a} to {b} A"
 
 
-def power_table(res):
-    """The feeding and the weight of the robot, for report.md."""
+def power_table(res, robot=None):
+    """The feeding and the weight of the robot, for report.md. robot: with it, how long the supply lasts that was named."""
     p, kg, out = res.get("power"), res.get("weights"), ""
     if p:
         est = " (estimate: no believable stall current is listed for this servo)" if p["estimated"] else ""
         fed = res.get("supply")
         gives = fed and fed["says"].removesuffix(f" ({fed['read']})")
-        named = f"\nYou named the supply: {fed['read']}. The exam counted with it: {gives}. The table is for a supply that is still to be bought: a lithium pack with a regulator.\n" if fed else ""
-        out += f"""## Power
-{named}
+        if fed:
+            got, kinds = named_supply(fed["text"]), {s["name"]: s for s in robot.servos.values()} if robot else {}
+            t = under_load(got["sup"], *kinds.values(), robot.nu, p["walking"])["range"]["minutes"] if len(kinds) == 1 else None
+            out += f"""## Power
+
+You named the supply: {fed['read']}. The exam counted with it.
+
+| | |
+|---|---|
+| It gives the servos | {gives} |
+| Current while walking | {amps_text(p['walking_range'])} on average, {amps_text(p['peak_range'])} at the hardest moment{est}, counted at {p['volts']:g} V |
+| All servos blocked at once | {p['all_stalled']:g} A |
+""" + ("" if got["straight"] else f"| The regulator has to give | at least {p['regulator']:g} A continuous |\n") + (f"| Walks for | about {t[0]:g} to {t[1]:g} minutes, with a poor and with a good one of this supply |\n" if t else "") + """
+These are estimates: current is taken as proportional to torque, with stall current from the data sheet. Standing up, a blocked leg or a fall draw more than walking: measure before you trust it.
+
+"""
+        else:
+            out += f"""## Power
+
 | | |
 |---|---|
 | Servo voltage | {p['volts']:g} V |
@@ -6501,8 +6649,7 @@ Standing up, a blocked leg or a fall draw more than walking: measure before you 
 
 def write_sketch(robot, gait, out, board, phone=False, button=""):
     """The program into its own folder, as the Arduino IDE wants it. Returns its path, or None and why there is none."""
-    name = re.sub(r"[^A-Za-z0-9_-]", "_", robot.name)
-    ino = Path(out, "arduino", name, f"{name}.ino")
+    ino = Path(out, ino_of(robot))
     if phone:                                       # the phone still knows the password of an earlier run
         old = ino.is_file() and re.search(r'WIFI_PASSWORD\[\] = "([^"\\]{8,63})"', ino.read_text(encoding="utf-8"))
         phone = old[1] if old else password()
@@ -6538,7 +6685,8 @@ def cmd_walk(a):
     imu = a.imu or (len(r.feet) < 4 and not a.no_imu)
     print(f"{r.name}: {r.nu} servos, {r.mass:.2f} kg, {len(r.feet)} feet, terrain {a.terrain}, "
           f"{'with' if imu else 'without'} a motion sensor. Learning...", flush=True)
-    for x in r.notes + stance(r):
+    told = r.notes + stance(r) + [horns(r)] * bool(horns(r))
+    for x in told:
         print(" -", x)
     r.max_load = a.max_load
     start = json.loads(Path(a.start).read_text(encoding="utf-8")) if a.start else None
@@ -6550,12 +6698,12 @@ def cmd_walk(a):
     np.savez_compressed(out / "states.npz", states=states[::4].astype("f4"), source=json.dumps(
         r.source if isinstance(r.source, dict) else str(Path(r.source).resolve())), terrain=a.terrain, servo=json.dumps(asked) if isinstance(asked, dict) else asked or "")
     hot = max(res["load"].items(), key=lambda kv: kv[1])
-    left = leave_page(out, r, states, res, fall, live(r, gait), not a.no_video)
-    video = left["video"] and left["video"].name
     own = any(v["name"] == "from model" for v in r.servos.values())       # its motors speak a language of their own
     mute = own or any(v.get("bus", "pwm") not in DRIVERS for v in r.servos.values())       # no sketch for these
     ino, no_ino = write_sketch(r, gait, out, board, a.phone, a.button) if not mute else (None, "" if own else "itwalks cannot speak the bus of these servos")
     mute = ino is None
+    left = leave_page(out, r, states, res, fall, live(r, gait), not a.no_video, ino_of(r) if ino else "")
+    video = left["video"] and left["video"].name
     (out / "controller.py").write_text(controller(r, gait), encoding="utf-8")
     (out / "parts.md").write_text(parts(r, gait, res, board or "pca9685", no_ino, a.phone, a.button), encoding="utf-8")
     export_xml(r, out / "robot.xml")
@@ -6564,7 +6712,6 @@ def cmd_walk(a):
             "WALKS, WITH PROBLEMS": "It walks in simulation, but fix what is listed below before you build it.",
             "DOES NOT WALK": "Do not build this one yet."}[res["verdict"]]
     probs = "## What to fix\n\n" + "\n".join(f"- {p}" for p in res["problems"]) + "\n" if res["problems"] else ""
-    told = r.notes + stance(r)
     notes = "\n## Good to know\n\n" + "\n".join(f"- {x}" for x in told) + "\n" if told else ""
     n, blind = res["disturbed"]["worlds"], res.get("walked_without_sensor", 0)
     sens = "none needed" if not imu else (f"MPU6050 or similar. With its signal cut this gait kept walking in {blind} of {n} worlds"
@@ -6578,7 +6725,7 @@ def cmd_walk(a):
         buy="the joints in their order; no shopping list, because the robot has its own motors" if own else "what to buy, which servo goes on which channel, how to wire it",
         ino=(f"- No program for the board: {no_ino}\n" if no_ino else "") if mute else f"- `{ino.relative_to(out).as_posix()}`: the gait for real servos, with remote control over the serial port{' and a page for the phone (an ESP32 opens its own WiFi; not yet tried on a real one)' * a.phone}\n",
         steers="not tried (--no-steer)" if a.no_steer else steer_text(res) if "steering" in res or res["verdict"] != "DOES NOT WALK" else "not tried",
-        feeding=power_table(res)), encoding="utf-8")
+        feeding=power_table(res, r)), encoding="utf-8")
     print(f"\n{res['verdict']}: {res['speed']:.2f} m/s, {res['disturbed']['walked']}/{res['disturbed']['worlds']} changed worlds, "
           f"hottest servo {hot[0]} at {hot[1]:.0%} of stall torque")
     print("Battery: " + (res["supply"]["says"] if res["supply"] else "counted with full volts: name the battery with --power"))
@@ -6587,13 +6734,13 @@ def cmd_walk(a):
             print("Steers: " + steer_text(res))
         p = res["power"]
         if p:
-            print(f"Power: {amps_text(p['walking_range'])} walking, {amps_text(p['peak_range'])} at most, at {p['volts']:g} V{' (estimate)' if p['estimated'] else ''}; "
-                  f"a battery for ten minutes weighs about {p['ten_minutes']['grams']} g")
+            print(f"Power: {amps_text(p['walking_range'])} walking, {amps_text(p['peak_range'])} at most, at {p['volts']:g} V{' (estimate)' if p['estimated'] else ''}"
+                  + ("" if res["supply"] else f"; a battery for ten minutes weighs about {p['ten_minutes']['grams']} g"))
     for p in res["problems"]:
         print(" -", p)
     if ino:
         print(f"Board program: {ino}\n  " + {"pins": f"its {r.nu} servos plug straight into the pins of an {'ESP32' if a.phone else either(pins_for(r.nu))}. With a PCA9685 servo board instead: --board pca9685",
-                                             "pca9685": f"its {r.nu} servos plug into a PCA9685 servo board." + (" Straight into the pins of the controller instead: --board pins" if pins_for(r.nu) else ""),
+                                             "pca9685": f"its {r.nu} servos plug into " + ("a PCA9685 servo board." if r.nu <= 16 else f"{(r.nu + 15) // 16} PCA9685 servo boards, 16 on each.") + (" Straight into the pins of the controller instead: --board pins" if pins_for(r.nu) else ""),
                                              None: "its servos sit on a bus"}[board])
         if a.button:
             pin, no = button_pin(r, board, a.button, a.phone, imu)
@@ -6609,11 +6756,16 @@ def cmd_walk(a):
 
 
 def cmd_check(a):
+    if a.power:
+        supply_asked(a.power)                        # before anything is drawn
     r = load_robot(a.robot, a.terrain, servo_asked(a), a.servo_test)
     call_it(r, a.robot)
     if r.tested:
         print(r.tested)
     png = Path(a.out or f"{r.name}-check.png")
+    if png.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp") or png.is_dir():         # a folder, as for `walk` and `exam`
+        png = png / f"{r.name}-check.png"
+    png.parent.mkdir(parents=True, exist_ok=True)
     snapshot(r, png)
     sim = Sim(r, a.threads)
     z = np.zeros((1, r.nu))
@@ -6644,13 +6796,19 @@ def cmd_check(a):
     if M["fell"][0]:
         notes.append("It cannot even stand: it tips over or folds in 2 s. Put the feet under and around the body.")
     if not r.symmetric:
-        notes.append("Not left-right symmetric, so the search is harder. Use \"mirror\": true for paired limbs if that was not on purpose.")
+        notes.append("Not left-right symmetric, so the search is harder. " + ("Use \"mirror\": true for paired limbs if that was not on purpose." if isinstance(r.source, dict) else "Compare the left with the right side, seen in the direction +x in which it walks: places, weights, ranges."))
     if len(r.feet) < 2:
         notes.append("Fewer than two feet reach the ground as drawn. Check the lowest points of the legs.")
     k = int(load.argmax())
     if load[k] > HOT:
         notes.append(f"Just standing, {r.names[k]} already holds {load[k]:.0%} of its stall torque. Stronger servo, shorter legs or less weight.")
     notes += stance(r)
+    if horns(r):
+        middle = png.with_name(f"{png.stem.removesuffix('-check')}-horns{png.suffix}")
+        snapshot(r, middle, horn_pose(r))
+        notes.append(f"{horns(r)} {middle} shows the pose in which they go on.")
+    if a.power:
+        notes.append("Battery, before the first step: " + feeding(r, a.power, 0.0 if r.amps is None else float((r.amps * (r.idle + (1 - r.idle) * sum(QUICK["walk"]) / 2)).sum()))[0]["says"] + ". `walk` counts with its own amps.")      # as in `walk`
     if r.overlaps:
         notes.append("Parts that overlap as drawn (fine at a joint): " + ", ".join("+".join(p) for p in r.overlaps[:6]))
     for n in notes:
@@ -7512,7 +7670,7 @@ def cmd_exam(a):
     if folder:
         out_ = Path(a.out)
         out_.mkdir(parents=True, exist_ok=True)
-        files = {k: str(v) for k, v in leave_page(out_, r, states, res, fall=fall).items() if v}
+        files = {k: str(v) for k, v in leave_page(out_, r, states, res, fall=fall, live=live(r, walker) if isinstance(walker, dict) else None).items() if v}
         files["numbers"] = str(out_ / "result.json")
         res["files"] = files
     if a.out:
@@ -7631,12 +7789,12 @@ def main(argv=None):
     for name, fn, text in (("check", cmd_check, "draw the robot from four sides and look for mistakes"),
                            ("limits", cmd_limits, "how heavy it may be on a servo, for several leg lengths, and how many amps: seconds, no training"),
                            ("diagnose", cmd_diagnose, "a built robot sinks, shakes, resets, gets hot or falls: what to look at first, how to test it, and what to ask next"),
-                           ("walk", cmd_walk, "learn to walk, test it, write video, 3D page, Arduino sketch and report"),
+                           ("walk", cmd_walk, "learn to walk, test it, write video, 3D page, Arduino sketch and report: 35 seconds to 14 minutes, two legs take longest"),
                            ("servo", cmd_servo, "look a servo up in the table: strength, volts, amps and where each number comes from"),
                            ("motors", cmd_motors, "find the smallest servo this robot walks with"),
                            ("exam", cmd_exam, "test any robot with any controller: exam robot.xml controller.py --servo MG90S"),
                            ("race", cmd_race, "put several walks side by side in one 3D page")):
-        q = sub.add_parser(name, help=text)
+        q = sub.add_parser(name, help=text, description=text[:1].upper() + text[1:] + ".")
         q.set_defaults(fn=fn)
         if name == "servo":
             q.add_argument("text", help='a name or a part of it, a strength like "20kg", or your own test like "MG996R 600 g at 10 cm"')
@@ -7644,7 +7802,7 @@ def main(argv=None):
             q.add_argument("--model", action="store_true", help="the servo for a simulation of your own: torque, speed, inertia, play, delay, each with where it comes from")
             continue
         if name not in ("limits", "diagnose"):               # they write nothing
-            q.add_argument("-o", "--out", help="a folder for the 3D page, the video and the numbers, or a FILE.json for the numbers alone" if name == "exam" else "where to write")
+            q.add_argument("-o", "--out", help="a folder for the 3D page, the video and the numbers, or a FILE.json for the numbers alone" if name == "exam" else "a folder for the picture, or a FILE.png" if name == "check" else "the folder to write into" if name == "walk" else "where to write")
         if name == "race":
             q.add_argument("runs", nargs="+", help="output folders of `walk`")
             q.add_argument("--title")
@@ -7697,8 +7855,9 @@ def main(argv=None):
             g = q.add_mutually_exclusive_group()
             g.add_argument("--imu", action="store_true", help="let the gait use a motion sensor (default for 2 feet)")
             g.add_argument("--no-imu", action="store_true", help="never use one")
-        if name == "walk":
+        if name in ("walk", "check"):
             battery(q)
+        if name == "walk":
             q.add_argument("--board", choices=("pins", "pca9685"), help="what the servos plug into: the pins of an Uno, Nano, Mega, ESP32 or Pico, or a PCA9685 servo board (default: pins for up to 8 servos)")
             q.add_argument("--phone", action="store_true", help="steer from a phone: the program is for an ESP32, which opens its own WiFi with one page of buttons. Not yet tried on a real ESP32")
             q.add_argument("--button", metavar="PIN", help="a push button between this pin and ground: a press, and it walks for 10 seconds; a press while it walks, and it stops")

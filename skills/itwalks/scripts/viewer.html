@@ -162,11 +162,14 @@ function props(){                          // which way is the front, and the ax
 function show(v,byHand){                   // changes the view: walk, fall or build
  if(!clips[v])return;const c=clips[v];mode=v;only=null;document.body.dataset.view=v;if(c.f)Object.assign(R[0],{f:c.f,n:c.n,scale:c.scale});N=c.n;from=c.from||0;t=from;aim=room=null;
  $('verdict').textContent=c.head||SHEET.verdict;$('lead').textContent=c.lead||'';for(const b of $('views').children){b.setAttribute('aria-checked',b.dataset.v==v);b.tabIndex=b.dataset.v==v?0:-1}
+ {const d=$('numbers').firstElementChild,[x,k,how]=c.first||SHEET.numbers[0];put(d.children[0],k);put(d.children[1],x);d.className=how||''}      // a fall stands beside the way that it goes in such a world
  $('tags').hidden=v!='build';if(!mine){el=v=='build'?.62:.28;az=v=='build'?B.front+Math.PI-.5:-.92}if(byHand&&!still){run=true;label()}}
 function one(k){only=k;if(k!=null)t=STILL+k*TURN;if(k!=null&&!run&&!still){run=true;label()}}      // stay with one servo
+const apart=P=>{const D=25;                // the numbers of 18 servos on a small screen: none covers another
+ for(let n=0;n<24;n++){let moved=false;for(let i=1;i<P.length;i++)for(let j=0;j<i;j++){let x=P[i][0]-P[j][0],y=P[i][1]-P[j][1],l=Math.hypot(x,y);if(l>=D)continue;if(l<.5){x=Math.cos(i);y=Math.sin(i);l=1}const k=(D-Math.min(l,D))/2/l+.002;P[i][0]+=x*k;P[i][1]+=y*k;P[j][0]-=x*k;P[j][1]-=y*k;moved=true}if(!moved)break}return P};
 function tell_(){                          // the words of the build view, and the numbers on the servos
- const k=servoAt(),j=B.joints[k],[b,s]=$('servo').children;put(b,j?String(k):'');if(s.dataset.k!=k){s.dataset.k=k;const x=document.createElement('small');x.textContent=j?`turns ${Math.abs(j.deg)} degrees: ${j.say}`:B.still;s.replaceChildren(j?j.n:'All in the middle',x)}
- put($('dist'),Math.round(Math.abs(bend()))+'°');const T=$('tags').children;B.joints.forEach((j,i)=>{const[x,y]=onto(j.at),e=T[i];e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;e.setAttribute('aria-pressed',i==k)});const[x,y]=onto(frontAt(.95)),e=T[B.joints.length];e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`}
+ const k=servoAt(),j=B.joints[k],[b,s]=$('servo').children;put(b,j?String(k):'');if(s.dataset.k!=k){s.dataset.k=k;const x=document.createElement('small');x.textContent=j?`turns ${Math.abs(j.deg)} degrees: ${j.say}${j.mid?'. '+j.mid:''}`:B.still;s.replaceChildren(j?j.n:'All in the middle',x)}
+ put($('dist'),Math.round(Math.abs(bend()))+'°');const T=$('tags').children,at_=apart(B.joints.map(j=>onto(j.at)));B.joints.forEach((j,i)=>{const[x,y]=at_[i],e=T[i];e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;e.setAttribute('aria-pressed',i==k)});const[x,y]=onto(frontAt(.95)),e=T[B.joints.length];e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`}
 if(SHEET){
  const E=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
  document.body.classList.add('sheet',SHEET.tone);$('sheet').hidden=false;$('title').textContent=DATA.title;$('note').before($('bar'));
@@ -174,7 +177,7 @@ if(SHEET){
  {const f=$('fix'),[ul,p]=f.querySelector('div').children;for(const x of SHEET.fixes)ul.append(E('li',x));p.textContent=SHEET.more;f.firstElementChild.textContent=SHEET.ask;addEventListener('pointerdown',e=>{if(f.open&&!f.contains(e.target))f.open=false})}
  {const[a,b]=$('note').children;a.textContent=SHEET.note;b.append('Squares of 10 cm. Made with ');const l=E('a','itwalks');l.href='https://github.com/abdumutalipabay0/itwalks';b.append(l)}
  clips.walk={f:R[0].f,n:R[0].n,scale:R[0].scale,label:SHEET.fall?'As designed':'Walk',lead:SHEET.lead};
- if(SHEET.fall){const f=i16(SHEET.fall.frames);clips.fall={f,n:f.length/(R[0].nb*7),scale:SHEET.fall.scale,label:SHEET.fall.label,lead:SHEET.fall.lead,from:Math.max(0,SHEET.fall.at-3)}}
+ if(SHEET.fall){const f=i16(SHEET.fall.frames);clips.fall={f,n:f.length/(R[0].nb*7),scale:SHEET.fall.scale,label:SHEET.fall.label,lead:SHEET.fall.lead,first:SHEET.fall.first,from:Math.max(0,SHEET.fall.at-3)}}
  if(B){clips.build={n:Math.round((STILL+TURN*B.joints.length)*fps)+1,label:'Build',head:B.head,lead:B.lead};B.joints.forEach((j,i)=>{const b=E('button',i);b.setAttribute('aria-label',`Servo ${i}, ${j.n}`);b.onclick=()=>one(only===i?null:i);$('tags').append(b)});$('tags').append(E('i','front'))}
  for(const v in clips){const b=E('button',clips[v].label);b.dataset.v=v;b.setAttribute('role','radio');b.onclick=()=>show(v,true);$('views').append(b)}
  $('views').onkeydown=e=>{const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(!d)return;e.preventDefault();e.stopPropagation();const l=Object.keys(clips),v=l[(l.indexOf(mode)+d+l.length)%l.length];show(v,true);$('views').querySelector(`[data-v=${v}]`).focus()};

@@ -251,7 +251,8 @@ class Files(unittest.TestCase):
             self.assertIn("no speed for 8 of 8", " ".join(r.notes))
             r = w.load_robot(urdf(t, speed="3"), servo_name="MG996R")
             self.assertEqual(set(r.speed), {w.SERVOS["MG996R"]["speed"]})
-            self.assertIn("weight stays", " ".join(r.notes))
+            self.assertAlmostEqual(r.mass, 1.4, places=6)                                # the weight stays as in the file,
+            self.assertEqual(r.notes, [])                                                # and legs of 100 g can hold a knee servo of 55 g: nothing to say
 
     def test_motors_without_names_and_motors_that_only_pull(self):
         leg = lambda i, x, y: f'<body pos="{x} {y} 0"><joint name="joint{i}" axis="0 1 0" range="-60 60"/><geom type="capsule" fromto="0 0 0 0 0 -.15" size=".01"/></body>'
