@@ -6,7 +6,6 @@
 """itwalks: describe a robot, and it learns to walk.  https://github.com/abdumutalipabay0/itwalks  (MIT)"""
 from __future__ import annotations
 
-import _thread
 import argparse
 import base64
 import contextlib
@@ -4710,7 +4709,7 @@ class Outside:
         while (x := me()) is not None:
             if x.since and time.monotonic() - x.since > PATIENCE:
                 x.since, x.late = None, True
-                signal.pthread_kill(threading.main_thread().ident, signal.SIGINT) if hasattr(signal, "pthread_kill") else _thread.interrupt_main()
+                signal.pthread_kill(threading.main_thread().ident, signal.SIGINT) if hasattr(signal, "pthread_kill") else signal.raise_signal(signal.SIGINT)       # Windows: this one also ends a time.sleep
             del x
             time.sleep(.25)
 

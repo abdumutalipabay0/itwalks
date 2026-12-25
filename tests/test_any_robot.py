@@ -547,7 +547,7 @@ class Answer(unittest.TestCase):
             self.assertIn(f["seconds"], [round(float(x), 2) for x in H["seconds"][fell]])              # the same world falls at the same moment again
             self.assertEqual(f["states"].shape[1], 1 + f["sim_robot"].model.nq + f["sim_robot"].model.nv)
             self.assertAlmostEqual(len(f["states"]) * .005, min(10, f["seconds"] + 1.5), delta=.03)
-            k = int(f["seconds"] / .005)                                                                # the moment is rounded to 0.01 s, that is two states
+            k = round(f["seconds"] / .005)                                                              # upright until here; the next step, four states, ends below the limit
             end = f["states"][k:k + 4]
             up = 1 - 2 * (end[:, 1 + r.fq + 4] ** 2 + end[:, 1 + r.fq + 5] ** 2)
             self.assertTrue(((up < .55) | (end[:, 1 + r.fq + 2] + r.lift < .5 * r.height)).any(), (up, end[:, 1 + r.fq + 2], r.height))
