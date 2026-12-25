@@ -366,17 +366,19 @@ class Lists(unittest.TestCase):
 class Walk(unittest.TestCase):
     def test_a_foreign_body_from_file_to_board(self):
         with tempfile.TemporaryDirectory() as t:
-            args = ("walk", stranger(t), "--servo", "MG90S", "--walks", "300", "--once", "--threads", "2", "--no-video", "--no-steer", "-o", f"{t}/out")
+            Path(t, "boxdog").mkdir()                       # a robot.xml is called like its folder
+            args = ("walk", stranger(f"{t}/boxdog"), "--servo", "MG90S", "--walks", "300", "--once", "--threads", "2", "--no-video", "--no-steer", "-o", f"{t}/out")
             code, out, err = run(*args)
             self.assertIn(code, (0, 1), err)
             self.assertIn("Board program: ", out)
             self.assertIn("pins of an Uno, Nano, Mega, ESP32 or Pico", out)
             self.assertIn("--board pca9685", out)
-            ino = Path(t, "out/arduino/robot/robot.ino").read_text(encoding="utf-8")
+            ino = Path(t, "out/arduino/boxdog/boxdog.ino").read_text(encoding="utf-8")
             self.assertIn("PINS[]", ino)
-            self.assertIn("arduino/robot/robot.ino", Path(t, "out/report.md").read_text(encoding="utf-8"))
+            self.assertIn("arduino/boxdog/boxdog.ino", Path(t, "out/report.md").read_text(encoding="utf-8"))
             self.assertNotIn("PCA9685", Path(t, "out/parts.md").read_text(encoding="utf-8"))
-            r, g = w.Robot(f"{t}/robot.xml", "flat", "MG90S"), json.loads(Path(t, "out/gait.json").read_text(encoding="utf-8"))
+            r, g = w.Robot(f"{t}/boxdog/robot.xml", "flat", "MG90S"), json.loads(Path(t, "out/gait.json").read_text(encoding="utf-8"))
+            r.name = "boxdog"
             self.assertEqual(w.sketch(r, g, "pins"), ino)
 
 

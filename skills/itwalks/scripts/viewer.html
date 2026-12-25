@@ -151,7 +151,7 @@ const servoAt=()=>only!=null?only:t<STILL?-1:Math.min(B.joints.length-1,Math.flo
 const about=(ax,a)=>{const s=Math.sin(a/2);return[Math.cos(a/2),ax[0]*s,ax[1]*s,ax[2]*s]};
 function hang(){                           // the robot in the air, every servo in the middle, one of them turning
  const k=servoAt(),j=k<0?null:B.joints[k],M=B.pose.map(q=>TR(q.slice(0,3),q.slice(3)));if(!j)return M;
- const q=about(j.axis,bend()*Math.PI/180),T=TR([0,0,0],q),o=j.at,r=[0,1,2].map(i=>o[i]-T[i]*o[0]-T[4+i]*o[1]-T[8+i]*o[2]),X=TR(r,q);for(const b of j.b)M[b]=mul(X,M[b]);return M}
+ for(const f of j.turns||[j]){const q=about(f.axis,bend()*(f.k??1)*Math.PI/180),T=TR([0,0,0],q),o=f.at,r=[0,1,2].map(i=>o[i]-T[i]*o[0]-T[4+i]*o[1]-T[8+i]*o[2]),X=TR(r,q);for(const b of f.b)M[b]=mul(X,M[b])}return M}
 const tint=a=>{if(mode!='build'||sim)return a.c;const k=servoAt();if(k>=0&&B.joints[k].b.includes(a.b))return[.95,.38,.17];const l=.3*a.c[0]+.6*a.c[1]+.1*a.c[2];return[0,1,2].map(i=>.6+.3*l+.05*(a.c[i]-l))};
 const ARROW=B&&(a=>vao(a.flatMap(p=>[p[0],p[1],0,0,0,1])))([[-.6,1],[-.6,.45],[.6,0],[.6,0],[-.6,.45],[0,0],[-.6,-1],[.6,0],[-.6,-.45],[.6,0],[0,0],[-.6,-.45]]),ROD=B&&vao(shape(5,[.008*DATA.size,.17*DATA.size]));
 const frontAt=k=>{const p=B.pose[R[0].root];return[p[0]+k*DATA.size*Math.cos(B.front),p[1]+k*DATA.size*Math.sin(B.front),p[2]]};

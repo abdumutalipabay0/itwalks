@@ -395,6 +395,88 @@ class OwnContacts(unittest.TestCase):
             self.assertEqual(w.drawn_into(r, [r.home]), [], name)
 
 
+class Linkage(unittest.TestCase):
+    """Plain r5: 4 motors, and 4 pins that follow through `<equality><joint/>`. `walk` gave it 8 servos and trained a robot that nobody had drawn."""
+
+    @staticmethod
+    def parallel():
+        """The dog of boxes, in every leg a rod beside the thigh that goes with the hip, and a foot that a second rod keeps level."""
+        xml, ties = box_dog(), ""
+        for n, (x, y) in {"FL": (.05, .06), "FR": (.05, -.06), "RL": (-.05, .06), "RR": (-.05, -.06)}.items():
+            xml = xml.replace(f'<body name="{n}_thigh"', f'<body name="{n}_rod" pos="{x - .012} {y} 0"><joint name="{n}_pin" axis="0 1 0" range="-70 70"/><geom type="box" pos="0 0 -.03" size=".012 .003 .03" mass=".002" contype="0" conaffinity="0"/></body>'
+                              f'<body name="{n}_thigh"')
+            ties += f'<joint joint1="{n}_pin" joint2="{n}_hip" polycoef="0 1 0 0 0"/><joint joint1="{n}_flat" joint2="{n}_knee" polycoef="0 -1 0 0 0"/>'
+            old = '<geom type="sphere" pos="0 0 -.05" size=".008" mass=".002" contype="1" conaffinity="2"/>'
+            a = xml.index(old, xml.index(f'name="{n}_shin"'))
+            xml = xml[:a] + f'<body name="{n}_foot" pos="0 0 -.05"><joint name="{n}_flat" axis="0 1 0" range="-70 70"/><geom type="box" pos=".01 0 -.004" size=".02 .008 .004" mass=".002" contype="1" conaffinity="2"/></body>' + xml[a + len(old):]
+        return xml.replace("<actuator>", f"<equality>{ties}</equality><actuator>")
+
+    def test_only_a_motor_makes_a_servo(self):
+        with tempfile.TemporaryDirectory() as t:
+            xml = Path(t, "q.xml")
+            xml.write_text(self.parallel())
+            for foreign in (False, True):
+                r = w.Robot(str(xml), "flat", "MG90S", foreign=foreign)
+                self.assertEqual(r.names, [f"{n}_{j}" for n in ("FL", "FR", "RL", "RR") for j in ("hip", "knee")])
+                self.assertIn("8 joints have no motor and get no servo: FL_pin follows FL_hip", r.notes[0])
+                self.assertEqual(len(r.feet), 4)
+                self.assertEqual(w.drawn_into(r, [r.home]), [])                       # rod and thigh overlap as drawn, and they are one leg
+            urdf = Path(t, "m.urdf")                                                  # no motors in the file: every hinge is a servo, except those that mimic
+            link = lambda n: f'<link name="{n}"><inertial><mass value=".05"/><inertia ixx="1e-4" iyy="1e-4" izz="1e-4" ixy="0" ixz="0" iyz="0"/></inertial><collision><origin xyz="0 0 -.02"/><geometry><box size=".01 .01 .04"/></geometry></collision></link>'
+            hinge = lambda n, a, b, more="": f'<joint name="{n}" type="revolute"><parent link="{a}"/><child link="{b}"/><origin xyz="0 0 -.04"/><axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="1" velocity="5"/>{more}</joint>'
+            mimic = '<mimic joint="one" multiplier="-1"/>'
+            urdf.write_text(f'<robot name="m">{link("a")}{link("b")}{link("c")}{hinge("one", "a", "b")}{hinge("two", "b", "c", mimic)}</robot>')
+            self.assertEqual(w.Robot(str(urdf), "flat", "MG90S").names, ["one"])
+
+    def test_what_follows_follows_everywhere(self):
+        """The simulation pulls the rods along by itself; sums without it have to do the same."""
+        with tempfile.TemporaryDirectory() as t:
+            xml = Path(t, "q.xml")
+            xml.write_text(self.parallel())
+            r = w.Robot(str(xml), "flat", "MG90S")
+            m, d = r.model, base.mujoco.MjData(r.model)
+
+            def pose(angles):
+                q = r.home.copy()
+                q[r.qadr] = angles
+                d.qpos[:] = w.linked(m, q)
+                base.mujoco.mj_forward(m, d)
+                return d.xpos.copy(), d.xmat.reshape(-1, 3, 3).copy()
+            X0, R0 = pose(r.home[r.qadr])
+            b, p, _ = r.feet[0]
+            v = R0[b].T @ (p - X0[b])
+            for i in range(r.nu):                                                     # the Jacobian of a foot against differences
+                P = [(lambda X, R: X[b] + R[b] @ v)(*pose(r.home[r.qadr] + e * np.eye(r.nu)[i])) for e in (1e-5, -1e-5)]
+                np.testing.assert_allclose((P[0] - P[1]) / 2e-5, r.jac[0][:, i], atol=1e-6)
+            built = w.build_view(r)                                                   # the page turns parts by itself: against MuJoCo
+            for i, j in enumerate(built["joints"]):
+                X, th = np.array(built["pose"])[:, :3], math.radians(j["deg"])
+                for x in j["turns"]:
+                    q, R = np.zeros(4), np.zeros(9)
+                    base.mujoco.mju_axisAngle2Quat(q, np.array(x["axis"], float), th * x["k"])
+                    base.mujoco.mju_quat2Mat(R, q)
+                    X[x["b"]] = (X[x["b"]] - x["at"]) @ R.reshape(3, 3).T + x["at"]
+                Y = pose(w.middles(r) + th * np.eye(r.nu)[i])[0]
+                np.testing.assert_allclose(X[1:] - X[r.root], Y[1:] - Y[r.root], atol=1e-4)
+
+    def test_walk_teaches_the_robot_that_was_drawn(self):
+        with tempfile.TemporaryDirectory() as t, small():
+            xml = Path(t, "q.xml")
+            xml.write_text(self.parallel())
+            code, out, err = run("walk", str(xml), "--servo", "MG90S", "--walks", "300", "--once", "--no-steer", "--no-video", "--threads", "1", "-o", f"{t}/o")
+            self.assertIn(code, (0, 1), err)
+            self.assertIn("8 servos", out)
+            left = Path(t, "o")
+            self.assertIn("<equality>", (left / "robot.xml").read_text())
+            st = np.load(left / "states.npz")["states"]
+            r = w.Robot(str(xml), "flat", "MG90S")
+            a = lambda n: st[:, 1 + r.model.jnt_qposadr[r.model.joint(n).id]]
+            for x in (a("FL_flat") + a("FL_knee"), a("FL_pin") - a("FL_hip")):        # rad. A step may push a rod out of place for a moment, as in the author's own file
+                self.assertLess(np.median(np.abs(x)), .02)
+                self.assertLess(np.abs(x).max(), .2)
+            self.assertNotIn("_fall", json.loads((left / "result.json").read_text()))
+
+
 class Answer(unittest.TestCase):
     def test_the_verdict_comes_first(self):
         """r6 cut the output with sed and never saw the verdict of its last three runs: it stood in line 21."""

@@ -591,7 +591,7 @@ def import_spec(path, sv, facts=None):
         s.delete(g)
     if facts is not None:
         facts.update(probe=probe, notes=neutral(s, probe, root))
-    act, notes, doubts, one_way = {}, [], [], []
+    act, notes, doubts, one_way, idle = {}, [], [], [], []
     for i, a in enumerate(list(s.actuators)):            # by place: they need not have names
         if probe.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT:
             lim = 0.0
@@ -612,13 +612,15 @@ def import_spec(path, sv, facts=None):
     for x in [x for x in [*s.textures, *s.materials, *s.sites] if x.name in ours]:
         s.delete(x)
     meta = {}
+    led = {e.name1: e.name2 for e in s.equalities if e.type == mujoco.mjtEq.mjEQ_JOINT and e.name1 and e.name2}         # a rod of a parallel link, `mimic` in a URDF: they follow
     for k in list(s.keys):
         s.delete(k)
     for j in range(probe.njnt):
         if probe.jnt_type[j] != mujoco.mjtJoint.mjJNT_HINGE:
             continue
         lim = act.get(j, 0)
-        if act and j not in act:                             # a hinge without a motor stays one: a pin of a linkage, say
+        if j not in act if act else probe.joint(j).name in led:             # a hinge without a motor stays one: a pin of a linkage, say
+            idle.append(probe.joint(j).name)
             continue
         if probe.jnt_actfrclimited[j]:
             lim = abs(probe.jnt_actfrcrange[j]).max()
@@ -634,6 +636,10 @@ def import_spec(path, sv, facts=None):
                 meta[probe.joint(j).name]["speed"] = float(np.clip(lim / damp, 1, 60))
     if not meta:
         raise Problem(f"{path}: no torque limits in the file. Say which servo it uses, e.g. --servo STS3215")
+    if idle:
+        after, free = [f"{n} follows {led[n]}" for n in idle if n in led], [n for n in idle if n not in led]
+        some = lambda x: ", ".join(x[:4]) + (", ..." if len(x) > 4 else "")
+        notes.append(f"{len(idle)} joint{'s have' if len(idle) > 1 else ' has'} no motor and get{'s' * (len(idle) == 1)} no servo: {some(after + [n + ' turns freely' for n in free])}.")
     lost = [k for k in each or {} if not any(k == n or fnmatch.fnmatchcase(n, k) for n in meta)]
     if lost:
         raise Problem(f"--servos names {', '.join(lost)}, but the file has no such joint. It has {', '.join(meta)}")
@@ -765,6 +771,39 @@ def neutral(s, probe, root):
     return notes
 
 
+def coupled(m):
+    """Joints that follow another one through the file (`<equality><joint/>`, `mimic`), leaders first: (follower, leader, polynomial). MuJoCo pulls them along while it
+    simulates; whoever sets angles without it has to do the same, see `linked` and `chained`."""
+    known, out = set(m.actuator_trnid[:, 0].tolist()), []
+
+    def way(a, b, c):                                        # written the other way round: the motor sits on the first one
+        return (b, a, np.array([-c[0] / c[1], 1 / c[1], 0, 0, 0])) if a in known and b not in known and c[1] and not c[2:].any() else (a, b, c)
+    todo = [way(int(m.eq_obj1id[e]), int(m.eq_obj2id[e]), m.eq_data[e, :5]) for e in range(m.neq) if m.eq_type[e] == mujoco.mjtEq.mjEQ_JOINT and m.eq_active0[e] and m.eq_obj2id[e] >= 0]
+    todo = [x for x in todo if x[0] not in known]
+    while todo:
+        x = next((x for x in todo if x[1] in known), todo[0])
+        todo.remove(x)
+        known.add(x[0])
+        out.append(x)
+    return out
+
+
+def linked(m, q):
+    """Joint angles (the last axis like qpos) with every joint that follows another one where that one takes it. Changes q and returns it."""
+    for a, b, c in coupled(m):
+        a, b = m.jnt_qposadr[a], m.jnt_qposadr[b]
+        q[..., a] = m.qpos0[a] + np.polynomial.polynomial.polyval(q[..., b] - m.qpos0[b], c)
+    return q
+
+
+def chained(m, J, q):
+    """A Jacobian (the last axis like qvel) in which a joint also moves what follows it. Changes J and returns it."""
+    for a, b, c in reversed(coupled(m)):
+        x = q[m.jnt_qposadr[b]] - m.qpos0[m.jnt_qposadr[b]]
+        J[..., m.jnt_dofadr[b]] += J[..., m.jnt_dofadr[a]] * (c[1:] @ (np.arange(1, 5) * x ** np.arange(4)))
+    return J
+
+
 class Robot:
     """A compiled robot, its standing pose, and what is known about its joints."""
 
@@ -859,6 +898,7 @@ class Robot:
         q = m.qpos0.copy()
         for n, v in home.items():
             q[m.jnt_qposadr[m.joint(n).id]] = v
+        linked(m, q)
         q[self.fq:self.fq + 2] = 0
         q[self.fq + 2] = 5
         d.qpos[:] = q
@@ -1075,8 +1115,8 @@ class Robot:
             self.axis_world = d.xaxis[self.joint].copy()
             Jr = np.zeros((3, m.nv))
             mujoco.mj_jac(m, d, J, Jr, p, b)
-            self.jac.append(J[:, self.dadr])
-            self.jacr.append(Jr[:, self.dadr])
+            self.jac.append(chained(m, J, d.qpos)[:, self.dadr])
+            self.jacr.append(chained(m, Jr, d.qpos)[:, self.dadr])
 
     @staticmethod
     def _under(m, c, b):
@@ -1663,6 +1703,7 @@ class Trial:
             W, stiff = worlds(r, m, rng, k), np.ones(m) if easy else 8 / rng.uniform(8 - 3 * much, 8 + 2 * much, m)
             st = np.tile(r.start_state(), (m, 1))
             st[:, 1 + r.qadr] += rng.normal(0, EXAM["tilt"], (m, r.nu)) * k
+            linked(r.model, st[:, 1:1 + r.model.nq])
             if sim is self.floor:
                 st[:, 1 + r.fq] += rng.uniform(-4, -1, m)
                 st[:, 2 + r.fq] += rng.uniform(-1.5, 1.5, m)
@@ -1706,6 +1747,7 @@ class Trial:
             st = np.tile(r.start_state(), (P * m, 1))
             if tilt:
                 st[:, 1 + r.qadr] += rng.normal(0, tilt, (P * m, r.nu))
+                linked(r.model, st[:, 1:1 + r.model.nq])
             M = sim.run({a: np.repeat(b, m, 0) for a, b in G_.items()}, seconds, W * P, starts=st,
                         latency=np.tile(np.arange(m) % 3, P), rng=rng,
                         drive=None if drive is None else drive[:, :, mine].reshape(len(drive), P * m, 4),
@@ -1978,12 +2020,13 @@ def steer_basis(robot, gait):
     mujoco.mj_forward(m, d)
     local = [d.xmat[b].reshape(3, 3).T @ (p - d.xpos[b]) for b, p, _ in robot.feet]
     d.qpos[robot.qadr] = np.clip(robot.home[robot.qadr] + np.array(gait["off"]), *robot.range.T)
+    linked(m, d.qpos)
     mujoco.mj_forward(m, d)
     J, P = np.zeros((nf, 3, nu)), np.zeros((nf, 3))
     for i, ((b, _, _), v) in enumerate(zip(robot.feet, local)):
         at, lin = d.xpos[b] + d.xmat[b].reshape(3, 3) @ v, np.zeros((3, m.nv))
         mujoco.mj_jac(m, d, lin, None, at, b)
-        J[i] = lin[:, robot.dadr]
+        J[i] = chained(m, lin, d.qpos)[:, robot.dadr]
         P[i] = at - d.subtree_com[robot.root]
     P /= max(np.abs(P[:, :2]).max(), 1e-6)
     own = np.abs(J).max(1) > 1e-6
@@ -4168,6 +4211,7 @@ def build_view(robot):
     m, d = robot.model, mujoco.MjData(robot.model)
     d.qpos[:] = robot.home
     d.qpos[robot.qadr] = middles(robot)
+    linked(m, d.qpos)
     d.qpos[robot.fq:robot.fq + 2] = 0
     mujoco.mj_forward(m, d)
     solid = [g for g in range(m.ngeom) if m.geom_bodyid[g] and m.geom_rgba[g, 3]]
@@ -4176,10 +4220,16 @@ def build_view(robot):
     d.xanchor[:, 2] += .3 * big - low
     front = d.xmat[robot.root].reshape(3, 3)[:, 0]
     joints = []
+    turn = lambda j: dict(axis=d.xaxis[j].round(5).tolist(), at=d.xanchor[j].round(5).tolist(), b=[b for b in range(1, m.nbody) if b == m.jnt_bodyid[j] or robot._under(m, b, m.jnt_bodyid[j])])
     for i, (j, (deg, says)) in enumerate(zip(robot.joint, joint_ways(robot))):
-        own = m.jnt_bodyid[j]
-        joints.append(dict(n=robot.names[i], say=says, deg=int(deg), axis=d.xaxis[j].round(5).tolist(), at=d.xanchor[j].round(5).tolist(),
-                           b=[b for b in range(1, m.nbody) if b == own or robot._under(m, b, own)]))
+        joints.append(dict(n=robot.names[i], say=says, deg=int(deg), **turn(j)))
+        ways = {int(j): 1.0}                                 # the rods of a parallel link go along, each by its own share
+        for a, b, c in coupled(m):
+            if b in ways:
+                ways[a] = ways[b] * float(c[1])
+        if len(ways) > 1:                                    # the far ones first: then every axis is still where it is written
+            joints[-1]["turns"] = [dict(turn(k), k=round(x, 4)) for k, x in sorted(ways.items(), key=lambda kv: -robot._depth(m, m.jnt_bodyid[kv[0]]))]
+            joints[-1]["b"] = sorted({b for x in joints[-1]["turns"] for b in x["b"]})
     return dict(head="Screw the horns on like this", still=f"servo 0 to {robot.nu - 1}, in the order of the program",
                 lead="Every servo stands in the middle of its travel. Then one after the other turns. Hold yours in the air: it should do the same.",
                 pose=np.concatenate([d.xpos, d.xquat], 1).round(5).tolist(), joints=joints, front=round(math.atan2(front[1], front[0]), 5), mid=round(.3 * big + .45 * robot.height, 4))
@@ -4584,6 +4634,7 @@ def hard(walker, sim, n, rng, strength=None, models=None, stick=None, seconds=No
     E, r = EXAM, sim.r
     st = np.tile(r.start_state(), (n, 1))
     st[:, 1 + r.qadr] += rng.normal(0, E["tilt"], (n, r.nu))
+    linked(r.model, st[:, 1:1 + r.model.nq])
     if str(r.terrain).startswith("bumps"):
         st[:, 1 + r.fq] += rng.uniform(-4, -2, n)
         st[:, 2 + r.fq] += rng.uniform(-1, 1, n)
@@ -4692,6 +4743,9 @@ def drawn_into(robot, poses):
             b = up(b)
         return b if b != weld(robot.root) else 0
     leg = {b: 0 if b == weld(robot.root) else limb(b) for b in set(at.values())}
+    for a, b in [(m.jnt_bodyid[x], m.jnt_bodyid[y]) for x, y, _ in coupled(m)] + [(m.eq_obj1id[e], m.eq_obj2id[e]) for e in range(m.neq) if m.eq_type[e] != mujoco.mjtEq.mjEQ_JOINT and m.eq_objtype[e] == mujoco.mjtObj.mjOBJ_BODY]:
+        a, b = limb(weld(a)), limb(weld(b))                  # rods of one linkage are one leg: they meet at pins
+        leg.update({k: b for k, x in leg.items() if a and b and x == a})
     d.qpos[:] = robot.home
     mujoco.mj_forward(m, d)
     hinge = {b: d.xanchor[m.body_jntadr[b]].copy() for b in set(at.values()) | set(map(up, at.values())) if m.body_jntnum[b]}
@@ -4737,12 +4791,12 @@ def fold(robot, pose):
     """From standing down until the trunk lies on the floor, feet staying under their places as well as the legs allow.
     Returns the joint poses on the way (first: standing), and whether the trunk got there."""
     m, d, q = robot.model, mujoco.MjData(robot.model), robot.home.copy()
-    d.qpos[:] = q
+    d.qpos[:] = linked(m, q)
     mujoco.mj_forward(m, d)
     local = [d.xmat[b].reshape(3, 3).T @ (p - d.xpos[b]) for b, p, _ in robot.feet]
     q[robot.qadr] = pose
     where = lambda i: d.xpos[robot.feet[i][0]] + d.xmat[robot.feet[i][0]].reshape(3, 3) @ local[i]
-    d.qpos[:] = q
+    d.qpos[:] = linked(m, q)
     mujoco.mj_forward(m, d)
     P0 = np.array([where(i) for i in range(len(robot.feet))])
     trunk = [g for g in range(m.ngeom) if m.geom_bodyid[g] == robot.root]
@@ -4755,7 +4809,7 @@ def fold(robot, pose):
     for step in range(1, n + 1 if drop > .002 else 1):
         for i, (b, _, _) in enumerate(robot.feet):
             for _ in range(20):
-                d.qpos[:] = q
+                d.qpos[:] = linked(m, q)
                 mujoco.mj_kinematics(m, d)
                 mujoco.mj_comPos(m, d)
                 p = where(i)
@@ -4764,13 +4818,13 @@ def fold(robot, pose):
                     break
                 J = np.zeros((3, m.nv))
                 mujoco.mj_jac(m, d, J, None, p, b)
-                J = J[:, robot.dadr] * moves[i]
+                J = chained(m, J, q)[:, robot.dadr] * moves[i]
                 up = J[2] / (J[2] @ J[2] + 1e-6)                    # height first, then sideways with what freedom is left
                 rest = J[:2] @ (np.eye(robot.nu) - np.outer(up, J[2]))
                 dq = up * e[2]
                 dq = dq + (np.eye(robot.nu) - np.outer(up, J[2])) @ rest.T @ np.linalg.solve(rest @ rest.T + 1e-5 * np.eye(2), e[:2] - J[:2] @ dq)
                 q[robot.qadr] = np.clip(q[robot.qadr] + np.clip(dq, -.2, .2), *robot.range.T)
-        d.qpos[:] = q
+        d.qpos[:] = linked(m, q)
         mujoco.mj_forward(m, d)
         short = max(abs(P0[i][2] + drop * step / n - where(i)[2]) for i in range(len(robot.feet)))
         if short > .02 * robot.height + .002 or min(lowest(m, d, g) for g in robot.solid) < floor + drop * step / n - .006:
@@ -4791,7 +4845,7 @@ def on_floor(robot, pose):
     """How high the robot's frame is when its joints stand like this and its lowest point is on the floor, m."""
     d, q = mujoco.MjData(robot.model), robot.home.copy()
     q[robot.qadr] = pose
-    d.qpos[:] = q
+    d.qpos[:] = linked(robot.model, q)
     mujoco.mj_forward(robot.model, d)
     return q[robot.fq + 2] + .001 - min(lowest(robot.model, d, g) for g in robot.solid)
 
@@ -4804,6 +4858,7 @@ def stand(robot, sim, pose, rng):
         """U: joint targets over time. Every floor at full and at reduced strength, n worlds each."""
         tall, h = on_floor(robot, U[-1]) + robot.lift, r.home.copy()
         h[r.qadr], h[r.fq + 2] = U[0], on_floor(robot, U[0])
+        linked(r.model, h)
         W = []
         for mu in floors:
             for s in (1.0, E["weak"]):
@@ -5621,6 +5676,7 @@ def joint_ways(robot):
     m, d, mid = robot.model, mujoco.MjData(robot.model), middles(robot)
     d.qpos[:] = robot.home
     d.qpos[robot.qadr] = mid
+    linked(m, d.qpos)
     mujoco.mj_kinematics(m, d)
     R = d.xmat[robot.root].reshape(3, 3)                    # words are the robot's own: its front, its left
     out = []
@@ -6171,6 +6227,12 @@ def servo_asked(a):
     return servo_from_text(a.servo) if a.servo else None
 
 
+def call_it(robot, path):
+    """A robot.xml of somebody else is called like its folder: that says more than "robot"."""
+    if robot.name == "robot" and Path(path).is_file():
+        robot.name = re.sub(r"[^\w-]+", "-", Path(path).resolve().parent.name).strip("-") or robot.name
+
+
 def stance(robot):
     """How it stands, if not as drawn: whoever builds it compares the two."""
     out = []
@@ -6253,8 +6315,7 @@ def cmd_walk(a):
     weighed(r)
     if r.tested:
         print(r.tested)
-    if r.name == "robot" and Path(a.robot).is_file():
-        r.name = re.sub(r"[^\w-]+", "-", Path(a.robot).resolve().parent.name).strip("-") or r.name            # as in `exam`: the folder says more than "robot"
+    call_it(r, a.robot)
     if a.power:                                      # it practises with the volts that are left; the exam then counts with the amps of the walk that was found
         r.supply = a.power                           # until then as in `quick_power`: servos in the middle of what trained walks asked of them
         first, r.fed = feeding(r, a.power, 0.0 if r.amps is None else float((r.amps * (r.idle + (1 - r.idle) * sum(QUICK["walk"]) / 2)).sum()))
@@ -6331,6 +6392,7 @@ def cmd_walk(a):
 
 def cmd_check(a):
     r = load_robot(a.robot, a.terrain, servo_asked(a), a.servo_test)
+    call_it(r, a.robot)
     if r.tested:
         print(r.tested)
     png = Path(a.out or f"{r.name}-check.png")
@@ -6353,9 +6415,10 @@ def cmd_check(a):
     into = drawn_into(r, [r.home])
     if into:
         notes.append(drawn_into_says(into) + ".")
-    far = [n for n, x, h in zip(r.names, r.range, r.home[r.qadr]) if not r.servos[n].get("bus") and r.servos[n]["name"] != "from model" and np.abs([*x, h]).max() > math.radians(91)]
+    own = isinstance(r.source, dict)                         # somebody else's file may put 0 anywhere: there the middle of the servo is the middle of the range
+    far = [n for n, x, h in zip(r.names, r.range, r.home[r.qadr]) if not r.servos[n].get("bus") and r.servos[n]["name"] != "from model" and (np.abs([*x, h]).max() if own else np.ptp(x) / 2) > math.radians(91)]
     if far:
-        notes.append(f"{far[0]} may turn more than 90 degrees from its middle. An ordinary PWM servo cannot: the sketch stops it there. Keep `range` within -90 to 90.")
+        notes.append(f"{far[0]} may turn more than 90 degrees from its middle. An ordinary PWM servo cannot: the sketch stops it there. " + ("Keep `range` within -90 to 90." if own else "Give it a range of 180 degrees in all, or less."))
     if max(r.size, r.height) > 3:
         notes.append(f"It is {max(r.size, r.height):.1f} m large. Lengths are in meters: was one of them written in millimeters?")
     if abs(r.com0[1] - r.home[r.fq + 1]) > .05 * r.size:
@@ -7204,7 +7267,7 @@ def cmd_exam(a):
             r = Robot(a.robot, "flat", asked, foreign=True)
         except (ValueError, KeyError) as e:
             raise cannot_read(a.robot, e)
-    r.name = r.name if own or r.name != "robot" else Path(a.robot).resolve().parent.name
+    call_it(r, a.robot)
     weighed(r)
     if len(r.feet) < 2:
         raise Problem("fewer than two feet reach the floor in the standing pose (key `home`, or all joints at 0)")

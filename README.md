@@ -139,7 +139,7 @@ itwalks motors robot.json     find the smallest servo that works
 itwalks race   a-walk b-walk  put several walks in one 3D page
 ```
 
-The robot format is in [SKILL.md](skills/itwalks/SKILL.md), with six [examples](skills/itwalks/robots/).
+The robot format is in [robot-json.md](skills/itwalks/references/robot-json.md), with six [examples](skills/itwalks/robots/).
 
 ## Help wanted
 
