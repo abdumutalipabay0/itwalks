@@ -5,6 +5,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -557,7 +558,11 @@ class Exam(unittest.TestCase):
                 self.assertIn(k, res)
             self.assertEqual(res["needs"], dict(joint_angles=False, motion_sensor=False))
             self.assertEqual((res["disturbed"]["worlds"], res["fell"]), (100, False))
+            k, d = (float(re.search(p, res["own_file"])[1]) for p in (r'forcerange="-[\d.]+ ([\d.]+)"', r'damping="([\d.]+)"'))       # the same motor for the person's own file
+            self.assertAlmostEqual(k, w.SERVOS["MG996R"]["torque"], places=2)
+            self.assertAlmostEqual(k / d, w.SERVOS["MG996R"]["speed"], delta=.1)
             code, out, _ = run("exam", xml, f"{t}/own.py", "--keep-servo", "--threads", "4")
+            self.assertNotIn("forcerange=", out)                 # their own limits count: nothing to put in
             self.assertIn("All faults at once", out)
             self.assertIn("kept: the file's torque limits", out)
 
@@ -1057,6 +1062,69 @@ class Limits(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertIn(word, err)
 
+    def test_the_sum_by_hand(self):
+        """The sum of anybody who asks how many kg cm it needs, done here on paper: 2 kg, half of it on one foot, 9 cm out: 9 kg cm. Eight legs: a quarter."""
+        ask = lambda *a: json.loads(run("limits", *a, "--json", "--threads", "2")[1])
+        got = ask("hexapod", "--servo", "MG996R", "--weight", "2", "--feet", ".09")
+        self.assertEqual({k: got["by_hand"][k] for k in ("foot", "arm", "needs", "servo", "times")}, dict(foot=1, arm=.09, needs=9, servo=9.8, times=1.1))
+        self.assertIn("Aim for 2 to 3 times", " ".join(got["says"]))
+        self.assertEqual(got["weighs"]["servos"], .99)                                        # 18 x 55 g: whoever hoped for 1.5 kg in all sees it
+        self.assertIn("the 18 servos weigh 0.99 kg", " ".join(got["says"]))
+        eight = ask("spider", "--servo", "MG996R", "--weight", "4", "--feet", ".09")["by_hand"]
+        self.assertEqual((eight["foot"], eight["needs"]), (1, 9))
+        self.assertIsNone(ask("biped")["by_hand"])                                            # there balance decides
+        self.assertIsNone(ask("sesame")["by_hand"])                                           # legs like posts have no lever
+
+    def test_a_no_says_what_to_change_and_the_change_holds(self):
+        ask = lambda *a: json.loads(run("limits", *a, "--json", "--threads", "2")[1])
+        args = ("spider12", "--servo", "SG90", "--weight", "0.45")
+        bad = ask(*args, "--feet", "0.085")
+        self.assertEqual(bad["level"], "sinks")
+        change = {(x["change"], x.get("then")): x for x in bad["change"]}
+        feet = change["feet", "doubtful"]["to"]
+        self.assertIn(ask(*args, "--feet", str(feet))["level"], ("doubtful", "race"))         # what it advises comes back better
+        self.assertTrue(change["feet", "race"]["to"] < feet < .085)
+        self.assertLessEqual(change["weight", "race"]["to"], bad["max_kg"]["race"])
+        servo = change["servo", None]
+        self.assertAlmostEqual(servo["to"], 2 * bad["by_hand"]["needs"], delta=.11)
+        for name in servo["names"]:
+            self.assertGreaterEqual(w.moves(w.SERVOS[name]) / w.KG_CM, servo["to"])
+        self.assertEqual(ask("dog", "--servo", "DS3218", "--weight", "2", "--leg", ".14")["change"], [])               # nothing to repair
+
+    def test_several_servos_at_once(self):
+        code, out, err = run("limits", "hexapod12", "--servo", "SG90, MG996R 1,5 kg at 5 cm or DS3218", "--weight", "1.2", "--feet", ".07", "--json", "--threads", "2")
+        self.assertEqual(code, 0, err)
+        rows = json.loads(out)["compare"]
+        self.assertEqual([(x["servo"], x["kg_cm"], x["mass"], x["feet"]) for x in rows], [("SG90", 1.3, 1.2, .07), ("MG996R", 7.5, 1.2, .07), ("DS3218", 17, 1.2, .07)])
+        self.assertEqual([x["times"] for x in rows], sorted(x["times"] for x in rows))
+        alone = json.loads(run("limits", "hexapod12", "--servo", "DS3218", "--weight", "1.2", "--feet", ".07", "--json", "--threads", "2")[1])
+        self.assertEqual((rows[2]["max_kg"], rows[2]["level"], rows[2]["times"]), (alone["max_kg"], alone["level"], alone["by_hand"]["times"]))
+        code, out, _ = run("limits", "spider8", "--servo", "SG90, MG996R", "--threads", "2")
+        self.assertEqual(code, 0)
+        self.assertIn("Not the same robot in every line", out)
+        self.assertEqual(w.servos_asked("SG90,20kg; MG90S vs MG995"), ["SG90", "20kg", "MG90S", "MG995"])
+
+    def test_what_it_carries_and_where_the_file_is_not_read(self):
+        ask = lambda *a: json.loads(run("limits", *a, "--json", "--threads", "2")[1])
+        got = ask("hexapod", "--servo", "MG996R", "--weight", "2", "--feet", ".08", "--carry", ".2")
+        self.assertEqual((got["mass"], got["ours"]), (2.2, []))
+        self.assertIn("2.2kg,8cm+out", got["link"])
+        self.assertIn("middle of the body", " ".join(got["says"]))
+        empty = ask("dog", "--servo", "MG996R")
+        self.assertAlmostEqual(ask("dog", "--servo", "MG996R", "--carry", "1")["mass"], empty["mass"] + 1, places=2)
+        with tempfile.TemporaryDirectory() as t:
+            code, _, err = run("limits", urdf(t), "--servo", "MG996R")
+        self.assertEqual(code, 2)
+        self.assertIn("exam FILE", err)                          # not "say which servo", which was given
+        self.assertIn("nearest built-in body", err)
+
+    def test_the_test_of_one_servo_is_written_out(self):
+        got = json.loads(run("limits", "dog", "--servo", "MG996R", "--json", "--threads", "2")[1])["test_one"]
+        arm, grams = float(re.search(r"at (\d+) cm: it should lift", got)[1]), float(re.search(r"Hang (\d+) g", got)[1])
+        self.assertAlmostEqual(arm * grams / 1000, 9.8, delta=.3)
+        self.assertRegex(got, r"10 minutes.*--servo \"MG996R \d+ g at \d+ cm\"")
+        self.assertIsNone(json.loads(run("limits", "dog", "--servo", re.search(r'--servo "(.*?)"', got)[1], "--json", "--threads", "2")[1])["test_one"])       # and its answer can be given back
+
     def test_quick_power(self):
         r = w.load_robot("dog")
         p = w.quick_power(r, threads=2)
@@ -1291,6 +1359,203 @@ console.log(JSON.stringify(JSON.parse(fs.readFileSync(0, 'utf8')).map(h => readA
         code, _, err = run("limits", "dog", "--power", "12 V battery")
         self.assertEqual(code, 2)
         self.assertIn("not an all-clear", err)
+
+    def test_one_battery_for_each_half(self):
+        ask = lambda *a: json.loads(run("limits", "hexapod", "--servo", "MG996R", "--weight", "2.2", "--power", "3S LiPo 2200 mAh 25C, 6 V 10 A BEC", *a, "--json", "--threads", "2")[1])
+        all_, half = ask(), ask("--count", "9")
+        self.assertEqual((all_["supply"]["count"], half["supply"]["count"]), (18, 9))
+        self.assertAlmostEqual(half["supply"]["walk"]["amps"], all_["power"]["walk"][0] / 2, delta=.05)
+        self.assertEqual(half["power"], all_["power"])           # the robot stays the same, only this supply feeds half of it
+        self.assertLess(half["buy"]["amps"], all_["buy"]["amps"])
+        self.assertIn("hexapod18-9servos", half["link"])
+        self.assertIn("9 of the 18 servos", " ".join(half["says"]))
+        self.assertIn("Only the servos are counted", " ".join(all_["says"]))                  # an "ok" says nothing about a Raspberry Pi on the same wires
+        low, high = half["supply"]["minutes"]
+        self.assertTrue(half["supply"]["most"]["walk"]["minutes"][0] <= low + .5 and high >= half["supply"]["walk"]["minutes"][1] - .5)
+        for args in (("--count", "9"), ("--count", "19", "--power", "4 AA")):
+            code, _, err = run("limits", "hexapod", *args)
+            self.assertEqual(code, 2)
+            self.assertIn("--count", err)
+
+    def test_supplies_to_choose_from(self):
+        """For whoever wants no LiPo. Each passes the check when it is asked for by itself, and none is a danger."""
+        for robot, servo in (("hexapod", "MG996R"), ("spider12", "SG90"), ("dog", "STS3215-12V")):
+            out = json.loads(run("limits", robot, "--servo", servo, "--json", "--threads", "2")[1])
+            self.assertGreater(len(out["supplies"]), 2, servo)
+            self.assertTrue(any("LiPo" not in x["supply"] for x in out["supplies"]), servo)
+            for x in out["supplies"]:
+                c = w.power_check(w.find_supply(x["supply"]), w.servo(servo), out["servos"], out["power"])
+                self.assertEqual((c["verdict"], c["dangers"]), (x["verdict"], []), x)
+                self.assertIn(x["verdict"], ("ok", "tight"))
+
+
+class Faults(unittest.TestCase):
+    """It is built, and it misbehaves. web/diagnose.js has the same causes and texts, with tests of its own (the solved cases too): here that both say the same, and what the command adds."""
+
+    def ask(self, *args):
+        code, out, err = run("diagnose", *args, "--json")
+        self.assertEqual((code, err), (0, ""), args)
+        return json.loads(out)
+
+    def test_the_page_finds_the_same(self):
+        """Some thousand questions: every symptom and supply, several servos, limits and answers. Causes, order, texts and the next question have to be equal."""
+        if not shutil.which("node"):
+            self.skipTest("needs node")
+        rng, jobs, ours = np.random.default_rng(5), [], []
+        pick = lambda *x: x[rng.integers(len(x))]
+        names = ("MG996R", "SG90", "STS3215", "DS3225", None)
+        texts = [t for t in Supply.TEXTS if w.find_supply(t)] + ["3S LiPo 2200 mAh 25C", "4 AA through the Arduino", "2S LiPo, 10 A BEC, breadboard", "2S LiPo 5000 mAh 30C, 6 V 20 A buck", "5 V 30 A adapter", None]
+        words = lambda text, P: w.rough(text, w.moment_in(text, P))
+        for text in texts:
+            for name in names:
+                n, sup, s = int(pick(4, 8, 12, 18)), w.find_supply(text) if text else None, name and w.servo(name)
+                a, k = .1 * n, pick(1, 1.5)
+                quick = pick(None, dict(stand=a, stand_range=[a / 2, a], walk=[2 * a, 3 * a], peak=[3 * a, 5 * a], stall=8 * a, regulator=1))
+                c = w.power_check(sup, s, n, w.for_count(quick, k)) if sup and s else None
+                P = c and {**c, **c["most"]}
+                for i in range(12):
+                    volts = lambda: pick(None, None, 0, 6, float(rng.integers(100, 900)) / 100, float(rng.integers(10, 130)) / 10)
+                    L = pick(None, *(dict(level=v, load=pick(None, round(rng.random(), 3)), mass=pick(None, round(3 * rng.random() + .1, 3)), leg=pick(None, .14), max_kg=pick(None, dict(holds=None), dict(holds=1.234))) for v in ("sinks", "doubtful", "race")))
+                    f = {q: volts() for q in ("volts_rest", "volts_standing", "volts_battery")} | {q: pick(None, True, False) for q in ("lifted_ok", "alone_ok", "swap_follows", "touch_stops", "brain_ok", "at_once", "weight_known", "leg_known")}
+                    f = {**{q: v for q, v in f.items() if i % 2 or rng.random() < .3}, "skip": [q for q in w.ASK if rng.random() < .2]}
+                    symptom = list(w.SYMPTOMS)[i % 6]
+                    jobs.append([symptom, s, n, text, quick, k, L, f])
+                    about = dict(limits=L, power=P, facts=dict(f, servo=s, supply=sup))
+                    ours.append([[dict(x, why=words(x["why"], P)) for x in w.diagnose(symptom, **about)], w.next_question(symptom, **about), c and w.rough(c["why"], c["most"]["walk"])])
+        urls = {k: json.dumps((ROOT / f"web/{k}.js").as_uri()) for k in ("power", "diagnose", "ask")}
+        code = f"""import fs from 'node:fs'
+import {{setPower, findSupply, powerCheck}} from {urls['power']}
+import {{SYMPTOMS, CONFIRMED, diagnose, nextQuestion}} from {urls['diagnose']}
+import {{rough, forCount}} from {urls['ask']}
+const [data, jobs] = JSON.parse(fs.readFileSync(0, 'utf8')); setPower(data)
+const moment = (text, c) => {{ const v = /about ([\\d.]+) V reach/.exec(text || '')?.[1]; return v && c ? [c.most.stand, c.most.walk, c.start_up].find(u => Math.abs(u.volts_at_servo - v) < .06) : null }}      // as in lab.js
+console.log(JSON.stringify([SYMPTOMS, CONFIRMED, jobs.map(([symptom, servo, count, text, quick, k, limits, f]) => {{
+  const supply = text ? findSupply(text) : null, c = supply && servo ? powerCheck(supply, servo, count, forCount(quick, k)) : null, q = {{symptom, limits, power: c && {{...c, ...c.most}}, facts: {{...f, servo, supply}}}}
+  return [diagnose(q).map(d => ({{...d, why: rough(d.why, moment(d.why, c))}})), nextQuestion(q), c && rough(c.why, c.most.walk)] }})]))"""
+        done = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, encoding="utf-8", input=json.dumps([w.POWER, jobs]))
+        self.assertEqual(done.returncode, 0, done.stderr[-2000:])
+        symptoms, confirmed, answers = json.loads(done.stdout)
+        self.assertEqual([[s["id"], s["label"], s["before"]] for s in symptoms], [[k, s["label"], s["before"]] for k, s in w.SYMPTOMS.items()])
+        self.assertEqual([[k, *v.items()] for k, v in confirmed.items()], [[k, *v.items()] for k, v in w.CONFIRMED.items()])     # their order counts too
+        for job, mine, page in zip(jobs, ours, answers):
+            for x in page[0]:                    # the one sentence that speaks of a button of the page
+                x["fix"] = x["fix"].replace('"Prove it" below finds', "`walk` finds")
+            self.assertEqual(mine, page, job[:1] + job[2:4] + job[6:])
+        self.assertGreater(len(jobs), 2000)
+        self.assertGreater(sum(a[0][0]["danger"] for a in ours), 300)
+
+    def test_symptoms_in_the_words_of_people(self):
+        for want, texts in dict(
+                sinks=("sinks", "Collapses", "can't stand up", "it can’t get up", "cannot stand", "does not hold its own weight", "legs give way", "goes down when it walks", "its belly is on the floor", "the legs do not lift it off the ground", "legs won't lift the body"),
+                shakes=("jitters", "jittery", "servos twitch randomly", "vibrates", "the servos buzz", "moves by itself", "shakes or twitches"),
+                resets=("brownout", "brown-outs", "the Arduino restarts", "ESP32 reboots when the legs move", "shuts down", "servos stop working", "servos don't respond", "nothing moves"),
+                hot=("gets hot", "overheats", "smoke", "a burnt servo", "melted plug", "swollen battery", "one servo gets hot", "shakes and gets hot"),
+                falls=("falls over", "tips over", "walks badly", "walks in circles", "can't walk", "loses balance", "wobbles when it walks", "falls when it lifts one leg"),
+                one_leg=("one-leg", "one leg", "one leg shakes", "the left front leg does not lift", "servo 5 is weak", "one of the legs drags", "front leg moves the wrong way",
+                         "the front legs don't lift properly", "drags its feet", "back legs hardly bend when it walks")).items():
+            for t in texts:
+                self.assertEqual(w.symptom_in(t)[:1], [want], t)
+        self.assertEqual(w.symptom_in("jitters and then resets"), ["resets", "shakes"])
+        self.assertEqual(w.symptom_in("it shakes but does not get hot"), ["shakes"])
+        for t in ("", "sings", "how heavy may it be?"):
+            self.assertEqual(w.symptom_in(t), [], t)
+        code, _, err = run("diagnose", "--symptom", "sings")
+        self.assertEqual(code, 2)
+        self.assertIn("sinks or cannot get up", err)
+
+    def test_danger_comes_before_the_causes(self):
+        lipo = self.ask("--servo", "MG996R", "--count", "12", "--power", "2S LiPo 2200 mAh 25C", "--symptom", "gets hot")
+        self.assertRegex(lipo["before"], "^Unplug the battery now")
+        self.assertEqual([x["id"] for x in lipo["dangers"]], ["volts"])
+        self.assertIn("8.4 V", lipo["dangers"][0]["why"])
+        uno = self.ask("--servo", "SG90", "--count", "18", "--power", "USB through the Arduino", "--symptom", "brownout")
+        self.assertEqual([x["id"] for x in uno["dangers"]], ["arduino"])
+        self.assertIn("leave it off", uno["before"])
+        self.assertTrue(all(x["test"].startswith("Only after the danger above is fixed") for x in uno["causes"]))
+        self.assertIsNone(uno["question"])                       # what is left to ask needs the power on
+        meter = self.ask("--servo", "MG996R", "--volts-rest", "8.2", "--symptom", "hot")                   # nobody told us the battery, but the meter did
+        self.assertIn("You measured 8.2 V", meter["dangers"][0]["why"])
+        text = run("diagnose", "--servo", "MG996R", "--count", "12", "--power", "2S LiPo 2200 mAh 25C", "--symptom", "gets hot")[1]
+        self.assertLess(text.index("BEFORE ANYTHING ELSE"), text.index("DANGER"))
+        self.assertLess(text.index("DANGER"), text.index("Then look here"))
+
+    def test_every_question_has_an_option_that_takes_the_answer(self):
+        """Ask, answer, ask again, until nothing is left. No question comes twice, and each answer goes in as the last output said."""
+        answers = {"--servo": "SG90", "--power": "4 AA NiMH", "--volts-standing": "4.4"}
+        for symptom, order in w.ASK_FIRST.items():
+            for skip in (False, True):
+                args, seen = ["--count", "12", "--symptom", symptom], []
+                while (q := self.ask(*args)["question"]) and len(seen) < 9:
+                    seen.append(q["fact"])
+                    option = q["option"].split()[0]
+                    args += q["skip"].split() if skip else [option, answers.get(option, "yes")]
+                want = [k for k in order if not k.endswith("_known")]          # without a body, weight and leg say nothing
+                if "servo" in want and "supply" in want and not skip and want.index("servo") > want.index("supply"):
+                    want.remove("servo")             # a supply is known and the servo is not: whether the volts are a danger comes first
+                    want.insert(want.index("supply") + 1, "servo")
+                self.assertEqual(seen, want, (symptom, skip))
+        spider = self.ask("spider12", "--servo", "SG90", "--symptom", "sinks", "--weight", "0.45", "--power", "4 AA NiMH", "--skip", "volts-standing", "--threads", "1")
+        self.assertEqual((spider["question"]["fact"], spider["question"]["option"]), ("leg_known", "--feet METERS"))
+        self.assertEqual(spider["limits"]["ours"], ["feet"])
+        self.assertIn("feet", spider["limits"])
+
+    def test_what_they_tried_already_moves_down(self):
+        first, then = self.ask("--symptom", "one leg"), self.ask("--symptom", "one leg", "--tried", "a new servo")
+        self.assertIn("servo", [x["id"] for x in first["causes"]])
+        self.assertNotIn("servo", [x["id"] for x in then["causes"]])
+        self.assertEqual(len(then["causes"]), 3)
+        self.assertIn(next(x["cause"] for x in first["causes"] if x["id"] == "servo"), then["others"])                # it can still be part of it
+        self.assertIn("not that alone", " ".join(then["notes"]))
+        weak = self.ask("--servo", "MG996R", "--count", "18", "--power", "4 AA", "--symptom", "shakes", "--tried", "new cells")
+        self.assertEqual(weak["causes"][0]["id"], "supply")                   # four new AA cells are as weak as the old ones
+        self.assertIn("numbers still speak for it", " ".join(weak["notes"]))
+        low = self.ask("--servo", "SG90", "--count", "12", "--symptom", "shakes", "--volts-rest", "5", "--volts-standing", "4.4", "--tried", "supply", "--tried", "regulator")
+        self.assertNotIn("The same low volts", low["causes"][0]["why"])       # the same as what?
+        hot = self.ask("--servo", "MG996R", "--count", "12", "--power", "2S LiPo 2200 mAh 25C", "--symptom", "hot", "--tried", "servo", "--tried", "battery")
+        self.assertEqual([x["id"] for x in hot["dangers"]], ["volts"])        # a danger stays on top, whatever they tried
+        code, _, err = run("diagnose", "--symptom", "sinks", "--tried", "soup")
+        self.assertEqual(code, 2)
+        self.assertIn("regulator", err)
+
+    def test_the_servos_are_judged_without_the_battery(self):
+        """What a weak battery does is a cause of its own. With the strength that it leaves, the text would be: too heavy at 3.6 kg, they hold 4.6 kg."""
+        out = self.ask("dog", "--servo", "MG996R", "--weight", "3.6", "--leg", "0.19", "--power", "4 AA NiMH", "--symptom", "collapses")
+        self.assertEqual((out["causes"][0]["id"], out["limits"]["level"]), ("supply", "doubtful"))
+        load = next(x for x in out["causes"] if x["id"] == "overload")
+        self.assertIn("can hold it, but hardly while walking", load["why"])
+        self.assertLessEqual(len(out["causes"]), 3)
+        self.assertTrue(out["link"].endswith("#ask=dog12,MG996R,3.6kg,22.1cm,4+AA+NiMH"), out["link"])            # as `limits`: a link counts every piece of the leg
+
+    def test_what_nobody_knows_is_no_all_clear(self):
+        out = self.ask("dog", "--power", "2S LiPo 2200 mAh", "--symptom", "resets")                        # our dog has servos, but nobody said that theirs are the same
+        self.assertEqual((out["servo"], out["count"], out["supply"]["verdict"], out["question"]["fact"]), (None, 12, None, "servo"))
+        self.assertIn("not an all-clear", " ".join(out["notes"]))
+        self.assertNotIn("limits", out)
+        out = self.ask("--volts-standing", "3.1", "--symptom", "sinks")
+        self.assertNotIn("do get their volts", json.dumps(out))
+        self.assertIn("--volts-rest", " ".join(out["notes"]))
+        out = self.ask("--volts-rest", "8.2", "--symptom", "hot")         # too many for most servos, but which are they?
+        self.assertEqual((out["dangers"], out["question"]["fact"]), ([], "servo"))
+        self.assertIn("not an all-clear", " ".join(out["notes"]))
+        with tempfile.TemporaryDirectory() as t:
+            out = self.ask(urdf(t), "--servo", "MG996R", "--power", "4 AA", "--symptom", "sinks")
+            self.assertEqual((out["supply"]["verdict"], out["causes"][0]["id"]), ("no", "supply"))
+        for args, word in ((("--symptom", "sinks", "--power", "my cat"), "not an all-clear"), (("--symptom", "sinks", "--volts-standing", "41"), "0 to 30"), (("--symptom", "sinks", "--weight", "2"), "nearest"),
+                           (("--symptom", "sinks", "--servo", "SG90", "--power", "4 AA"), "--count"), (("--symptom", "sinks", "--skip", "food"), "no such question"), (("dog", "--symptom", "sinks", "--feet", "0.1"), "--leg")):
+            code, out, err = run("diagnose", *args)
+            self.assertEqual((code, out), (2, ""), args)
+            self.assertIn(word, err, args)
+
+    def test_texts_can_be_passed_on(self):
+        for args in (("--symptom", "shakes"), ("dog", "--servo", "MG996R", "--count", "18", "--power", "4 AA", "--symptom", "shakes", "--volts-standing", "4.1"), ("sesame", "--symptom", "falls", "--power", "power bank"),
+                     ("spider12", "--servo", "SG90", "--feet", "0.125", "--weight", "0.6", "--symptom", "can't stand up"), ("--symptom", "one leg", "--swap-follows", "no")):
+            code, text, err = run("diagnose", *args)
+            self.assertEqual((code, err), (0, ""), args)
+            self.assertNotRegex(text, r"None(?! of)|nan\b|undefined|True|False|\u2014|\u2013|\{|Prove it", args)
+            self.assertLessEqual(text.count("Set the multimeter to DC volts, red lead"), 1, args)         # once is enough in one text
+            self.assertLessEqual(len(re.findall(r"(?m)^\d\. ", text)), 3, args)
+            self.assertIn("We cannot see your robot", text)
+        self.assertIn("with its feet 12.5 cm out", run("diagnose", "spider12", "--servo", "SG90", "--feet", "0.125", "--weight", "0.6", "--symptom", "sinks")[1])
 
 
 class Exports(unittest.TestCase):

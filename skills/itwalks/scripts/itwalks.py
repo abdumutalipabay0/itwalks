@@ -2929,6 +2929,398 @@ def power_check(sup, servo, count, quick=None):
     return dict(least, most=dict(stand=stand, walk=walk, peak=peak), start_up=start_up, all_stalled=all_stalled, verdict=verdict, why=why, dangers=dangers, fix=fix, unsure=sup.get("unsure") or [])
 
 
+# ------------------------------------------------------------------ fault finder: it is built, and it misbehaves
+
+# diagnose and next_question say the same as web/diagnose.js in the browser: when you change one, change the other. Its first lines explain limits, power and facts.
+# Possible causes, never a verdict.
+SYMPTOMS = {
+    "sinks": dict(label="sinks or cannot get up", before=None),
+    "shakes": dict(label="shakes or twitches", before=None),
+    "resets": dict(label="resets or loses the servos", before=None),
+    "hot": dict(label="gets hot, smokes or burns", before="Unplug the battery now. Do not use a servo, wire or battery again that smoked, melted or is swollen. Never charge or press a swollen battery. "
+                "Put it outside, away from anything that burns, and take it to battery recycling."),
+    "falls": dict(label="walks badly or falls", before=None),
+    "one_leg": dict(label="one leg is weaker or wrong", before=None),
+}
+# Solved cases per symptom (of), and how often each cause was found. A 0 is usual advice that nobody confirmed. The order counts where two causes weigh the same
+CONFIRMED = {
+    "sinks": dict(of=9, overload=2, wires=2, supply=1, regulator=1, horn=1, servo=1, brain=1),
+    "shakes": dict(of=9, supply=2, play=2, signal=2, regulator=1, code=1, brain=1, wires=0, overload=0),
+    "resets": dict(of=13, brain=5, supply=3, regulator=1, board=1, arduino=1, servo=1, cable=1, wires=0),
+    "hot": dict(of=3, servo=2, polarity=1, overload=0),
+    "falls": dict(of=2, overload=1, gait=1, supply=0, regulator=0, wires=0, horn=0),
+    "one_leg": dict(of=6, horn=2, type=2, servo=1, code=1),
+}
+METER = ("Set the multimeter to DC volts, red lead in the V socket, never in the A socket. Push the tips into the back of one servo plug: black on minus, red on plus. "
+         "They must not touch each other.")
+BOX = "Put a box just under the body to catch it, and stop if anything gets hot."
+WAIT = "Only after the danger above is fixed: "
+FED_BY = dict(supply="the battery or adapter", regulator="the regulator", wires="the wires")
+
+
+def number(v):
+    """v if it is a number that can be used, else None."""
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+
+def percent(v):
+    return f"{say(100 * v, 0)}%"
+
+
+def weight_text(m):
+    return f"{max(1, math.floor(100 * m + .5))}0 g" if m < .995 else f"{say(m, 2)} kg"
+
+
+def fault_look(symptom, limits=None, power=None, facts=None):
+    """All that the causes look at, worked out once."""
+    f, P = facts or {}, power
+    s, sup = f.get("servo") or {}, f.get("supply") or {}
+    b, source = sup.get("between") or {}, sup.get("source") or {}
+    kind, regulated = b.get("kind"), b.get("kind") in ("buck", "bec", "boost")
+    # measured beats computed: a sag of a fifth is a fault, a tenth is a hint
+    rest, stand, battery, table = (number(v) for v in (f.get("volts_rest"), f.get("volts_standing"), f.get("volts_battery"), s.get("volts")))
+    full = first(rest, table)
+    sag = 1 - stand / full if stand is not None and full else None
+    try:
+        most = volts_limit(s)["volts"]
+    except (KeyError, TypeError):
+        most = None                              # nobody can say
+    seen = max(rest or 0, stand or 0)
+    high = dict(volts=seen, max=most, burns=seen > MUCH * most) if most and seen > 1.03 * most else None
+    at = P and (P["stand"] if symptom in ("sinks", "hot") else P["start_up"] if symptom == "resets" else P["walk"])
+    blind = not b.get("amps") if regulated else bool(source and not source["cells"] and not source.get("label"))       # our estimate then only hopes that the amps are there
+    gap = battery - stand if stand is not None and battery is not None else None
+    low = stand is not None and table is not None and stand < .8 * table                    # steady, but too few for this servo
+    lost_on_the_way = gap is not None and gap >= .4 and not regulated
+    volts = 0                                    # how strongly the numbers say that too little arrives at the servos
+    if sag is not None:
+        volts = 3 if sag >= .2 else 1.5 if sag >= .1 or lost_on_the_way else 1 if low else -2
+    elif at:                                     # "tight" because of too many volts is no sign of too few
+        volts = (2.5 if P["stand"]["shuts_down"] else 2 if at["shuts_down"] or at["strength"] < .7 else 1 if at["strength"] < .85 else
+                 -1 if P["verdict"] == "ok" or not blind and at["strength"] >= .95 and at["range"]["strength"][0] >= .75 else .5)
+    # where they get lost: battery steady and plug low means behind the battery
+    where = None
+    if sag is not None and volts >= 1.5 and gap is not None:
+        if regulated:                            # the battery is fine, what comes after it is not
+            where = "supply" if battery < .85 * source["volts"][0] else "regulator"
+        else:
+            where = "supply" if gap < .4 else "wires" if sup else None
+    elif volts == 1 and low:
+        where = "supply"
+    elif sag is None and volts > 0:
+        where = dict(battery="supply", regulator="regulator", wires="wires").get(at["limit"])
+    # a step-down regulator needs about 2 V more than it gives; two lithium cells for 6 V are too few when they are nearly empty
+    thin = bool(regulated and kind != "boost" and source["cells"] and source["volts"][0] < (b.get("volts") or max(6, table or 0)) + 1.5)
+    return types.SimpleNamespace(
+        symptom=symptom, f=f, L=limits, P=P, at=at, high=high, thin=thin, blind=blind and sag is None, b=b, source=source, rest=rest, stand=stand, battery=battery, table=table, full=full, sag=sag,
+        gap=gap, low=low, lost_on_the_way=lost_on_the_way, volts=volts, where=where, fed=sag is not None and volts < 0, name=s.get("name") or "the servos", regulated=regulated, known=bool(sup),
+        arduino="arduino" in (kind, source.get("kind"), b.get("also")), bread="breadboard" in (kind, b.get("also")))
+
+
+def lost(c, place):
+    """Evidence for one of the three places where volts get lost."""
+    return c.volts if c.volts <= 0 else c.volts - (0 if place == "supply" else .5) if c.where is None else c.volts - 2 * (c.where != place)
+
+
+def lost_text(c, place):
+    if c.blind and place == ("regulator" if c.regulated else "supply") and not (c.at and c.at["shuts_down"]):
+        when = "when they all start" if c.symptom == "resets" else "only to stand" if c.symptom in ("sinks", "hot") else "when it walks"
+        return f"You did not say how many amps {FED_BY[place].replace(' or adapter', '')} gives." + (f" The servos ask for about {say(c.at['amps'])} A {when}." if c.at else "")
+    return f"The numbers point to {FED_BY[c.where]} instead." if c.volts > 0 and c.where and c.where != place else volts_seen(c)
+
+
+def repair(P):
+    """What power_check would change first. When that is a LiPo, its fuse and charger must stand right beside it."""
+    fix = P["fix"] if P else []
+    care = next((x for x in fix if x.startswith("A LiPo needs care")), None)
+    return None if not fix else f"{fix[0]} {care}" if care and "LiPo of about" in fix[0] else fix[0]
+
+
+def volts_seen(c):
+    """What was measured at the servos, else what we computed."""
+    if c.stand is not None:
+        load, sag = f"You measured {say(c.stand)} V at the servos under load", c.sag or 0
+        if sag < .1 and c.lost_on_the_way:
+            return f"You measured {say(c.battery)} V at the battery and {say(c.stand)} V at the servos at the same moment. The rest gets lost on the way."
+        if sag < .1 and c.low:
+            return f"{load}. It hardly falls, but the strength in our table needs {say(c.table)} V."
+        if sag >= .1:
+            return load + (f" and {say(c.rest)} V without" if c.rest is not None else f"; {c.name} should get about {say(c.full)} V") + ". That is too much loss."
+        return f"{load}. That is not too little but too much: {c.name} may get {say(c.high['max'])} V." if c.high else f"{load}, so they do get their volts."
+    if not c.at:
+        return ""
+    when = "when it stands" if c.symptom in ("sinks", "hot") else "when all servos start at once" if c.symptom == "resets" else "when it walks"
+    if c.at["shuts_down"]:
+        return f"Our estimate: {when}, the servos ask for more amps than this supply gives."
+    return f"Our estimate: {when}, about {say(c.at['volts_at_servo'])} V reach the servos, {percent(min(1, c.at['strength']))} of the strength in our table."
+
+
+def load_seen(c):
+    """What `limits` says about the weight, and whose numbers those are."""
+    L, f = c.L or {}, c.f
+    if not L.get("level"):
+        return ""
+    ours = [what for k, what in (("weight_known", "weight"), ("leg_known", "leg length")) if f.get(k) is not True]
+    guess = " Weight and leg length are our guess, not yours." if len(ours) == 2 else f" The {ours[0]} is our guess, not yours." if ours else ""
+    holds, load, mass, leg = (number(v) for v in ((L.get("max_kg") or {}).get("holds"), L.get("load"), L.get("mass"), L.get("leg")))
+    size = f"At {weight_text(mass)} and {say(100 * leg, 0)} cm legs" if mass is not None and leg is not None else "At this size"
+    if L["level"] == "sinks":
+        return f"{size} it is too heavy for {c.name}" + (f": they hold about {weight_text(holds)}" if holds else "") + f".{guess}"
+    part = f" The hardest working servo uses {percent(min(1, load))} of its strength only to stand; for a long time about a third is fine." if load and load > 0 else ""
+    return f"{size} {c.name} can hold it{', but hardly while walking' if L['level'] == 'doubtful' else ''}.{part}{guess}"
+
+
+def together(*parts):
+    return " ".join(p for p in parts if p)
+
+
+# every cause: e: what this robot's numbers say, from -2 (against) over 0 (nothing known) to 3 (clearly for), None: impossible for this robot. why, test, fix: texts.
+# off: its test is done with the battery unplugged, so it is safe at any time
+def overload_e(c):
+    level, load = (c.L or {}).get("level"), number((c.L or {}).get("load"))
+    e = 0 if not c.L else 2.5 if level == "sinks" else 1 if level == "doubtful" or load is not None and load > .36 else -1
+    if c.L and c.f.get("weight_known") is not True:
+        e -= math.copysign(.5, e)                # our own guess of the weight proves less
+    return e + {True: .5, False: -1.5}.get(c.f.get("lifted_ok"), 0) + c.fed
+
+
+def overload_fix(c):
+    L = c.L or {}
+    holds, mass = number((L.get("max_kg") or {}).get("holds")), number(L.get("mass"))
+    if L.get("level") == "sinks" and holds is None:
+        return "Shorter legs or stronger servos. At this leg length even the bare robot is too heavy for these servos."
+    over = holds is not None and mass is not None and mass > holds
+    return (f"Take off {weight_text(mass - holds)} or more, or" if over else "First") + (" bring the feet closer to the body or make the legs shorter: half the distance needs half the strength. Only then buy stronger "
+                                                                                         "servos, and check that the supply can feed them.")
+
+
+def told(c, fact, yes="", no=""):
+    """One text or number for yes, one for no, nothing if nobody said."""
+    v = c.f.get(fact)
+    return yes if v is True else no if v is False else type(yes)()
+
+
+STAYED, MOVED, IN_AIR = "The fault stayed at the leg when you swapped the servo.", "The fault moved along with the servo.", "It is wrong in the air too, so weight is not the reason."
+CAUSES = {
+    "overload": dict(
+        name="Too much weight or too long a lever for the servos", e=overload_e, fix=overload_fix,
+        why=lambda c: together(load_seen(c), told(c, "lifted_ok", "It moves well in the air, so it is the weight that stops it.", IN_AIR), volts_seen(c) if c.fed else ""),
+        test=lambda c: dict(
+            hot="Use only servos that never smoked. Rest the body on a box so that the feet hang free, let it move for 5 minutes and stay with it. Switch off and touch the servos briefly. "
+                "Cool in the air but hot on the ground: it is the load.",
+            falls="Let it stand still on all legs for one minute, then lift one foot by hand. If the others give way, they are too weak to walk.",
+            shakes="Lift the robot off the ground. If the shaking stops in the air and comes back on the ground, the load is too much.",
+        ).get(c.symptom, "Move the feet closer to the body, straight under the lifting servos, and try again. If it now stands, the lever was too long. It costs nothing.")),
+    "supply": dict(
+        name="The battery or adapter cannot give enough amps", e=lambda c: lost(c, "supply"), why=lambda c: lost_text(c, "supply"),
+        test=lambda c: f"{METER} Read it with the legs in the air, then while the robot stands. {BOX} If it falls by more than a fifth, measure at the battery too. The battery falls as well: it is too weak or "
+                       "empty. No meter: try new cells, or rechargeable ones fully charged in their own charger. Never charge alkaline cells.",
+        fix=lambda c: c.volts > 0 and repair(c.P) or "A battery made for high current (a NiMH pack, or a LiPo with a fuse), with volts that fit the servos and its own charger. Alkaline AA cells and 9 V blocks are "
+                                                     "too weak for most walking robots."),
+    "regulator": dict(
+        name="The regulator is too small, or gets too few volts",
+        e=lambda c: None if c.known and not c.regulated else max(1.5 if c.thin and c.sag is None else .5 if c.blind else -2, lost(c, "regulator")),
+        why=lambda c: (f"Your battery falls to about {say(c.source['volts'][0])} V before it is empty. A regulator needs about 2 V more than it gives, and fails first when the robot pushes. " if c.thin and c.sag is None else "")
+        + ("" if c.thin and c.where == "supply" else lost_text(c, "regulator")) or (f"Yours is sold as {say(c.b['amps'])} A. Cheap ones give less for long." if c.regulated and c.b.get("amps") else ""),
+        test=lambda c: f"{METER} Read the input and the output of the regulator while the robot stands. {BOX} Input steady but output falls: the regulator is the weak part.",
+        fix=lambda c: "regulator" in (c.at and c.at["limit"], c.where) and repair(c.P) or "A regulator for more amps, or one for each half of the legs with the outputs not joined. Its input needs about 2 V more "
+                                                                                          "than its output, so perhaps one more cell in a row. Measure its output before you connect a servo."),
+    "wires": dict(
+        name="Volts get lost in thin wires, plugs or a breadboard", e=lambda c: max(1.5, lost(c, "wires")) if c.bread else lost(c, "wires"),
+        why=lambda c: together("Your servo current runs through a breadboard.", volts_seen(c)) if c.bread else lost_text(c, "wires"),
+        test=lambda c: f"{METER} Read it while the robot stands, then read the battery at the same moment. {BOX} More than half a volt between the two is lost on the way.",
+        fix=lambda c: "Take the servo power off the breadboard. Run short, thick wires (18 AWG or thicker) from the supply to the servo board, soldered or in screw terminals."),
+    "brain": dict(                               # low volts at the servos are low volts for a controller that shares them
+        name="The controller loses its own power for a moment",
+        e=lambda c: 3 if c.f.get("brain_ok") is True else -2 if c.f.get("brain_ok") is False else c.volts - 1.5 * (c.symptom != "resets") if c.volts > 0 else 0,
+        why=lambda c: "With its own power it keeps running, so the servos pull its supply down." if c.f.get("brain_ok") is True else volts_seen(c),
+        test=lambda c: "Feed only the controller from USB or its own small battery, and take its plus wire off the servo supply. Leave ground joined. If it now keeps running while the servos move, this was it.",
+        fix=lambda c: "Give the controller its own regulator or battery, with ground joined to the servos. Start the servos one after another. A 1000 to 2200 uF capacitor at the input of the controller helps with "
+                      "short dips. It must be made for at least double the volts there, and plus and minus the right way round, or it bursts."),
+    "arduino": dict(
+        name="The servos are fed through the Arduino", off=lambda c: True, e=lambda c: 3 if c.arduino else None if c.known else 0,
+        why=lambda c: "You said that the servo power goes through the Arduino. It is not made for that and can burn." if c.arduino else "",
+        test=lambda c: "Unplug everything and follow the red servo wires. If they end at the 5V pin of the Arduino, this is it.",
+        fix=lambda c: "Give the servos their own supply. Only the signal wires and ground go to the Arduino."),
+    "signal": dict(
+        name="No common ground, or a disturbed signal", off=lambda c: True, e=lambda c: told(c, "lifted_ok", 0, 1) + c.fed - told(c, "touch_stops", 1, 0),
+        why=lambda c: together(told(c, "lifted_ok", "", "It also happens in the air, so weight is not the reason."), volts_seen(c) if c.fed else ""),
+        test=lambda c: "Switch off and unplug. With the meter on the beep setting, touch minus of the servo supply and GND of the controller. No beep: the ground wire is missing.",
+        fix=lambda c: "Join minus of the servo supply and GND of the controller with a wire. Keep signal wires short and away from the thick power wires."),
+    "play": dict(
+        name="Play in the joint, or a very cheap servo that hunts for its position", e=lambda c: {True: 3, False: -1.5}.get(c.f.get("touch_stops"), .5 * c.fed),
+        why=lambda c: "It stops when you hold it lightly. That is typical for play, not for a weak supply." if c.f.get("touch_stops") is True else volts_seen(c) if c.fed else "",
+        test=lambda c: "While it shakes, hold the leg lightly with two fingers. If it stops and starts again when you let go, it is play.",
+        fix=lambda c: "Tighten the servo and its horn. A thin fibre washer or a rubber band on the joint calms it. If it is only one servo, swap it."),
+    "servo": dict(
+        name="A servo is damaged or worn out", off=lambda c: c.symptom == "hot", e=lambda c: told(c, "swap_follows", 3, -2) + told(c, "alone_ok", -2, 1.5),
+        why=lambda c: told(c, "swap_follows", MOVED, "The fault stayed at its place when you swapped the servo, so the servo is probably fine.")
+        or told(c, "alone_ok", "It works well alone, so the servo is probably fine.", "It does not work well even as the only one plugged in."),
+        test=lambda c: dict(
+            hot="Unplug it and take it off the leg. Turn its arm slowly by hand. If it jams at one place, a gear is broken. Do not plug in a servo that smoked.",
+            resets="Rest the body on a box. Unplug one servo at a time and try again. If the resets end without one of them, that servo is bad.",
+        ).get(c.symptom, "Switch off and swap two equal servos between two legs. If the fault moves along with the servo, the servo is bad."),
+        fix=lambda c: "Put in a new servo of the same type. Before you fasten its arm, let it go to its middle position, and make sure that the leg never pushes against a stop."),
+    "horn": dict(
+        name="The servo arm sits wrong, or the leg is not calibrated", e=lambda c: told(c, "swap_follows", -1.5, 2.0) + told(c, "lifted_ok", .0, .5),
+        why=lambda c: STAYED if c.f.get("swap_follows") is False else told(c, "lifted_ok", "", IN_AIR),
+        test=lambda c: "Hold the robot in the air and send all servos to their middle position. Compare left and right. A leg that stands at another angle, or a servo that hums against a stop, has its arm on wrong.",
+        fix=lambda c: "Take the arm off that servo, send the servo to its middle, put the arm back on at the angle from the plan, then calibrate. If a servo hums against a stop, switch off at once."),
+    "type": dict(
+        name="That servo is made for endless turning (a 360 degree servo)", e=lambda c: told(c, "swap_follows", 1, -2), why=lambda c: told(c, "swap_follows", MOVED, STAYED),
+        test=lambda c: "Take the leg off that servo and send it to 45, then to 135 degrees. A normal servo stops at both. One that keeps turning is the wrong type.",
+        fix=lambda c: "Swap it for the 180 degree version. They look the same, so read the listing."),
+    "code": dict(                                # where all servos fail, "works alone" speaks for the amps, not for the program
+        name="The program sends that leg something wrong", e=lambda c: (c.symptom == "one_leg") * told(c, "alone_ok", 1, 0) + told(c, "swap_follows", -1.5, .5),
+        why=lambda c: told(c, "alone_ok", "The servo works well alone, so look at what it is told when all legs move.") or told(c, "swap_follows", "", STAYED),
+        test=lambda c: "Hold the robot in the air and let only this leg move, with nothing else in the program. If it is right alone and wrong with the others, it is the program.",
+        fix=lambda c: "Print the angle that is sent to each servo and compare the bad leg with a good one. Look for a wrong pin, a wrong sign or a missing \"else\"."),
+    "board": dict(
+        name="The servo board is damaged", e=lambda c: told(c, "alone_ok", 0, -1), why=lambda c: "",
+        test=lambda c: f"{METER} Is there voltage at the screw terminal of the servo board but none at the servo plugs? Then the board is dead, not the servos.",
+        fix=lambda c: "A new servo board. Many small ones are not made for the current of large servos: run thick wires from the supply to the servos, and only the signal through the board."),
+    "cable": dict(
+        name="A plug or cable is loose or gets pulled", e=lambda c: 0, why=lambda c: "",
+        test=lambda c: "Rest the body on a box and switch on. Move one leg at a time and watch the cables. Then wiggle each plug gently. If it resets, you found the place.",
+        fix=lambda c: "Take off screen and USB cables before it walks. Give every cable some slack at the joints and fasten the plugs."),
+    "polarity": dict(
+        name="Plus and minus are swapped, or there is a short circuit", off=lambda c: True, e=lambda c: told(c, "at_once", 3, -2),
+        why=lambda c: told(c, "at_once", "It happened the moment the battery was plugged in."),
+        test=lambda c: "Leave the battery unplugged. Compare the colours on both halves of the plug: red must meet red. Then, with the meter on the beep setting, touch plus and minus of the robot side. "
+                       "A lasting beep means a short circuit.",
+        fix=lambda c: "Correct the plug before you connect anything again. Makers do not agree on which side is plus. Put a fuse close to the battery. What smoked has to be replaced."),
+    "gait": dict(
+        name="The weight is not over the feet that stay on the ground", e=lambda c: dict(race=.5, sinks=-1.5).get((c.L or {}).get("level"), 0) + .5 * (c.volts < 0),
+        why=lambda c: f"{load_seen(c)} So strength is probably not the reason." if (c.L or {}).get("level") == "race" else "",
+        test=lambda c: "Stop it in the middle of a step, with one foot up, and hold it lightly. If it tips towards the lifted foot, the weight is in the wrong place.",
+        fix=lambda c: "Move the body over the other feet before a foot goes up. Take smaller and slower steps, set the feet a little wider, and move the battery to the middle. "
+                      "No walk yet? `walk` finds one for this body and gives you its Arduino code."),
+}
+
+
+def fault_dangers(c):
+    """What can burn or break, from the numbers of power_check and from the meter. Its own entry, always on top."""
+    says = [d for d in (c.P["dangers"] if c.P else []) if not ("Arduino" in d and c.arduino and "arduino" in CONFIRMED[c.symptom])]
+    burns = c.high and c.high["burns"]           # what the meter says counts, also when we know nothing about the supply
+    if burns and not any("Too many volts" in d for d in says):
+        says.insert(0, f"You measured {say(c.high['volts'])} V at the servos, and {c.name} may get {say(c.high['max'])} V at most. It can burn.")
+    if not says:
+        return []
+    volts, fix = "Too many volts" in says[0] or "You measured" in says[0], repair(c.P)
+    if burns and not (fix or "").startswith("Put "):
+        fix = f"Set the regulator lower, or put one between battery and servos. Measure it before you connect a servo: at most {say(c.high['max'])} V."
+    return [dict(id="volts" if volts else "danger", cause="Too many volts for the servos" if volts else "The way it is powered can burn something", why=" ".join(says),
+                 test="Unplug the servos first. Then set the multimeter to DC volts and measure plus and minus where the servos get their power." if volts else
+                 "Unplug the battery. Look and smell for melted plastic at plugs, breadboard and wires, and for a swollen battery.",
+                 fix=fix or "Do not switch it on again before this is changed.", weight=1, danger=True, confirmed=0, of=CONFIRMED[c.symptom]["of"], e=3, off=True)]
+
+
+def diagnose(symptom, limits=None, power=None, facts=None):
+    """Possible causes for a symptom of a built robot, the most likely first: [{id, cause, why, test, fix, weight, first, danger, confirmed, of}]. Show those with `first`,
+    at most three. danger: something can burn or break; these stand on top, and every test with the power on waits. weight: only for the order, no probability.
+    limits: from limits(), of the servos alone. power: from power_check, with the upper end of the amps: {**check, **check["most"]}. facts: servo, supply, weight_known,
+    leg_known, volts_rest, volts_standing, volts_battery, lifted_ok, alone_ok, swap_follows, touch_stops, brain_ok, at_once, skip. Everything but the symptom may be missing."""
+    if symptom not in SYMPTOMS:
+        raise Problem(f"unknown symptom {symptom!r}. Known: {', '.join(SYMPTOMS)}")
+    c, seen = fault_look(symptom, limits, power, facts), {k: n for k, n in CONFIRMED[symptom].items() if k != "of"}
+    most, rows = max(seen.values()), []
+    for id_, n in seen.items():
+        cause = CAUSES[id_]
+        e, why = cause["e"](c), cause["why"](c)
+        if e is None:
+            continue
+        danger = e >= 3 and id_ in ("arduino", "polarity")
+        if not why:
+            why = "None of your numbers speaks for or against it yet."
+        elif e <= -1 and "probably fine" not in why and "probably not" not in why:
+            why += " That speaks against it."
+        # numbers first: half a step of evidence weighs more than all solved cases together
+        rows.append(dict(id=id_, cause=cause["name"], why=why, test=cause["test"](c), fix=cause["fix"](c), weight=1 if danger else .9 * min(1, max(0, (e + 2) / 5)) + .08 * n / most,
+                         danger=danger, confirmed=n, of=CONFIRMED[symptom]["of"], e=e, off="off" in cause and cause["off"](c)))
+    rows.sort(key=lambda x: -x["weight"])
+    # battery, regulator and wires share one symptom, low volts. Say it once, then how to tell them apart
+    said = set()
+    for x in rows:
+        if x["e"] > 0 and c.volts > 0 and x["why"] in said:
+            x["why"] = "The same low volts can come from here. The test tells them apart."
+        said.add(x["why"])
+    # advice that nobody confirmed is only shown when a number speaks for it, or when there is little else
+    out = fault_dangers(c) + [x for i, x in enumerate(rows) if x["confirmed"] or x["e"] >= 1 or i < 3 and x["e"] >= 0]
+    unsafe, shown = any(x["danger"] for x in out), 0
+    for x in out:
+        e, off = x.pop("e"), x.pop("off")
+        x.update(weight=rnd(x["weight"]), first=(x["danger"] or e > -1) and shown < 3)
+        shown += x["danger"] or e > -1
+        if unsafe and not x["danger"] and not off:                          # a test with the power on must wait while something can burn
+            x["test"] = WAIT + x["test"]
+    return out
+
+
+# fact: question, how to find out, needs the robot switched on, option of the command that takes the answer
+ASK = {
+    "supply": ("What powers the servos, and what sits between battery and servos?", "Read the label of the battery or adapter, and of the regulator if there is one.", False, '--power "WHAT"'),
+    "servo": ("Which servos are in the legs?", "The name is on the sticker on the case.", False, "--servo NAME"),
+    "volts_standing": ("How many volts reach a servo while the robot stands or tries to?", f"{METER} {BOX}", True, "--volts-standing VOLTS"),
+    "weight_known": ("How heavy is the whole robot, with battery?", "Put it on a kitchen scale.", False, "--weight KG"),
+    "leg_known": ("How long is a leg?", "Measure from the first joint at the body along the leg to the foot.", False, "--leg METERS"),
+    "lifted_ok": ("Does it move as it should when you hold it in the air?", "Hold it by the body, fingers away from the joints.", True, "--lifted-ok yes|no"),
+    "touch_stops": ("Does the shaking stop when you hold the leg lightly?", "Two fingers are enough. Do not work against the servo.", True, "--touch-stops yes|no"),
+    "brain_ok": ("Does the controller keep running when it has its own power?", "Feed only the controller from USB or a small battery, take its plus wire off the servo supply, leave ground joined.", True,
+                 "--brain-ok yes|no"),
+    "at_once": ("Did it start the moment you plugged in the battery, or after some minutes?", "Do not plug it in again to find out.", False, "--at-once yes|no"),
+    "swap_follows": ("Swap the bad servo with an equal one from another leg. Does the fault move along?", "Switch off before you unplug or swap anything.", True, "--swap-follows yes|no"),
+    "alone_ok": ("Does that servo work well when it is the only one plugged in?", "Unplug the others and rest the body on a box.", True, "--alone-ok yes|no"),
+}
+ASK_FIRST = {
+    "sinks": ("servo", "supply", "volts_standing", "weight_known", "leg_known", "lifted_ok"), "shakes": ("supply", "volts_standing", "touch_stops", "lifted_ok", "servo"),
+    "resets": ("supply", "brain_ok", "volts_standing", "servo"), "hot": ("at_once", "servo", "supply", "weight_known", "leg_known"),
+    "falls": ("servo", "weight_known", "supply", "volts_standing", "leg_known"), "one_leg": ("swap_follows", "alone_ok", "lifted_ok"),
+}
+
+
+def next_question(symptom, limits=None, power=None, facts=None):
+    """The one missing fact that would help most: {fact, ask, how}, or None when nothing important is missing or it would need a test that is not safe now."""
+    f, unsafe = facts or {}, any(x["danger"] for x in diagnose(symptom, limits, power, facts))
+    has = lambda k: f.get(k) is True if k.endswith("_known") else f.get(k) is not None
+    fact = next((k for k in ASK_FIRST[symptom] if not has(k) and k not in (f.get("skip") or ()) and not (unsafe and ASK[k][2])), None)
+    return fact and dict(fact=fact, ask=ASK[fact][0], how=ASK[fact][1])
+
+
+def volts_roughly(u):
+    """Volts as roughly as we know them, from a bad to a good example of the same supply, in half volts. "" when it gives up, because then nobody knows them. `volts` in web/ask.js."""
+    if u["shuts_down"]:
+        return ""
+    (a, b), v = u["range"]["volts"], u["volts_at_servo"]
+    near = lambda x: rnd(2 * x, 0) / 2 if x < 10 else rnd(x, 0)
+    hi = near(b)
+    lo = min(hi, max(1, near(a)))
+    return ("less than 1 V" if b < .95 else f"about {float(f'{v + 1e-9 * (4 * v == int(4 * v)):.1f}'):g} V" if b - a < .4 else f"about {hi:g} V" if lo == hi else f"roughly {lo:g} to {hi:g} V")
+
+
+def rough(text, u):
+    """The same text with the volts as a range: one exact number is more than we know. u: the moment of power_check that it speaks about. `rough` in web/ask.js."""
+    v = volts_roughly(u) if u else ""
+    return re.sub(r"about ([\d.]+) V (at the servos|reach the servos)(?:, \d+%(?: of (?:their strength|the strength in our table))?)?",
+                  lambda m: f"{v} {m[2]}" if v and abs(float(m[1]) - u["volts_at_servo"]) < .06 else m[0], text)
+
+
+def moment_in(text, power):
+    """Which moment of the supply a text of diagnose() speaks about, by the volts it names. `moment` in web/lab.js."""
+    m = re.search(r"about ([\d.]+) V reach", text) if power else None
+    return next((u for u in (power["stand"], power["walk"], power["start_up"]) if abs(u["volts_at_servo"] - float(m[1])) < .06), None) if m else None
+
+
+def for_count(quick, k):
+    """quick_power() of a body for k times as many servos. `forCount` in web/ask.js."""
+    if not quick or k == 1:
+        return quick
+    x = lambda v: rnd(v * k)
+    walk, peak, stall = [x(v) for v in quick["walk"]], [x(v) for v in quick["peak"]], quick["stall"] * k
+    need = min(max(peak[1], walk[1] / .7, .55 * stall), stall)
+    return {**quick, "stand": x(quick["stand"]), "stand_range": [x(v) for v in quick["stand_range"]], "walk": walk, "peak": peak, "stall": x(quick["stall"]),
+            "regulator": math.ceil(need - 1e-9) if need > 2 else math.ceil(2 * need - 1e-9) / 2}
+
+
 # ------------------------------------------------------------------ limits: how heavy may it be? Only standing, no training
 
 # border: standing load up to which a race is worth the time, from training 64 robots: references/limits.md. The rest is how finely to look.
@@ -3406,23 +3798,24 @@ def with_supply(out, check):
     return dict(level=level, alone=fed_level(out, 1, 1), bad_example=min(level, ends[0], key=rank), good_example=max(level, ends[1], key=rank))
 
 
-def limits_fed(robot, supply, legs=None, threads=None, progress=None):
+def limits_fed(robot, supply, legs=None, threads=None, progress=None, count=None):
     """limits() on a battery, together with quick_power(). supply: from find_supply. Amps pull the volts down, a servo loses strength with its volts, and the robot
     sinks. Standing asks for few amps and walking for many, so one that stands can still go down. Two keys more than limits(): `power` and `supply`. `max_kg`,
-    `copies` and `chart` stay what the servos hold when the volts do not fall."""
+    `copies` and `chart` stay what the servos hold when the volts do not fall. count: how many servos this supply feeds, if there is one for each half of them."""
     r = robot if isinstance(robot, Robot) else Robot(robot)
     power, names = quick_power(r, threads=threads), [r.servos[n]["name"] for n in r.names]
     if not power:
         return dict(limits(r, None, legs, threads, progress), power=None, supply=dict(read=supply["read"], unsure=supply["unsure"], verdict=None))
     s = r.servos[r.names[names.index(max(names, key=names.count))]]
-    c = power_check(supply, s, r.nu, power)
+    fed_power = for_count(power, (count or r.nu) / r.nu)
+    c = power_check(supply, s, count or r.nu, fed_power)
     out = limits(r, None, legs, threads, progress, min(1.0, c["stand"]["strength"]))
     told = lambda x, k: None if x["shuts_down"] else x["range"][k]           # when it gives up, nobody knows the volts
     moment = lambda x: dict(amps=x["amps"], limit=x["limit"], shuts_down=x["shuts_down"], volts=told(x, "volts"), strength=told(x, "strength"), minutes=told(x, "minutes"))
     fed = with_supply(out, c)
     out.update(level="sinks" if fed["level"] == "drops" else fed["level"], power=power, supply=dict(
         read=supply["read"], kind=supply["source"]["kind"], unsure=c["unsure"], others=[x["read"] for x in supply["others"]], verdict=c["verdict"],
-        gives_up=c["why"] if any(c[k]["shuts_down"] for k in ("stand", "walk", "peak")) else None, perhaps=c["why"].startswith("Perhaps enough"), asks=power["walk"], dangers=c["dangers"], fix=c["fix"], **fed,
+        gives_up=c["why"] if any(c[k]["shuts_down"] for k in ("stand", "walk", "peak")) else None, perhaps=c["why"].startswith("Perhaps enough"), asks=fed_power["walk"], dangers=c["dangers"], fix=c["fix"], **fed,
         stand=moment(c["stand"]), walk=moment(c["walk"]), peak=moment(c["peak"]), most={k: moment(x) for k, x in c["most"].items()}, start_up=moment(c["start_up"]), all_stalled=moment(c["all_stalled"])))
     return out
 
@@ -5196,11 +5589,11 @@ def to_buy(s, power, supply=None):
     return dict(volts=volts, amps=amps, note=f"At {volts:g} V these servos are about {more}% stronger than at {s['volts']:g} V, and stalled they pull up to {power['stall'] * k:.0f} A." if more > 0 else "")
 
 
-def ask_link(name, s, total=None, leg=None, power=None, feet=None):
+def ask_link(name, s, total=None, leg=None, power=None, feet=None, count=None):
     """The same question on the page, to send to somebody: .../#ask=dog12,MG996R@70%,2kg,14cm,4+AA. name: a built-in body, s: its servo. feet: instead of a leg length
-    how far out they stand, 12cm+out. As `askHash` in web/ask.js."""
+    how far out they stand, 12cm+out. count: how many servos, if not as many as the body has. As `askHash` in web/ask.js."""
     m = re.fullmatch(r"(.+)(-\d+legs)", name)
-    body = ON_PAGE.get(name) or (ON_PAGE.get(m[1], m[1]) + m[2] if m else name)
+    body = (ON_PAGE.get(name) or (ON_PAGE.get(m[1], m[1]) + m[2] if m else name)) + (f"-{count}servos" if count else "")
     known, share = s["name"] in SERVOS, moves(s) / moves(servo(s["name"])) if s["name"] in SERVOS else 1
     parts = [body, (s["name"].replace(" ", "+") if known else f"{rnd(moves(s) / KG_CM, 1):g}kg") + (f"@{share:.0%}" if abs(share - 1) > .004 else ""), f"{rnd(total, 3):g}kg" if total else "",
              f"{rnd(100 * feet, 1):g}cm+out" if feet else f"{rnd(100 * leg, 1):g}cm" if leg else "",
@@ -5260,7 +5653,7 @@ def limits_tell(out, count, volts, bare, legs):
     if out["posts"]:
         return says + ["Its legs stand like posts, so its servos carry almost nothing while it stands. That says little about how heavy it may be, and nothing about walking. Only `walk` shows that."]
     says.append(("With a supply that keeps its volts " if s.get("level", alone) != alone else "In simulation ") + f"{who} hold this robot up to about {kg(m['holds'])} in all {size}, standing still. "
-                f"At {out['mass']:.2f} kg {LEVELS[alone]}." + (" Even at its lightest there is little left for walking." if not m["race"] else "" if alone == "race" else f" For walking keep it under {kg(m['race'])}."))
+                f"At {out['mass']:.2f} kg {LEVELS[alone]}." + (" Even at its lightest there is little left for walking." if not m["race"] else "" if alone == "race" else f" For walking keep it well under {kg(m['race'])}: that is the edge, no target."))
     if legs < 3:
         says.append("On two legs balance decides, and standing says nothing about that. Only `walk` shows it.")
     if out["gets_up"] is False and s.get("level", alone) not in ("sinks", "drops"):      # None: on two or three feet it is balance that decides
@@ -5277,56 +5670,247 @@ def limits_tell(out, count, volts, bare, legs):
     return says
 
 
-def limits_ask(a):
-    """Everything that `limits --json` prints, from the arguments of the command. The keys: references/limits.md."""
-    base, own = load_robot(a.robot), Path(a.robot).is_file()
-    if not isinstance(base.source, dict):
-        raise Problem("limits needs a robot.json or a built-in name; for MuJoCo and URDF files use `check`")
-    for value, least, most, what in ((a.leg, .01, 2, "--leg is in meters: 14 cm is 0.14"), (a.weight, .02, 200, "--weight is the total in kilograms: 900 g is 0.9"), (a.feet, .005, 1.5, "--feet is in meters: 12 cm is 0.12")):
+def by_hand(r, out, s):
+    """The sum that everybody can check on paper: what one foot carries in a step, how far from the servo that lifts it, and what that servo has. Weights in kg, `arm` in m, the rest in kg cm.
+    None where it says nothing: on two or three feet balance decides, and legs like posts have no lever."""
+    n, arm = len(r.feet), out.get("feet") or out["lever"]
+    if n < 4 or out["posts"] or arm < .005:
+        return None
+    foot = out["mass"] * (.5 if n < 8 else .25)              # half of the feet down. Of four: two, a half each. Of six: three, and the one that is alone on its side carries a half. Of eight: four, a quarter each
+    needs, has = foot * arm * 100, moves(s) / KG_CM
+    return dict(share=.5 if n < 8 else .25, aim=2 if out.get("feet") else 3, foot=round(foot, 2), arm=round(arm, 3), needs=round(needs, 1), servo=round(has, 1), times=round(has / needs, 1))
+
+
+def by_hand_says(h, side):
+    return (f"By hand: in a step one foot carries up to {'half' if h['share'] == .5 else 'a quarter'} of the weight, {h['foot']:.2f} kg, and stands {cm(h['arm'])} from the servo that {'lifts it' if side else 'works hardest'}"
+            f"{'' if side else ', further in a long step'}. That takes {h['needs']:g} kg cm. The servo has {h['servo']:g}, {h['times']:g} times as much. "
+            + ("That is a fair margin." if h["times"] >= h["aim"] else ("That is too little. " if h["times"] < 1 else "") + f"Aim for {'2 to 3' if side else 'at least 3'} times: copies are often weaker than the listing, and a servo near its limit overheats."))
+
+
+def what_weighs(r):
+    """Where the kilograms are, and what is left for body, battery, electronics and load."""
+    x = weights(r)
+    return x and dict(servos=round(x["servos"], 2), legs=round(x["limbs"], 2), left=round(max(0, x["trunk"]), 2))
+
+
+def to_change(out, level, hand, s):
+    """One change at a time that would get this robot to "worth a try", or at least on its feet: sizes and weights that the chart has already simulated, and the strength of a servo with a margin of
+    two (three for legs under the body, whose lever grows in a step), with names from our table. Nobody has simulated those servos here: run them. level: on a supply that keeps its volts."""
+    if level == "race" or out["posts"]:
+        return []
+    key, rows, mass, m = "feet" if "feet" in out else "leg", [], out["mass"], out["max_kg"]
+    for limit, then in (("race", "race"), ("holds", "doubtful"))[:1 if level == "doubtful" else 2]:
+        fits = [c[key] for c in out["chart"] if c[key] < .999 * out[key] and (c[limit] or 0) >= mass]
+        if fits and not (rows and rows[0]["to"] == max(fits)):
+            rows.append(dict(change=key, to=max(fits), then=then))
+    for limit, then in (("race", "race"), ("holds", "doubtful")):
+        if m[limit] and m[limit] < mass:
+            rows.append(dict(change="weight", to=math.floor(100 * m[limit]) / 100, then=then))
+            break
+    if hand:
+        want, bus = hand["aim"] * hand["needs"], bool(s.get("bus"))
+        fits = lambda x: moves(x) / KG_CM >= want * (1 + out["servos"] * (x["mass"] - s["mass"]) / mass)         # a heavier servo has itself to carry too
+        for kind in dict.fromkeys((s.get("class"), "mini", "standard")):         # first what fits into the same place
+            names = [n for n, x in sorted(SERVOS.items(), key=lambda q: -q[1]["seen"]) if x.get("class") == kind and bool(x.get("bus")) == bus and fits(x)]
+            if names:
+                break
+        rows.append(dict(change="servo", to=round(want, 1), names=sorted(names[:3], key=lambda n: moves(SERVOS[n]))))
+    return rows
+
+
+def change_says(rows):
+    words, then = [], dict(race="walking is worth a try", doubtful="it stands")
+    for x in rows:
+        words.append({"feet": lambda: f"feet {cm(x['to'])} out or closer ({then[x['then']]})", "leg": lambda: f"legs of {cm(x['to'])} or shorter ({then[x['then']]})",
+                      "weight": lambda: f"{x['to']:.2f} kg or less ({then[x['then']]}, at the edge)",
+                      "servo": lambda: f"servos that really give {x['to']:g} kg cm" + (f", such as {', '.join(x['names'])}: only the sum by hand says so, run them here too" if x["names"] else ": we know none of that kind")}[x["change"]]())
+    return "One of these would change it: " + "; ".join(words) + "."
+
+
+def test_one(r, out, s):
+    """How to test one servo before somebody buys them all: weight, arm, time and what counts as passed. None if they have tested theirs. The long form is in parts.md, see `servo_test_steps`."""
+    if s.get("tested"):
+        return None
+    has = moves(s) / KG_CM
+    arm = next((c for c in (4, 5, 6, 8, 10, 12, 15, 20, 25) if 1000 * has / c <= 1600), 25)
+    grams = lambda kg_cm: f"{int(float(f'{1000 * kg_cm / arm:.2g}'))} g"
+    hold = out["load"] * s["torque"] / KG_CM
+    name = s["name"] if s["name"] in SERVOS else ""
+    return (f"Clamp it to a table edge, shaft level, with a stick on its horn, on the volts of the robot. Hang {grams(has)} at {arm} cm: it should lift that from just below level to above it. Start with half, and do not let it "
+            f"push against a weight it cannot move for more than two seconds." + (f" Then {grams(hold)} at the same place for 10 minutes, stick level: that is what it holds while the robot stands. Warm is fine, too hot to touch is not." if .05 < out["load"] < 1 else "")
+            + f" Lifts less? Count with what it did lift: --servo \"{(name + ' ' + grams(.7 * has)).strip()} at {arm} cm\".")
+
+
+NOT_COUNTED = "Only the servos are counted. Give the controller its own converter or battery, with ground joined: a dip that servos survive can restart a Raspberry Pi, an ESP32 or an Arduino."
+
+
+def supplies_for(s, count, power):
+    """Supplies of several kinds for these servos, each put through the same check: for whoever has none yet, or wants no LiPo. The dangerous and the too weak ones are left out."""
+    if not power or not s.get("volts"):
+        return []
+    volts, amps = to_buy(s, power)["volts"], next((a for a in (3, 5, 8, 10, 15, 20, 25, 30, 40, 60) if a >= power["regulator"]), None)
+    if not amps:
+        return []
+    mah = lambda cells: max(1000, math.ceil(amps * 1.2 * volts / (3.6 * cells) / 10 / .5) * 500)       # as in power_check
+    bec, rows = f"{volts:g} V {amps} A BEC", []
+    for text in (f"3S LiPo {mah(3)} mAh 25C, {bec}", f"2S LiPo {mah(2)} mAh 25C, {bec}", f"2S LiPo {mah(2)} mAh 25C", f"3S LiPo {mah(3)} mAh 25C", f"{1.2 * max(4, round(volts / 1.2)):g} V NiMH pack 3300 mAh, sub-C",
+                 f"7.2 V NiMH pack 3300 mAh, sub-C, {bec}", f"9.6 V NiMH pack 3300 mAh, sub-C, {bec}", f"3S LiFe {mah(3)} mAh 20C, {bec}", f"three 18650 25R 2500 mAh, {bec}", f"{volts:g} V {amps} A adapter"):
+        sup = find_supply(text)
+        c = sup and power_check(sup, s, count, power)
+        if c and c["verdict"] in ("ok", "tight"):
+            m = minutes_of(c["walk"]["range"]["minutes"], c["most"]["walk"]["range"]["minutes"])
+            rows.append(dict(supply=text, verdict=c["verdict"], walks=f"{m[0]} to {m[1]} minutes" if m else "on a cable"))
+    return sorted(rows, key=lambda x: x["verdict"] != "ok")[:6]
+
+
+def minutes_of(few, many):
+    """How long it walks, from the upper end of the amps to the lower one: [least, most], or None. few, many: the ranges at the lower and at the upper end."""
+    return few and [round((many or few)[0]), round(few[1])]
+
+
+def supply_asked(text):
+    """--power as somebody typed it -> (the text in order, what it means), (text, None) if nothing was said."""
+    power = re.sub(r"(?i)(\d) ?(aaa?)s?\b", r"\1 \2", text or "")           # "4AA", "4 AAs"
+    supply = find_supply(power)
+    if text and not supply:
+        raise Problem(f"we cannot read the supply {text!r}, and that is not an all-clear. Name the kind, cells or volts, amps or mAh, and what sits between, like "
+                      '"4 AA", "2S LiPo 2200 mAh 25C, 6 V 10 A BEC", "two 18650, 5 A buck", "5 V 3 A adapter", "power bank"')
+    return power, supply
+
+
+def body_asked(a, base, own):
+    """The robot that `limits` or `diagnose` is asked about: base (own: from a file) with the servo, leg, feet and weight of the arguments. source: its robot.json. built: what
+    is known of it if somebody published it. total: the weight that was asked for, with what it carries, or None. light: what servos and legs weigh, if that is more than the total.
+    every: all links of a leg as a multiple of upper plus lower."""
+    carry = getattr(a, "carry", None)
+    for value, least, most, what in ((a.leg, .01, 2, "--leg is in meters: 14 cm is 0.14"), (a.weight, .02, 200, "--weight is the total in kilograms: 900 g is 0.9"), (a.feet, .005, 1.5, "--feet is in meters: 12 cm is 0.12"),
+                                     (carry, .001, 200, "--carry is in kilograms, on top of the robot: a phone is 0.2")):
         if value is not None and not least < value < most:
             raise Problem(f"{what}, got {value:g}")
     if a.feet and not spread(base.source):
         raise Problem("--feet is for legs that stand out to the side: hexapods, spiders, crab, lizard. This one has its legs under the body: give --leg")
-    power = re.sub(r"(?i)(\d) ?(aaa?)s?\b", r"\1 \2", a.power or "")           # "4AA", "4 AAs"
-    supply = find_supply(power)
-    if a.power and not supply:
-        raise Problem(f"we cannot read the supply {a.power!r}, and that is not an all-clear. Name the kind, cells or volts, amps or mAh, and what sits between, like "
-                      '"4 AA", "2S LiPo 2200 mAh 25C, 6 V 10 A BEC", "two 18650, 5 A buck", "5 V 3 A adapter", "power bank"')
     built, ref = None if own else preset(base.name), servo_from_text(a.servo) if a.servo else None
     source = fitted(base.source, ref) if ref and not own and not built else base.source
     # people measure upper plus lower leg; the tool counts every link. First servo and leg, then the feet, then the weight: each step changes what the next one starts from
     every = leg_length(source) / upper_lower(source)
     source, _ = sized(source, ref, None, a.leg and a.leg * every)
-    source, light = sized(feet_at(source, a.feet) if a.feet else source, None, a.weight)
+    source = feet_at(source, a.feet) if a.feet else source
+    total = (a.weight or Robot(source).mass) + carry if carry else a.weight
+    source, light = sized(source, None, total)
+    return types.SimpleNamespace(source=source, built=built, light=light, every=every, total=total)
+
+
+def too_light(total, light):
+    return f"{total:g} kg in all is not possible: servos and legs alone weigh {light:.2f} kg. The answer is for that, without any body or battery."
+
+
+def print_json(out):
+    # small lists and entries on one line: an agent pays for every line it reads. No string holds a line break, so only the space between things goes
+    print(re.sub(r"([\[{])\n\s+([^\[\]{}]*?)\n\s*([\]}])", lambda m: m[1] + re.sub(r"\n\s*", " ", m[2]) + m[3], json.dumps(out, indent=1)))
+
+
+def limits_ask(a, chart=True):
+    """Everything that `limits --json` prints, from the arguments of the command. The keys: references/limits.md. chart=False: without other sizes and what hangs on them, in half the time."""
+    if Path(a.robot).suffix.lower() in (".xml", ".urdf", ".mjcf"):
+        raise Problem("limits reads a robot.json or a built-in name. In a MuJoCo or URDF file it is not clear what is leg, servo or trunk. For the file itself: `exam FILE controller.py --servo NAME` with its own "
+                      "controller, `walk FILE --servo NAME` without one. For weight, amps and battery: the nearest built-in body with --weight and --leg or --feet")
+    base, own = load_robot(a.robot), Path(a.robot).is_file()
+    power, supply = supply_asked(a.power)
+    if a.count is not None and (not supply or not 1 <= a.count <= base.nu):
+        raise Problem(f"--count says how many of the {base.nu} servos the supply of --power feeds: 1 to {base.nu}, and only together with --power")
+    body = body_asked(a, base, own)
+    source, built, light, every = body.source, body.built, body.light, body.every
     feet, r = spread(source), Robot(planted(source))
-    legs, bare = [] if feet else None, r.mass - weights(r)["trunk"]      # legs out to the side get a chart of their own
-    out = limits_fed(r, supply, legs, a.threads) if supply else dict(limits(r, None, legs, a.threads), power=quick_power(r, threads=a.threads))
+    legs, bare = [leg_length(source)] if feet or not chart else None, r.mass - weights(r)["trunk"]       # legs out to the side get a chart of their own
+    out = limits_fed(r, supply, legs, a.threads, count=a.count) if supply else dict(limits(r, None, legs, a.threads), power=quick_power(r, threads=a.threads))
     s = next(v for v in r.servos.values() if v["name"] == out["servo"])
     out.update(leg=round(out["leg"] / every, 4), lever=round(lever(r, out["joint"]), 3), chart=[dict(c, leg=round(c["leg"] / every, 4)) for c in out["chart"]])
     if feet:
-        out.update(feet=round(feet, 4), chart=feet_chart(source, dict(feet=round(feet, 4), **out["max_kg"], bare=round(bare, 3)), a.threads))
+        here = dict(feet=round(feet, 4), **out["max_kg"], bare=round(bare, 3))
+        out.update(feet=round(feet, 4), chart=feet_chart(source, here, a.threads) if chart else [here])
     if not supply and not s.get("bus") and (s.get("volts") or 0) > 5.4:  # 5 V supplies are as common as 6 V ones
         five = under_load(find_supply("5 V 90 A supply"), s, 1, .01)["strength"]
         out["at_5_volts"] = dict(strength=five, level=fed_level(out, five, five), holds=round(holds_at(out["copies"], five), 3))
     ours = [] if own or built else [k for k, x in (("weight", a.weight), ("feet", a.feet) if feet else ("leg length", a.leg)) if not x]
-    out["says"] = ([f"{a.weight:g} kg in all is not possible: servos and legs alone weigh {light:.2f} kg. The answer is for that, without any body or battery."] if light else []) + limits_tell(
-        out, r.nu, s.get("volts"), bare, len(r.feet)) + [f"{OURS[k][0]} is ours, not yours. If you know it, give {OURS[k][1]}." for k in ours]
-    out = dict(robot=r.name, servos=r.nu, **out, ours=ours, servo_numbers=servo_numbers(s))
+    hand, weighs, fed = by_hand(r, out, s), what_weighs(r), out.get("supply") or {}
+    change = to_change(dict(out, servos=r.nu), fed.get("alone", out["level"]), hand, s) if chart else []
+    tell = limits_tell(out, r.nu, s.get("volts"), bare, len(r.feet))
+    if hand:                                                 # what everybody can check comes before what only the simulation says, and after the dangers and the supply
+        tell.insert(len(fed.get("dangers") or []) + (len(supply_says(fed)) if fed.get("verdict") else 0), by_hand_says(hand, bool(feet)))
+    more = []
+    if weighs and not light and (a.weight or own) and weighs["servos"] + weighs["legs"] > .5 * out["mass"]:
+        more.append(f"Of the {out['mass']:.2f} kg the {r.nu} servos weigh {weighs['servos']:.2f} kg and the legs about {weighs['legs']:.2f}: {weighs['left']:.2f} kg are left for body, battery and electronics. Is that enough?")
+    if a.carry:
+        more.append(f"The {a.carry:g} kg that it carries are part of the {out['mass']:.2f} kg and sit in the middle of the body. A long or tall load tips it sooner: only `walk` with the load drawn into the body shows that.")
+    if change:
+        more.append(change_says(change))
+    if supply:
+        more += [f"Counted for {a.count} of the {r.nu} servos on this supply. The rest needs its own, with ground joined."] * bool(a.count and a.count != r.nu) + [NOT_COUNTED]
+    out["says"] = ([too_light(body.total, light)] if light else []) + tell + more + [f"{OURS[k][0]} is ours, not yours. If you know it, give {OURS[k][1]}." for k in ours]
+    out = dict(robot=r.name, servos=r.nu, says=out.pop("says"), **out, ours=ours, by_hand=hand and {k: v for k, v in hand.items() if k not in ("share", "aim")}, weighs=weighs, change=change, servo_numbers=servo_numbers(s), test_one=test_one(r, out, s))
+    if fed.get("verdict"):
+        fed.update(count=a.count or r.nu, minutes=minutes_of(fed["walk"]["minutes"], fed["most"]["walk"]["minutes"]))
     if out["power"]:
-        out["buy"] = to_buy(s, out["power"], out.get("supply"))
+        part = for_count(out["power"], (a.count or r.nu) / r.nu)
+        out["buy"] = to_buy(s, part, fed)
+        out["supplies"] = supplies_for(s, a.count or r.nu, part) if chart else []
         out["real"] = [{k: x[k] for k in ("n", "servo", "runs", "who", "url")} for x in real_robots(s, r.nu)]
     if built:
         out["published"] = {k: built[k] for k in ("project", "note", "differs", "builders")}
     if not own:
-        out["link"] = ask_link(r.name, s, a.weight, a.leg and a.leg * every, power, a.feet)
+        out["link"] = ask_link(r.name, s, body.total, a.leg and a.leg * every, power, a.feet, a.count != r.nu and a.count)
+        if a.leg and every > 1.005:
+            out["link_leg"] = f"The link counts every piece of the leg, also the short one at the hip: {cm(a.leg * every)} there are your {cm(a.leg)}."
     return out
 
 
+def servos_asked(text):
+    """--servo with several: "SG90, MG90S or 20kg". A comma inside "MG996R 1,5 kg at 10 cm" separates nothing."""
+    return [x for x in re.split(r"(?i)\s*(?:,(?!\d+ ?(?:g|kg|oz|lb)\s*(?:at|@|x)\b)|;|\bor\b|\bvs\.?(?= ))\s*", text or "") if x]
+
+
+def compare_ask(a, names):
+    """The same question for several servos, one line for each."""
+    if len(names) > 8:
+        raise Problem(f"at most eight servos at a time, got {len(names)}")
+    rows, ours, seen = [], [], set()
+    for name in names:
+        out = limits_ask(argparse.Namespace(**{**vars(a), "servo": name}), chart=False)
+        if out["servo"] in seen and not out["servo_numbers"]["basis"] == "yours":
+            continue
+        seen.add(out["servo"])
+        n, fed, size = out["servo_numbers"], out.get("supply") or {}, "feet" if "feet" in out else "leg"
+        ours = out["ours"]
+        rows.append({"servo": out["servo"], "kg_cm": n["kg_cm"], "volts": n["volts"], "basis": n["basis"], "mass": out["mass"], size: out[size], "level": fed.get("level", out["level"]), "load": out["load"], "gets_up": out["gets_up"],
+                     "max_kg": None if out["posts"] else out["max_kg"], "times": out["by_hand"] and out["by_hand"]["times"], "walk_amps": out["power"] and out["power"]["walk"], "stall_amps": out["power"] and out["power"]["stall"],
+                     **({"supply": fed["verdict"]} if fed else {})})
+    says = [f"times: how much stronger the servo is than the sum by hand asks for. Aim for {'2 to 3' if 'feet' in rows[0] else 'at least 3'}. The limits in kg are edges, no targets.",
+            "basis says how sure the strength is: measured, similar, listed (only the seller says so) or yours."]
+    if ours and len({(x["mass"], x.get("feet", x.get("leg"))) for x in rows}) > 1:
+        says.append(f"Not the same robot in every line: without --weight and {'--feet' if 'feet' in rows[0] else '--leg'} it comes in a size of ours that fits the servo, small on 9 g servos and larger on standard ones, and heavier servos make it heavier.")
+    if any((x["times"] or 0) >= 2 for x in rows):
+        says.append("For servos much stronger than the robot needs, the amps for walking are on the high side: they count as a fixed share of the stall current, whatever the load. A supply that gets 'no' for such a servo may do.")
+    return dict(robot=out["robot"], servos=out["servos"], compare=rows, ours=ours, says=says)
+
+
 def cmd_limits(a):
+    names = servos_asked(a.servo)
+    if len(names) > 1:
+        out = compare_ask(a, names)
+        if a.json:
+            print_json(out)
+            return 0
+        kg = lambda x: "-" if x is None else f"{x:.2f} kg"
+        print(f"{out['robot']} on {out['servos']} servos of each kind\n\n{'servo':<16}{'strength':>12}{'basis':>10}{'weight':>9}{'size':>9}{'holds':>10}{'edge':>10}{'times':>7}{'walking':>16}   says")
+        for x in out["compare"]:
+            m = x["max_kg"] or dict(holds=None, race=None)
+            print(f"{x['servo']:<16}{x['kg_cm']:>6g} kg cm{x['basis']:>10}{kg(x['mass']):>9}{cm(x.get('feet', x.get('leg'))):>9}{kg(m['holds']):>10}{kg(m['race']):>10}{x['times'] or '-':>7}{amps_text(x['walk_amps']) if x['walk_amps'] else '-':>16}   {LEVELS[x['level']]}"
+                  + (f"; supply: {x['supply']}" if x.get("supply") else ""))
+        print("", *(f" - {t}" for t in out["says"]), sep="\n")
+        return 0
     out = limits_ask(a)
     if a.json:
-        # small lists and entries on one line: an agent pays for every line it reads. No string holds a line break, so only the space between things goes
-        print(re.sub(r"([\[{])\n\s+([^\[\]{}]*?)\n\s*([\]}])", lambda m: m[1] + re.sub(r"\n\s*", " ", m[2]) + m[3], json.dumps(out, indent=1)))
+        print_json(out)
         return 0
     n, x, kg = out["servo_numbers"], "feet" if "feet" in out else "leg", lambda x: "   -   " if x is None else f"{x:4.2f} kg" if x < 100 else f"{x:4.0f} kg"
     if "published" in out:
@@ -5346,8 +5930,8 @@ def cmd_limits(a):
         print(f"\nCurrent: {amps_text(p['stand_range'])} standing, {amps_text(p['walk'])} walking, {amps_text(p['peak'])} at the hardest moment, {p['stall']:g} A with all servos stalled at {p['volts']:g} V.")
         print(f"Regulator: {out['buy']['volts']:g} V, at least {out['buy']['amps']:g} A, for {p['cells']} or more lithium cells in a row. {out['buy']['note']}")
         print(*(f"Real robot: {x['n']} {x['servo']} on {x['runs']} ({x['who']}, {x['url']})" for x in out["real"]), sep="\n")
-        if s and s["verdict"] in ("ok", "tight") and s["walk"]["minutes"]:
-            print(f"On this battery it walks about {(s['most']['walk']['minutes'] or s['walk']['minutes'])[0]:.0f} to {s['walk']['minutes'][1]:.0f} minutes.")
+        if s and s["verdict"] in ("ok", "tight") and s["minutes"]:
+            print(f"On this battery it walks about {s['minutes'][0]} to {s['minutes'][1]} minutes.")
         print(*(f" - {t}" for t in p["notes"]), sep="\n")
     if s and s["verdict"]:
         print(f"\nSupply: {s['read']}: {dict(ok='should do', tight='tight', no='too weak', danger='DO NOT CONNECT THIS')[s['verdict']]}")
@@ -5356,13 +5940,240 @@ def cmd_limits(a):
             if k == "peak" and s["walk"]["shuts_down"]:
                 continue                                                 # a converter may hold a tenth of a second longer: no comfort if it gives up while it walks
             left = "it gives up, the servos reset" if u["shuts_down"] else "it may give up" if v["shuts_down"] else "{:.1f} to {:.1f} V at the servos, {:.0%} to {:.0%} of their strength".format(v["volts"][0], u["volts"][1], v["strength"][0], u["strength"][1])
-            print(f"{what:>26}{amps_text(p.get(dict(stand='stand_range').get(k, k)) or [u['amps']] * 2):>14}   {left}")
+            print(f"{what:>26}{amps_text(for_count(p, s['count'] / out['servos']).get(dict(stand='stand_range').get(k, k)) or [u['amps']] * 2):>14}   {left}")
         for title, lines in (("What helps, best first:", s["fix"]), ("What we assumed:", s["unsure"]), ("Also named, ask for each by itself:", s["others"])):
             if lines:
                 print(title, *(f"\n - {t}" for t in lines), sep="")
+    if out.get("supplies"):
+        print("\nSupplies that pass the same check for these servos (tight: with a good and full one):", *(f" - {x['supply']}: {x['verdict']}, walks {x['walks']}" for x in out["supplies"]), sep="\n")
+        print("Every battery needs a fuse close to its plus side and a charger for its kind.")
+    if out["test_one"]:
+        print(f"\nTest one servo before you buy them all: {out['test_one']}")
     if "link" in out:
-        print(f"\nThe same question on the page, with the robot in 3D: {out['link']}")
+        print(f"\nThe same question on the page, with the robot in 3D: {out['link']}" + (f"\n{out['link_leg']}" if "link_leg" in out else ""))
     print("\nOnly standing was simulated, and no robot has been built from this yet. Whether it walks: `walk`.")
+    return 0
+
+
+# What people say, instead of our six names. The first line that fits is the answer, the others are named: what can burn goes first, "one leg shakes" is a matter of that leg
+NOT = r"(?:(?:ca|could|does|do|did|will|wo|is|are)n'?t|(?:can|could|does|do|did|will|is|are) ?not)"
+SAID = (
+    ("hot", r"hot|heat\w*|overheat\w*|warm\w*|smok\w+|burn\w*|melt\w*|fire|flames?|sparks?|smell\w*|swell\w*|swollen|puffy|explod\w+"),
+    ("one_leg", r"(?:legs?|feet|foot|knees?|shoulders?|hips?) (?:\w+ ){0,3}?(?:do(?:es)?n'?t|do(?:es)? not|won'?t|will not|hardly|barely) (?:\w+ ){0,2}?(?:lift|raise|bend|follow|come up|go up)(?! (?:it|itself|the (?:body|robot|trunk)|its (?:body|weight)|up)\b)|"
+     r"drag(?:s|ging)? (?:its |the |their |a |one |my )?(?:\w+ )?(?:legs?|feet|foot|toes?)|(?:legs?|feet) (?:\w+ ){0,2}?drag\w*|one[ _](?:\w+ ){0,3}(?:leg|servo|knee|hip|foot|joint|side)|one of (?:the|its|my) (?:\w+ )?(?:legs|servos|knees|hips|feet|joints)|single (?:leg|servo)|a (?:leg|servo)|(?:leg|servo) (?:number |no )?\d+|"
+     r"(?:front|rear|back|hind|middle|mid|left|right) (?:leg|knee|hip|foot|side)|(?:wrong|other|opposite) (?:direction|way)|limp(?:s|ing)?"),
+    ("resets", rf"re-?set\w*|re-?boot\w*|re-?start\w*|brown ?-?out\w*|(?:shut|switch|turn|cut|power)(?:s|es|ing|ting|ning)? (?:\w+ )?(?:off|down|out)|(?:lose|loose)s? (?:the |its |my |all )?(?:servos?|power|connection|signal)|"
+     rf"disconnect\w*|crash(?:es|ed)? (?:the )?(?:esp32|arduino|pi|controller|board)|freez\w+|froze|hangs?|drops? out|(?:servos?|legs?|it|everything) (?:just )?(?:stops?|goes dead)|stop(?:s|ped)? (?:responding|working|moving)|"
+     rf"{NOT} (?:move|moving|respond\w*|react\w*)|not (?:moving|responding)|nothing (?:moves|happens)|dies?|died|dead"),
+    ("sinks", rf"sink\w*|sank|collaps\w+|sag\w*|squat\w*|buckl\w+|give(?:s|ing)? (?:way|out|in)|gave way|{NOT} (?:\w+ ){{0,3}}?(?:stand\w*|get(?:ting)? up|lift\w*|rise|raise\w*|hold\w*|carry\w*|support\w*|push\w*)|"
+     r"(?:unable to|fails? to|struggles? to|hardly|barely|too weak to|not (?:able|strong enough) to) (?:\w+ ){0,2}?(?:stand\w*|get up|lift\w*|rise|raise|hold\w*|carry|support\w*|push\w*)|too heavy|weak\w*|not strong enough|"
+     r"go(?:es|ing)? down|belly|(?:lies|lays|drops?|down) (?:\w+ ){0,2}?(?:floor|ground)|(?:legs?|knees?) (?:\w+ )?(?:fold|bend|splay|spread|slide)\w*"),
+    ("falls", rf"fall(?:s|ing)?|fell|tip(?:s|ping)?|toppl\w+|trip(?:s|ping)?|stumbl\w+|stagger\w*|balanc\w+|unstable|drift\w*|slip\w*|circles?|crooked|sideways|"
+     rf"(?:walk|gait)\w* (?:\w+ ){{0,2}}?(?:bad\w*|poor\w*|wrong\w*|wobbl\w+|unsteady|strange\w*|weird\w*|slow\w*)|(?:bad|poor|wobbly|strange|weird) (?:walk|gait)\w*|wobbl\w+ (?:\w+ ){{0,3}}?walk\w*|{NOT} (?:\w+ ){{0,2}}?walk\w*"),
+    ("shakes", r"shak\w+|jitter\w*|twitch\w*|trembl\w+|tremors?|vibrat\w+|jerk\w*|wobbl\w+|oscillat\w+|buzz\w*|hum(?:s|ming)?|whin(?:es|ing)|hunt(?:s|ing)|spasm\w*|erratic\w*|random\w*|crazy|by (?:itself|themselves)|glitch\w*|nervous\w*"),
+)
+# "does not get hot" names no symptom, and "falls when it lifts a leg" is not about one leg
+NOT_SAID = (rf"\b(?:{NOT}|no|not|never|without)(?: (?:get(?:s|ting)?|any|really|even|too|very|it|a))* (?:hot|warm|smok\w+|burn\w*|heat\w*|overheat\w*|shak\w+|jitter\w*|twitch\w*|re-?set\w*|re-?boot\w*|fall\w*|sink\w*|collaps\w*|dead)\b|"
+            r"\b(?:lift|rais|mov|swing|pick)\w*(?: up)? (?:a|one|any|each) (?:leg|foot)\b")
+
+
+def symptom_in(text):
+    """What somebody says about a robot that misbehaves -> our names for it, the one to work on first: "collapses" -> ["sinks"], "jitters and gets hot" -> ["hot", "shakes"]."""
+    t = re.sub(r"\s+", " ", re.sub(r"[\u2018\u2019`]", "'", str(text)).lower()).strip()
+    exact = next((k for k, s in SYMPTOMS.items() if t.replace("-", "_").replace(" ", "_") == k or t == s["label"]), None)
+    if exact:
+        return [exact]
+    t = re.sub(NOT_SAID, " ", t)
+    return [k for k, words in SAID if re.search(rf"\b(?:{words})\b", t)]
+
+
+def yes_no(text):
+    """The answer to a question of the fault finder."""
+    answer = dict(yes=True, y=True, true=True, no=False, n=False, false=False).get(str(text).strip().lower())
+    if answer is None:
+        raise argparse.ArgumentTypeError(f"{text!r}: answer yes or no; if nobody can tell, leave it out and use --skip")
+    return answer
+
+
+def fact_named(text):
+    """--skip takes a question by its option or by its name: "weight", "--volts-standing", "lifted_ok"."""
+    k = text.strip().lstrip("-").replace("-", "_").lower()
+    k = dict(power="supply", battery="supply", weight="weight_known", leg="leg_known", feet="leg_known", volts="volts_standing").get(k, k)
+    if k not in ASK:
+        raise Problem(f"--skip {text!r}: no such question. There are {', '.join(v[3].split()[0][2:] for v in ASK.values())}")
+    return k
+
+
+TRIED = dict(battery="supply", batteries="supply", cells="supply", adapter="supply", power="supply", converter="regulator", buck="regulator", bec="regulator", ubec="regulator", weight="overload", legs="overload", feet="overload", ground="signal", servos="servo",
+             calibration="horn", horns="horn", program="code", sketch="code", plugs="cable", cables="cable", controller="brain", breadboard="wires")
+
+
+def tried_named(text):
+    """--tried takes a cause by its id or by what somebody bought: "regulator", "bigger buck converter"."""
+    words = re.findall(r"[a-z]+", text.lower())
+    k = next((TRIED.get(x, x) for x in words if TRIED.get(x, x) in CAUSES), None)
+    if not k:
+        raise Problem(f"--tried {text!r}: name what was changed: {', '.join(CAUSES)}")
+    return k
+
+
+def diagnose_ask(a):
+    """Everything that `diagnose --json` prints, from the arguments of the command. The keys: references/diagnose.md."""
+    said = symptom_in(a.symptom)
+    if not said:
+        raise Problem(f"we do not know the symptom {a.symptom!r}. Take the nearest: " + ", ".join(f"{k} ({s['label']})" for k, s in SYMPTOMS.items()))
+    symptom, notes, base, own, s = said[0], [], None, False, None
+    for k in ("volts_rest", "volts_standing", "volts_battery"):
+        v = getattr(a, k)
+        if v is not None and not 0 <= v <= 30:
+            raise Problem(f"--{k.replace('_', '-')} is what the multimeter shows, in volts from 0 to 30, got {v:g}")
+    if a.count is not None and not 1 <= a.count <= 60:
+        raise Problem(f"--count is the number of servos, 1 to 60, got {a.count}")
+    power, supply = supply_asked(a.power)
+    body = weighed = check = quick = None
+    if a.robot:
+        base, own = load_robot(a.robot), Path(a.robot).is_file()
+        if isinstance(base.source, dict):
+            body = body_asked(a, base, own)
+        elif a.weight or a.leg or a.feet:
+            raise Problem("--weight, --leg and --feet change a robot.json or a built-in body. A MuJoCo or URDF file has its own numbers")
+        else:
+            notes.append("From a MuJoCo or URDF file we cannot see what is leg, servo or trunk, so the load on the servos was not worked out.")
+    elif a.weight or a.leg or a.feet:
+        raise Problem("--weight, --leg and --feet say nothing without the body: name the nearest one, such as dog, hexapod or spider12")
+    else:
+        notes.append("Without a body the load on the servos was not worked out. Name the nearest one, such as dog, hexapod or spider12.")
+    # a built-in body has servos of ours. Nobody said that these are the person's, so we count with none
+    known, r, feet = bool(a.servo or body and (own or body.built)), None, None
+    if known and body:
+        r, feet = Robot(planted(body.source)), spread(body.source)
+        try:                                     # the servos alone, on a supply that keeps its volts: what the supply does is a cause of its own
+            weighed = limits(r, None, [leg_length(body.source)], a.threads)
+            weighed["leg"] = round(feet or weighed["leg"] / body.every, 4)
+        except Problem as e:
+            notes.append(f"The load on the servos was not worked out: {e}.")
+        if body.light:
+            notes.append(too_light(body.total, body.light))
+    elif known and base:                                                    # a MuJoCo or URDF file
+        r = load_robot(a.robot, servo_name=servo_from_text(a.servo))
+    if r:
+        names = [r.servos[n]["name"] for n in r.names]
+        s, quick = r.servos[r.names[names.index(max(names, key=names.count))]], quick_power(r, threads=a.threads) if supply and weighed else None
+    elif a.servo:
+        s = servo(servo_from_text(a.servo))
+    joints = base.nu if base else None
+    count, blind = a.count or joints, not s and (supply or a.volts_rest is not None or a.volts_standing is not None)
+    if blind:
+        notes.append("Which servos? Without --servo we could not check whether they get too many volts or too few amps. That is not an all-clear.")
+    elif supply and not count:
+        raise Problem("how many servos does this supply feed? Give --count, or name the body first")
+    elif supply and not (s.get("volts") and stall_amps(s)[0]):
+        notes.append("The volts or amps of this servo are not known, so nobody can say what this supply does to it. That is not an all-clear.")
+    elif supply:
+        check = power_check(supply, s, count, for_count(quick, count / joints) if quick else None)
+        if volts_limit(s)["basis"] == "estimate" and not check["dangers"]:
+            notes.append(f"We found no safe source for the most volts of {s['name'] if s['name'] in SERVOS else 'this servo'} and count {volts_limit(s)['volts']:g} V. Look it up before you connect anything stronger.")
+    if a.count and joints and a.count != joints:
+        notes.append(f"Amps and volts are for {a.count} servos, the load is that of this body with {joints}.")
+    facts = {k: getattr(a, k) for k in ("volts_rest", "volts_standing", "volts_battery", "lifted_ok", "alone_ok", "swap_follows", "touch_stops", "brain_ok", "at_once")}
+    facts.update(servo=s, count=count, supply=supply, weight_known=bool(a.weight or own), leg_known=bool(a.leg or a.feet or own), skip=[fact_named(x) for part in a.skip or () for x in part.split(",") if x.strip()])
+    if not body:                                 # without a body these two would change nothing
+        facts["skip"] += ["weight_known", "leg_known"]
+    v = facts["volts_standing"]
+    if v is not None and not s and facts["volts_rest"] is None:              # 4 V is much for one servo and little for another
+        facts.update(volts_standing=None, volts_battery=None, skip=facts["skip"] + ["volts_standing"])
+        notes.append(f"{say(v)} V under load can be enough or far too few. To judge it we need --servo, or --volts-rest: the volts at the same plug with no load on the legs.")
+    P = check and {**check, **check["most"]}
+    rows, ask = diagnose(symptom, weighed, P, facts), next_question(symptom, weighed, P, facts)
+    for x in rows:
+        x["why"] = rough(x["why"], moment_in(x["why"], P))
+        if feet:                                 # what counts here is how far out the feet stand, not how long the leg is
+            for old, new in ((r" and [\d.]+ cm legs", f" with its feet {cm(feet)} out"), ("The leg length is our guess", "How far out the feet stand is our guess"),
+                             ("Weight and leg length are", "Its weight and how far out its feet stand are")):
+                x["why"] = re.sub(old, new, x["why"])
+            x["fix"] = x["fix"].replace("Shorter legs or", "Feet closer to the body or").replace("At this leg length", "With its feet that far out")
+        if weighed and weighed["posts"]:         # its servos hardly work while it stands: no number, and no comfort
+            x["why"] = re.sub(r" The hardest working servo .*? is fine\.", " Its legs stand like posts, so the servos carry almost nothing while it stands. That says nothing about walking.", x["why"]).replace(
+                " So strength is probably not the reason.", "")
+    tried = [tried_named(x) for part in a.tried or () for x in part.split(",") if x.strip()]
+    still = [k for k in dict.fromkeys(tried) if any(x["id"] == k and x["weight"] > .71 for x in rows)]           # new cells of the same kind prove nothing where our numbers say that they are too weak
+    tried = [k for k in dict.fromkeys(tried) if k not in still]
+    names = lambda ids: "; ".join(CAUSES[k]["name"][0].lower() + CAUSES[k]["name"][1:] for k in ids)
+    if still:
+        notes.append(f"Changed already, but the numbers still speak for it: {names(still)}. If what you named is still the old one, name the new one.")
+    if tried:                                    # they changed it, and it still happens: the next ones move up. .26: what speaks against a cause stays below
+        for x in rows:
+            x["first"] = x["danger"] or x["first"] and x["id"] not in tried
+        for x in rows:
+            if sum(y["first"] for y in rows) < 3 and x["id"] not in tried and x["weight"] > .26:
+                x["first"] = True
+        same = "The same low volts can come from here. The test tells them apart."          # said of a cause above it, which may have moved down
+        x = next((x for x in rows if x["first"] and not x["danger"] and " V " in x["why"] or x["first"] and x["why"] == same), None)
+        if x and x["why"] == same:
+            x["why"] = next((y["why"] for y in rows if y["id"] in tried and y["why"] != same), same)
+        notes.append(f"Changed already, and it still happens: {names(tried)}. So it is not that alone.")
+    strip = lambda x: {k: x[k] for k in ("id", "cause", "why", "test", "fix")}
+    dangers, causes = [strip(x) for x in rows if x["danger"]], [strip(x) for x in rows if x["first"] and not x["danger"]]
+    if blind and "servo" not in facts["skip"]:                               # not in the order of the page, where a servo is always chosen: too many volts are a danger, and only the servo tells
+        ask = dict(fact="servo", ask=ASK["servo"][0], how=ASK["servo"][1])
+    if ask:
+        ask["option"] = ASK[ask["fact"]][3]
+        if ask["fact"] == "leg_known":           # as people measure it, and as `limits` wants it
+            ask.update(dict(ask="How far out do its feet stand?", how="Measure along the floor, from a foot to the servo that lifts its leg.", option="--feet METERS") if spread(body.source) else
+                       dict(how="Upper plus lower leg, from the servo that lifts it to the foot."))
+        if any(ask["how"][:60] in x["test"] for x in causes):
+            ask["how"] = "Measure as in the test above."
+        ask["skip"] = "--skip " + ask["option"].split()[0][2:]
+    before = SYMPTOMS[symptom]["before"] or ("Switch the robot off, and leave it off until the danger below is fixed." if dangers else None)
+    if weighed and symptom in ("sinks", "falls", "hot"):
+        notes.append(f"Here its feet stand {cm(feet)} out from the servos that lift them; further out they need stronger servos." if feet else
+                     "Here its feet stand under the body; further out they need stronger servos.")
+    if body and body.built and not a.servo:
+        notes.append(f"We took {s['name']}, the servo of the published robot. Yours are others? Give --servo.")
+    out = dict(symptom=symptom, label=SYMPTOMS[symptom]["label"], also=said[1:], robot=base.name if base else None, servo=s and s["name"], count=count, before=before, dangers=dangers, causes=causes,
+               others=[x["cause"] for x in rows if not x["danger"] and not x["first"]], question=ask)
+    if weighed:
+        out["limits"] = {k: weighed[k] for k in ("level", "load", "joint", "mass", "leg", "max_kg")}
+        if feet:
+            out["limits"]["feet"] = out["limits"].pop("leg")
+        if weighed["posts"]:                     # then the kilograms say nothing about the servos
+            out["limits"].pop("max_kg")
+        out["limits"]["ours"] = [what for given, what in ((a.weight, "weight"), (a.feet if feet else a.leg, "feet" if feet else "leg length")) if not given and not own]
+    if supply:
+        out["supply"] = dict(read=supply["read"], unsure=supply["unsure"], verdict=check and check["verdict"], why=check and rough(check["why"], check["most"]["walk"]))
+    out["notes"] = notes + ["We cannot see your robot. Several causes can be true at once, and the test tells them apart."]
+    if body and not own and s:
+        out["link"] = ask_link(base.name, s, a.weight, a.leg and a.leg * body.every, power, a.feet, a.count != joints and a.count)
+    return out
+
+
+def cmd_diagnose(a):
+    out = diagnose_ask(a)
+    if a.json:
+        print_json(out)
+        return 0
+    who = " ".join(str(x) for x in (out["count"] and f"{out['count']}x", out["servo"] or out["count"] and "servos of unknown name") if x)
+    print(f"{', '.join(x for x in (out['robot'], who, out.get('supply', {}).get('read')) if x) or 'A walking robot'}. {out['label'][0].upper() + out['label'][1:] if out['symptom'] == 'one_leg' else 'It ' + out['label']}." + (
+        f" You also named: {'; '.join(SYMPTOMS[k]['label'] for k in out['also'])}. Ask for that by itself." if out["also"] else ""))
+    if out["before"]:
+        print(f"\nBEFORE ANYTHING ELSE: {out['before']}")
+    for x in out["dangers"]:
+        print(f"\nDANGER: {x['cause']}\n   Why:  {x['why']}\n   Do:   {x['test']}\n   Fix:  {x['fix']}")
+    if out["causes"]:
+        print("\nLook here first:" if not out["dangers"] else "\nThen look here:")
+    metered, fixes = None, {}
+    for i, x in enumerate(out["causes"], 1):     # the same care with the meter and the same advice stand there once
+        test, fix = x["test"].replace(METER, f"Multimeter at a servo plug, as in {metered}.") if metered else x["test"], f"As in {fixes[x['fix']]}." if x["fix"] in fixes else x["fix"]
+        metered, _ = metered or (i if METER in x["test"] else None), fixes.setdefault(x["fix"], i)
+        print(f"\n{i}. {x['cause']}\n   Why:  {x['why']}\n   Test: {test}\n   Fix:  {fix}")
+    if out["others"]:
+        print("\nLess likely, or nothing speaks for it yet:", *(f" - {t}" for t in out["others"]), sep="\n")
+    q = out["question"]
+    if q:
+        print(f"\nThe one question to ask next: {q['ask']}\n   How: {q['how']}\n   The answer goes into {q['option']}. Nobody can tell: {q['skip']}.")
+    print("", *([f"We read the supply as: {out['supply']['read']}. {' '.join(out['supply']['unsure'])}".strip()] if out.get("supply") else []), *out["notes"], sep="\n")
+    if "link" in out:
+        print(f"The same robot on the page, under \"Built it\": {out['link']}")
     return 0
 
 
@@ -5446,6 +6257,10 @@ def cmd_exam(a):
     else:
         walker = Outside(a.controller, r)
     res = {} if own else dict(replaced=replaced(r))
+    if a.servo and not own:
+        k, v = float(r.stall[0]), float(r.speed[0])
+        res["own_file"] = (f"To put {servo_from_text(a.servo) if isinstance(servo_from_text(a.servo), str) else 'this servo'} into your own MuJoCo file: forcerange=\"-{k:.3g} {k:.3g}\" on each actuator (gear 1), and damping=\"{k / v:.3g}\" on "
+                           f"each of its joints. The damping makes the torque fall to zero at {v:.3g} rad/s, as in a real motor.")
     out, _ = evaluate(r, walker, a.threads)
     servos = sum(servo(a.servo)["mass"] for _ in r.names) if a.servo and not own else 0
     if r.mass < servos:
@@ -5463,6 +6278,8 @@ def cmd_exam(a):
         if "needs" in res:
             need = [t for k, t in (("motion_sensor", "a motion sensor"), ("joint_angles", "joint angles")) if res["needs"][k]]
             print(f"  {'Controller reads':<20}{' and '.join(need) or 'only the clock'}")
+        if res.get("own_file"):
+            print(f"\n{res['own_file']}")
         if res.get("replaced"):
             print("\nReplaced in your files, so that every robot meets the same physics:")
             for x in res["replaced"]:
@@ -5536,6 +6353,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     for name, fn, text in (("check", cmd_check, "draw the robot from four sides and look for mistakes"),
                            ("limits", cmd_limits, "how heavy it may be on a servo, for several leg lengths, and how many amps: seconds, no training"),
+                           ("diagnose", cmd_diagnose, "a built robot sinks, shakes, resets, gets hot or falls: what to look at first, how to test it, and what to ask next"),
                            ("walk", cmd_walk, "learn to walk, test it, write video, 3D page, Arduino sketch and report"),
                            ("servo", cmd_servo, "look a servo up in the table: strength, volts, amps and where each number comes from"),
                            ("motors", cmd_motors, "find the smallest servo this robot walks with"),
@@ -5547,13 +6365,13 @@ def main(argv=None):
             q.add_argument("text", help='a name or a part of it, a strength like "20kg", or your own test like "MG996R 600 g at 10 cm"')
             q.add_argument("--json", action="store_true", help="print all numbers and sources as JSON")
             continue
-        if name != "limits":                                 # it writes nothing
+        if name not in ("limits", "diagnose"):               # they write nothing
             q.add_argument("-o", "--out", help="where to write")
         if name == "race":
             q.add_argument("runs", nargs="+", help="output folders of `walk`")
             q.add_argument("--title")
             continue
-        q.add_argument("robot", help="robot.json, MuJoCo .xml, .urdf, or a built-in name such as crab")
+        q.add_argument("robot", help="robot.json, MuJoCo .xml, .urdf, or a built-in name such as crab", **(dict(nargs="?") if name == "diagnose" else {}))
         if name == "exam":
             q.add_argument("controller", help="a .py with act(t, qpos, qvel, forward=1, turn=0) -> joint targets, 50 times a second; or a controller.py or gait.json of this tool")
             q.add_argument("--servo", help="the servo in every joint: " + ", ".join(SERVOS))
@@ -5561,14 +6379,28 @@ def main(argv=None):
             q.add_argument("--json", action="store_true", help="print everything as JSON instead of the table")
             q.add_argument("--threads", type=int)
             continue
-        if name == "limits":
-            q.add_argument("--servo", help='a name from the table, a strength like "20kg", or your own test like "MG996R 600 g at 10 cm"')
+        if name in ("limits", "diagnose"):
+            q.add_argument("--servo", help='a name from the table, a strength like "20kg", or your own test like "MG996R 600 g at 10 cm"' + ('; several to compare: "SG90, MG90S, MG996R"' if name == "limits" else ""))
             q.add_argument("--weight", type=float, metavar="KG", help="what the whole robot weighs, battery and servos included")
             q.add_argument("--leg", type=float, metavar="M", help="length of one leg in meters: upper plus lower leg")
             q.add_argument("--feet", type=float, metavar="M", help="for legs out to the side (hexapod, spider): how far a foot stands from the servo that lifts its leg, along the floor, in meters")
+            if name == "limits":
+                q.add_argument("--carry", type=float, metavar="KG", help="what it should carry, on top of the robot's own weight")
+                q.add_argument("--count", type=int, metavar="N", help="how many of the servos this supply feeds, if there is one supply for each half of them")
             q.add_argument("--power", metavar="WHAT", help='what feeds the servos and what sits between: "4 AA", "2S LiPo 2200 mAh 25C, 5 A buck", "two 18650", "5 V 3 A adapter"')
             q.add_argument("--json", action="store_true", help="print everything as JSON")
             q.add_argument("--threads", type=int)
+            if name == "diagnose":
+                q.add_argument("--symptom", required=True, metavar="WHAT", help=", ".join(SYMPTOMS) + '; or in the person\'s words: "collapses", "jitters", "brownout", "gets hot", "can\'t stand up"')
+                q.add_argument("--count", type=int, metavar="N", help="how many servos the supply feeds, if not as many as the body has")
+                for flag, what in (("rest", "at a servo plug, robot switched on, no load on the legs"), ("standing", "at the same plug while it stands or tries to"), ("battery", "at the battery at that same moment")):
+                    q.add_argument(f"--volts-{flag}", type=float, metavar="V", help="measured " + what)
+                for flag, what in (("lifted-ok", "held in the air, do all legs move as they should?"), ("touch-stops", "does the shaking stop when somebody holds the leg lightly?"),
+                                   ("swap-follows", "two equal servos swapped: did the fault move along with the servo?"), ("alone-ok", "does the bad servo work well when it is the only one plugged in?"),
+                                   ("brain-ok", "with its own power, does the controller keep running while the servos move?"), ("at-once", "did it smoke or get hot the moment the battery was plugged in?")):
+                    q.add_argument(f"--{flag}", type=yes_no, metavar="yes|no", help=what)
+                q.add_argument("--tried", action="append", metavar="CAUSE", help="what they changed already without success: --tried regulator. Causes: " + ", ".join(CAUSES))
+                q.add_argument("--skip", action="append", metavar="QUESTION", help="a question that nobody can answer, by its option: --skip volts-standing. It is not asked again")
             continue
         q.add_argument("--terrain", default="flat", help="flat, slope:DEG, stairs:HEIGHT_M, rough:HEIGHT_M")
         q.add_argument("--threads", type=int)
