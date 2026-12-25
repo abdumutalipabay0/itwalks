@@ -54,30 +54,82 @@ WAVES = ("off", "sin", "cos", "sin2", "cos2")
 # copies: how many were measured. also: other spellings. Every number with its source: references/servos.md
 # servos.json, written by web/make_servos.py: do not edit here
 SERVOS = {
-    "SG90": {"torque": 0.176, "speed": 8.7, "mass": 0.009, "size": [0.023, 0.012, 0.029], "volts": 4.8, "amps": 0.6, "idle": [0.09, 0.25], "class": "9g", "basis": "listed", "copies": 0, "also": ["SG90 9g", "9g servo"]},
-    "ES08MA-II": {"torque": 0.148, "speed": 8.7, "mass": 0.012, "size": [0.023, 0.0115, 0.024], "volts": 4.8, "class": "9g", "basis": "listed", "copies": 0, "also": ["ES08MA", "ES08MAII", "ES08MA 2"]},
-    "MG90S": {"torque": 0.176, "speed": 10.5, "mass": 0.0134, "size": [0.023, 0.012, 0.029], "volts": 4.8, "amps": 0.7, "idle": [0.1, 0.25], "class": "9g", "basis": "listed", "copies": 0, "also": ["MG90 S"]},
-    "MG92B": {"torque": 0.304, "speed": 8.1, "mass": 0.0138, "size": [0.023, 0.012, 0.031], "volts": 5, "class": "9g", "basis": "listed", "copies": 0, "also": []},
-    "S3003": {"torque": 0.311, "speed": 4.55, "mass": 0.037, "size": [0.04, 0.02, 0.036], "volts": 4.8, "amps": 0.43, "idle": [0.105, 0.105], "class": "standard", "basis": "listed", "copies": 0, "also": ["Futaba 3003"]},
-    "MG995": {"torque": 0.77, "speed": 5.5, "mass": 0.055, "size": [0.041, 0.02, 0.043], "volts": 4.8, "amps": 1.6, "idle": [0.17, 0.58], "class": "standard", "basis": "measured", "copies": 1, "also": ["MG995R", "MG 995"]},
-    "MG996R": {"torque": 0.77, "speed": 5.5, "mass": 0.055, "size": [0.041, 0.02, 0.043], "volts": 4.8, "amps": 1.6, "idle": [0.17, 0.58], "class": "standard", "basis": "similar", "copies": 1, "also": ["MG996", "MG 996 R"]},
-    "DS3218": {"torque": 1.67, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "amps": 3.0, "class": "standard", "basis": "measured", "copies": 2, "also": ["DS3218MG"]},
-    "DS3225": {"torque": 1.95, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "amps": 3.5, "class": "standard", "basis": "measured", "copies": 1, "also": ["DS3225MG"]},
-    "DS3225SG": {"torque": 2.25, "speed": 11.6, "mass": 0.067, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "amps": 1.6, "class": "standard", "basis": "measured", "copies": 1, "also": ["DS3225 SG", "DS3225 coreless"]},
-    "DS3235": {"torque": 2.44, "speed": 9.5, "mass": 0.06, "size": [0.04, 0.02, 0.0385], "volts": 7.4, "amps": 2.3, "class": "standard", "basis": "measured", "copies": 1, "also": ["DS3235SG", "DS3235-270"]},
-    "PDI-6221MG": {"torque": 1.21, "speed": 6.5, "mass": 0.062, "size": [0.0405, 0.0202, 0.038], "volts": 6, "amps": 3.2, "class": "standard", "basis": "measured", "copies": 2, "also": ["JX PDI-6221MG", "PDI6221", "JX6221", "JX 6221MG", "6221MG"]},
-    "LD-27MG": {"torque": 1.9, "speed": 6.5, "mass": 0.065, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "amps": 1.4, "class": "standard", "basis": "measured", "copies": 1, "also": ["LD27MG", "LD-27", "HPS-2027MG"]},
-    "STS3215": {"bus": "feetech", "torque": 1.91, "speed": 5.5, "mass": 0.055, "size": [0.045, 0.025, 0.035], "volts": 7.4, "amps": 2.5, "idle": [0.15, 0.15], "rated": 0.26, "class": "bus 45x25", "basis": "listed", "copies": 0, "also": ["STS3215-7.4V", "ST3215-7.4V", "ST3215 7.4V"]},
-    "STS3215-12V": {"bus": "feetech", "torque": 2.94, "speed": 4.7, "mass": 0.055, "size": [0.045, 0.025, 0.035], "volts": 12, "amps": 2.7, "idle": [0.2, 0.2], "rated": 0.33, "class": "bus 45x25", "basis": "measured", "copies": 1, "also": ["ST3215", "ST3215-12V", "STS3215 12V", "STS3215-C018"]},
-    "STS3250": {"bus": "feetech", "torque": 4.9, "speed": 8.1, "mass": 0.0745, "size": [0.045, 0.025, 0.035], "volts": 12, "amps": 4.7, "idle": [0.28, 0.28], "rated": 0.32, "class": "bus 45x25", "basis": "measured", "copies": 1, "also": ["ST3250", "STS3250-C001", "ST-3250-C002", "STS3250-C002"]},
-    "LX-16A": {"bus": "hiwonder", "torque": 1.91, "speed": 5.5, "mass": 0.052, "size": [0.0452, 0.0247, 0.0363], "volts": 7.4, "amps": 2.7, "idle": [0.1, 0.1], "class": "bus 45x25", "basis": "listed", "copies": 0, "also": ["LX16A", "LewanSoul LX-16A"]},
-    "XL330-M288": {"bus": "dynamixel", "torque": 0.52, "speed": 10.8, "mass": 0.018, "size": [0.02, 0.034, 0.026], "volts": 5, "amps": 1.47, "class": "bus XL330", "basis": "listed", "copies": 0, "also": ["XL330", "XL330-M288-T"]},
-    "XL430-W250": {"bus": "dynamixel", "torque": 1.5, "lift": 0.95, "speed": 6.4, "mass": 0.0572, "size": [0.0285, 0.0465, 0.034], "volts": 12, "amps": 1.4, "class": "bus XL430", "basis": "similar", "copies": 1, "also": ["XL430", "XL430-W250-T"]},
+    "SG90": {"torque": 0.124, "speed": 8.7, "mass": 0.009, "size": [0.023, 0.012, 0.029], "volts": 5, "volts_max": 6, "amps": 0.6, "idle": [0.09, 0.25], "class": "9g", "basis": "measured", "copies": 2, "also": ["SG90 9g", "9g servo", "SG90s"]},
+    "ES08MA-II": {"torque": 0.148, "speed": 8.7, "mass": 0.012, "size": [0.023, 0.0115, 0.024], "volts": 4.8, "volts_max": 6, "class": "9g", "basis": "listed", "copies": 0, "also": ["ES08MA", "ES08MAII", "ES08MA 2"]},
+    "MG90S": {"torque": 0.118, "speed": 10.5, "mass": 0.0134, "size": [0.023, 0.012, 0.029], "volts": 5, "volts_max": 6, "amps": 0.7, "idle": [0.1, 0.25], "class": "9g", "basis": "measured", "copies": 22, "also": ["MG90 S", "MG90"]},
+    "MG92B": {"torque": 0.304, "speed": 8.1, "mass": 0.0138, "size": [0.023, 0.012, 0.031], "volts": 5, "volts_max": 6.6, "class": "9g", "basis": "listed", "copies": 0, "also": []},
+    "MG90D": {"torque": 0.206, "speed": 10.5, "mass": 0.013, "size": [0.0228, 0.0122, 0.0285], "volts": 4.8, "volts_max": 6.6, "amps": 0.7, "idle": [0.12, 0.25], "class": "9g", "basis": "listed", "copies": 0, "also": ["TowerPro MG90D"]},
+    "SG92R": {"torque": 0.244, "speed": 10.5, "mass": 0.009, "size": [0.023, 0.0122, 0.027], "volts": 5, "volts_max": 6, "amps": 0.65, "class": "9g", "basis": "measured", "copies": 1, "also": ["TowerPro SG92R", "SG92"]},
+    "HXT900": {"torque": 0.118, "speed": 8.7, "mass": 0.0091, "size": [0.021, 0.012, 0.022], "volts": 4.8, "volts_max": 6, "amps": 0.7, "idle": [0.1, 0.1], "class": "9g", "basis": "listed", "copies": 0, "also": ["Hextronik HXT900"]},
+    "SF006PRO": {"torque": 0.49, "lift": 0.216, "speed": 6.2, "mass": 0.0135, "size": [0.0228, 0.012, 0.0272], "volts": 5, "volts_max": 6, "amps": 1.2, "idle": [0.35, 0.35], "rated": 0.15, "class": "9g", "basis": "listed", "copies": 0, "also": ["SF006 Pro", "PiDog V2 servo", "SunFounder SF006PRO"]},
+    "FS90": {"torque": 0.127, "speed": 8.7, "mass": 0.009, "size": [0.0232, 0.0125, 0.022], "volts": 4.8, "volts_max": 6, "amps": 0.7, "idle": [0.1, 0.1], "class": "9g", "basis": "listed", "copies": 0, "also": ["Feetech FS90", "FS90-FB", "FS90-C"]},
+    "HD-1160A": {"torque": 0.196, "speed": 8.7, "mass": 0.017, "size": [0.028, 0.0132, 0.0296], "volts": 4.8, "volts_max": 6, "amps": 0.68, "idle": [0.16, 0.16], "class": "mini", "basis": "listed", "copies": 0, "also": ["Power HD 1160A", "HD1160A"]},
+    "Mini Pupper servo": {"torque": 0.343, "speed": 10.47, "mass": 0.0125, "size": [0.0232, 0.012, 0.0255], "volts": 6, "volts_max": 7.4, "amps": 1.2, "idle": [0.17, 0.17], "rated": 0.33, "class": "9g", "basis": "listed", "copies": 0, "also": ["MP-Servo", "Mini Pupper 1 servo"]},
+    "S3003": {"torque": 0.314, "speed": 4.55, "mass": 0.037, "size": [0.04, 0.02, 0.036], "volts": 4.8, "volts_max": 6, "amps": 0.43, "idle": [0.105, 0.105], "class": "standard", "basis": "listed", "copies": 0, "also": ["Futaba 3003"]},
+    "SG5010": {"torque": 0.356, "speed": 5.51, "mass": 0.047, "size": [0.0406, 0.0205, 0.038], "volts": 5, "volts_max": 6, "amps": 0.6, "class": "standard", "basis": "measured", "copies": 1, "also": ["SG-5010", "SG 5010", "TowerPro SG5010"]},
+    "HS-422": {"torque": 0.382, "speed": 6.54, "mass": 0.0455, "size": [0.0406, 0.0198, 0.0366], "volts": 6, "volts_max": 6, "amps": 0.75, "idle": [0.13, 0.18], "class": "standard", "basis": "listed", "copies": 0, "also": ["HS422", "HS-425BB", "Hitec 422"]},
+    "HS-311": {"torque": 0.363, "speed": 6.98, "mass": 0.043, "size": [0.04, 0.02, 0.0365], "volts": 6, "volts_max": 6, "amps": 0.8, "idle": [0.16, 0.18], "class": "standard", "basis": "listed", "copies": 0, "also": ["HS311", "HS-322HD", "HS322HD", "HS-322", "Hitec 311", "Hitec 322"]},
+    "HS-475HB": {"torque": 0.539, "speed": 5.82, "mass": 0.04, "size": [0.0388, 0.0198, 0.036], "volts": 6, "volts_max": 6, "amps": 1.1, "class": "standard", "basis": "listed", "copies": 0, "also": ["HS475HB", "HS-475", "HS475", "Hitec 475"]},
+    "HS-485HB": {"torque": 0.588, "speed": 5.82, "mass": 0.045, "size": [0.0398, 0.0198, 0.038], "volts": 6, "volts_max": 6, "amps": 1.2, "idle": [0.15, 0.2], "class": "standard", "basis": "listed", "copies": 0, "also": ["HS485HB", "HS-485", "HS485", "Hitec 485", "HS-488HB"]},
+    "HS-645MG": {"torque": 0.941, "speed": 5.24, "mass": 0.0552, "size": [0.0406, 0.0198, 0.0378], "volts": 6, "volts_max": 6, "amps": 2.5, "idle": [0.11, 0.45], "class": "standard", "basis": "listed", "copies": 0, "also": ["HS645MG", "HS-645", "HS645", "Hitec 645", "HS 645 MG", "HS-648MG"]},
+    "HS-5645MG": {"torque": 1.187, "speed": 5.82, "mass": 0.06, "size": [0.0406, 0.0198, 0.0378], "volts": 6, "volts_max": 6, "amps": 2.4, "idle": [0.35, 0.45], "class": "standard", "basis": "listed", "copies": 0, "also": ["HS5645MG", "HS-5645", "HS5645", "Hitec 5645"]},
+    "MG995": {"torque": 0.96, "speed": 7.0, "mass": 0.055, "size": [0.041, 0.02, 0.043], "volts": 6, "volts_max": 6.6, "amps": 2.0, "idle": [0.17, 0.4], "class": "standard", "basis": "measured", "copies": 3, "also": ["MG995R", "MG 995"]},
+    "MG996R": {"torque": 0.96, "speed": 7.0, "mass": 0.055, "size": [0.041, 0.02, 0.043], "volts": 6, "volts_max": 6.6, "amps": 2.0, "idle": [0.17, 0.4], "class": "standard", "basis": "similar", "copies": 3, "also": ["MG996", "MG 996 R", "MG966R"]},
+    "MG946R": {"torque": 0.96, "speed": 6.2, "mass": 0.055, "size": [0.0407, 0.0197, 0.0429], "volts": 6, "volts_max": 6.6, "amps": 2.0, "idle": [0.17, 0.4], "class": "standard", "basis": "similar", "copies": 3, "also": ["MG946", "MG 946 R", "TowerPro MG946R"]},
+    "MG958": {"torque": 1.77, "speed": 7.0, "mass": 0.065, "size": [0.0402, 0.0201, 0.0368], "volts": 6.6, "volts_max": 6.6, "amps": 5.0, "class": "standard", "basis": "measured", "copies": 1, "also": ["MG 958", "TowerPro MG958"]},
+    "RDS3115": {"torque": 1.31, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.04], "volts": 6.8, "volts_max": 6.8, "amps": 2.9, "class": "standard", "basis": "estimate", "copies": 0, "also": ["RDS3115MG", "RDS3115 MG", "DS3115", "DS3115MG"]},
+    "DS3218": {"torque": 1.67, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 3.0, "class": "standard", "basis": "measured", "copies": 2, "also": ["DS3218MG", "ANNIMOS 20KG", "Miuzei 20KG"]},
+    "DS3218 PRO": {"torque": 1.36, "speed": 10.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 3.4, "class": "standard", "basis": "estimate", "copies": 0, "also": ["DS3218PRO", "DS3218PRO-180", "DS3218PRO-270", "DS3218MG PRO"]},
+    "RDS3218": {"torque": 1.94, "speed": 6.2, "mass": 0.06, "size": [0.04, 0.02, 0.04], "volts": 6.8, "volts_max": 6.8, "amps": 2.9, "class": "standard", "basis": "estimate", "copies": 0, "also": ["RDS3218MG", "RDS3218 MG", "RDS3120", "RDS3120MG"]},
+    "DS3225": {"torque": 1.95, "speed": 7.5, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 3.5, "class": "standard", "basis": "measured", "copies": 1, "also": ["DS3225MG"]},
+    "RDS3225": {"torque": 2.3, "speed": 6.2, "mass": 0.06, "size": [0.04, 0.02, 0.04], "volts": 6.8, "volts_max": 6.8, "amps": 3.4, "class": "standard", "basis": "estimate", "copies": 0, "also": ["RDS3225MG", "DS3230", "DS3230MG"]},
+    "DS3225SG": {"torque": 2.25, "speed": 11.6, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "volts_max": 7.4, "amps": 1.6, "class": "standard", "basis": "measured", "copies": 1, "also": ["DS3225 SG", "DS3225 coreless"]},
+    "DS3230 PRO": {"torque": 1.64, "speed": 11.6, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 4.6, "class": "standard", "basis": "estimate", "copies": 0, "also": ["DS3230PRO", "DS3230PRO-180", "DS3230PRO-270", "DS3230MG PRO"]},
+    "DS3235": {"torque": 2.24, "speed": 7.6, "mass": 0.06, "size": [0.04, 0.02, 0.0385], "volts": 7.4, "volts_max": 7.4, "amps": 2.84, "idle": [0.25, 0.25], "class": "standard", "basis": "measured", "copies": 2, "also": ["DS3235SG", "DS3235-270", "L-DS3235", "DS3235 coreless", "ZOSKAY 35KG"]},
+    "DS3240": {"torque": 3.1, "speed": 6.2, "mass": 0.06, "size": [0.04, 0.02, 0.0405], "volts": 6.8, "volts_max": 6.8, "amps": 4.6, "class": "standard", "basis": "estimate", "copies": 0, "also": ["DS3240MG"]},
+    "DS5160": {"torque": 4.12, "speed": 7.0, "mass": 0.158, "size": [0.065, 0.03, 0.048], "volts": 7.4, "volts_max": 8.4, "amps": 6.4, "class": "large", "basis": "estimate", "copies": 0, "also": ["RDS5160", "DS5160MG", "RDS5160MG"]},
+    "DS5180": {"torque": 5.77, "speed": 5.0, "mass": 0.158, "size": [0.065, 0.03, 0.048], "volts": 7.4, "volts_max": 8.4, "amps": 6.4, "class": "large", "basis": "estimate", "copies": 0, "also": ["DS5180MG", "DS5180SSG", "RDS5180"]},
+    "PDI-6221MG": {"torque": 1.21, "speed": 6.5, "mass": 0.062, "size": [0.0405, 0.0202, 0.038], "volts": 6, "volts_max": 6, "amps": 3.2, "class": "standard", "basis": "measured", "copies": 2, "also": ["JX PDI-6221MG", "PDI6221", "JX6221", "JX 6221MG", "6221MG"]},
+    "PDI-HV5523MG": {"torque": 1.24, "speed": 6.2, "mass": 0.0556, "size": [0.0405, 0.0202, 0.038], "volts": 7.4, "volts_max": 8.4, "amps": 3.0, "class": "standard", "basis": "estimate", "copies": 0, "also": ["HV5523MG", "HV5523", "JX PDI-HV5523MG", "JX HV5523MG", "PDI-HV6223MG", "HV6223MG", "JX PDI-HV6223MG"]},
+    "LD-20MG": {"torque": 1.853, "speed": 5.24, "mass": 0.068, "size": [0.04, 0.02, 0.0405], "volts": 7, "volts_max": 7.4, "amps": 2.5, "idle": [0.1, 0.1], "class": "standard", "basis": "measured", "copies": 1, "also": ["LD20MG", "LD 20MG", "LewanSoul LD-20MG", "HPS-2018", "HPS-2018MG", "HPS2018"]},
+    "LD-220MG": {"torque": 1.853, "speed": 6.54, "mass": 0.068, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "volts_max": 8.4, "amps": 2.7, "idle": [0.1, 0.1], "class": "standard", "basis": "similar", "copies": 1, "also": ["LD220MG", "LD-220", "Hiwonder LD-220MG"]},
+    "LD-27MG": {"torque": 1.9, "speed": 6.5, "mass": 0.068, "size": [0.04, 0.02, 0.0405], "volts": 7.4, "volts_max": 7.4, "amps": 2.7, "idle": [0.1, 0.1], "class": "standard", "basis": "measured", "copies": 1, "also": ["LD27MG", "LD-27", "HPS-2027MG", "HPS-2027"]},
+    "LF-20MG": {"torque": 2.13, "speed": 6.5, "mass": 0.06, "size": [0.0407, 0.0205, 0.0395], "volts": 6.6, "volts_max": 6.6, "amps": 3.5, "class": "standard", "basis": "measured", "copies": 3, "also": ["Power HD LF-20MG", "LF20MG", "LW-20MG", "Power HD LW-20MG", "LW20MG"]},
+    "TD-8120MG": {"torque": 2.24, "speed": 7.5, "mass": 0.056, "size": [0.04, 0.0205, 0.0405], "volts": 7.2, "volts_max": 7.2, "amps": 3.4, "idle": [0.21, 0.26], "class": "standard", "basis": "listed", "copies": 0, "also": ["TD8120MG", "TD-8120", "TD8120", "8120MG", "Diymore 8120MG", "TianKongRC TD-8120MG"]},
+    "EZ-Robot HDD": {"torque": 1.863, "speed": 4.76, "mass": 0.07, "size": [0.045, 0.02, 0.035], "volts": 7.4, "volts_max": 8.4, "amps": 3.0, "class": "standard", "basis": "listed", "copies": 0, "also": ["EZ-Robot servo", "EZ-Robot Heavy Duty Servo", "HDD servo"]},
+    "STS3215": {"bus": "feetech", "torque": 1.91, "speed": 5.5, "mass": 0.055, "size": [0.0452, 0.0247, 0.035], "volts": 7.4, "volts_max": 7.4, "amps": 2.5, "idle": [0.15, 0.15], "rated": 0.26, "class": "bus 45x25", "basis": "listed", "copies": 0, "also": ["STS3215-7.4V", "ST3215-7.4V", "ST3215 7.4V", "STS3215-C001", "ST-3215-C001"]},
+    "STS3215-12V": {"bus": "feetech", "torque": 2.94, "speed": 4.7, "mass": 0.055, "size": [0.0452, 0.0247, 0.035], "volts": 12, "volts_max": 12.6, "amps": 2.7, "idle": [0.18, 0.2], "rated": 0.33, "class": "bus 45x25", "basis": "measured", "copies": 1, "also": ["ST3215", "ST3215-12V", "STS3215 12V", "STS3215-C018", "ST-3215-C018", "STS3215-C047", "ST-3215-C047"]},
+    "STS3250": {"bus": "feetech", "torque": 4.9, "speed": 8.1, "mass": 0.0745, "size": [0.045, 0.025, 0.035], "volts": 12, "volts_max": 12, "amps": 4.7, "idle": [0.28, 0.28], "rated": 0.32, "class": "bus 45x25", "basis": "measured", "copies": 1, "also": ["ST3250", "STS3250-C001", "ST-3250-C002", "STS3250-C002", "ST-3250-C001"]},
+    "SCS0009": {"bus": "feetech-scs", "torque": 0.226, "speed": 10.5, "mass": 0.0132, "size": [0.0232, 0.0121, 0.0253], "volts": 6, "volts_max": 7.4, "amps": 1.0, "idle": [0.15, 0.15], "rated": 0.33, "class": "bus 23x12", "basis": "listed", "copies": 0, "also": ["SC09", "SC-0090", "SC-0090-C001", "Waveshare SC09"]},
+    "STS3032": {"bus": "feetech", "torque": 0.441, "speed": 11.6, "mass": 0.02, "size": [0.023, 0.012, 0.0275], "volts": 6, "volts_max": 6, "amps": 1.2, "idle": [0.15, 0.15], "rated": 0.33, "class": "bus 23x12", "basis": "listed", "copies": 0, "also": ["ST3032", "ST-3032-C001", "STS3032-C036", "ST-3032-C036"]},
+    "HD-1910": {"bus": "feetech-hd", "torque": 1.06, "lift": 0.7, "speed": 11.8, "mass": 0.021, "size": [0.034, 0.02, 0.023], "volts": 7.4, "volts_max": 8.4, "amps": 2.0, "idle": [0.21, 0.21], "rated": 0.25, "class": "bus HD-1910", "basis": "estimate", "copies": 0, "also": ["HD-1910-C001", "HD1910M", "HD-1910M-C001", "Feetech 1910", "CF12-6", "Waveshare CF12-6"]},
+    "HL-2915": {"bus": "feetech-hls", "torque": 1.393, "lift": 0.89, "speed": 11.5, "mass": 0.0278, "size": [0.034, 0.02, 0.023], "volts": 12, "volts_max": 12.6, "amps": 1.5, "idle": [0.16, 0.16], "rated": 0.32, "class": "bus HD-1910", "basis": "estimate", "copies": 0, "also": ["HL-2915-C001", "Feetech HL-2915"]},
+    "ST3020": {"bus": "feetech", "torque": 2.452, "speed": 6.3, "mass": 0.0617, "size": [0.0402, 0.0202, 0.04], "volts": 12, "volts_max": 14, "amps": 2.7, "idle": [0.2, 0.2], "class": "bus 40x20", "basis": "listed", "copies": 0, "also": ["STS3020", "ST3020 12V", "Waveshare ST3020"]},
+    "SCS15": {"bus": "feetech-scs", "torque": 1.53, "speed": 6.7, "mass": 0.0582, "size": [0.0402, 0.0202, 0.04], "volts": 7.4, "volts_max": 8.4, "amps": 2.5, "idle": [0.27, 0.27], "rated": 0.33, "class": "bus 40x20", "basis": "listed", "copies": 0, "also": ["SC15", "SCS15-C022", "SC-1500-C022", "Waveshare SC15"]},
+    "LX-16A": {"bus": "hiwonder", "torque": 1.667, "speed": 5.5, "mass": 0.052, "size": [0.0452, 0.0247, 0.0363], "volts": 7.4, "volts_max": 8.4, "amps": 1.9, "idle": [0.1, 0.1], "class": "bus 45x25", "basis": "listed", "copies": 0, "also": ["LX16A", "LewanSoul LX-16A"]},
+    "HTD-45H": {"bus": "hiwonder", "torque": 4.413, "speed": 5.8, "mass": 0.064, "size": [0.04, 0.0201, 0.04], "volts": 11.1, "volts_max": 12.6, "amps": 3.0, "idle": [0.1, 0.1], "rated": 0.33, "class": "bus 40x20", "basis": "listed", "copies": 0, "also": ["Hiwonder HTD-45H"]},
+    "HTS-30HS": {"bus": "hiwonder", "torque": 2.942, "speed": 10.5, "mass": 0.064, "size": [0.04, 0.02, 0.0405], "volts": 12, "volts_max": 12.6, "amps": 3.2, "idle": [0.1, 0.1], "rated": 0.33, "class": "bus 40x20", "basis": "listed", "copies": 0, "also": ["Hiwonder HTS-30HS"]},
+    "XL330-M288": {"bus": "dynamixel", "torque": 0.52, "speed": 10.8, "mass": 0.018, "size": [0.02, 0.034, 0.026], "volts": 5, "volts_max": 6, "amps": 1.47, "class": "bus XL330", "basis": "listed", "copies": 0, "also": ["XL330", "XL330-M288-T"]},
+    "XL430-W250": {"bus": "dynamixel", "torque": 1.5, "lift": 0.95, "speed": 6.4, "mass": 0.0572, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 12, "amps": 1.4, "idle": [0.15, 0.22], "class": "bus XL430", "basis": "similar", "copies": 1, "also": ["XL430", "XL430-W250-T", "2XL430", "2XL430-W250"]},
+    "AX-12A": {"bus": "dynamixel1", "torque": 1.5, "lift": 0.75, "speed": 6.2, "mass": 0.0546, "size": [0.032, 0.05, 0.04], "volts": 12, "volts_max": 12, "amps": 1.5, "rated": 0.2, "class": "bus AX", "basis": "measured", "copies": 2, "also": ["AX-12", "AX-12+", "Dynamixel AX-12"]},
+    "AX-18A": {"bus": "dynamixel1", "torque": 1.8, "lift": 0.95, "speed": 10.2, "mass": 0.0559, "size": [0.032, 0.05, 0.04], "volts": 12, "volts_max": 12, "amps": 2.2, "rated": 0.2, "class": "bus AX", "basis": "measured", "copies": 1, "also": ["AX-18", "AX-18F", "Dynamixel AX-18"]},
+    "XL-320": {"bus": "xl320", "torque": 0.39, "speed": 11.9, "mass": 0.0167, "size": [0.024, 0.036, 0.027], "volts": 7.4, "volts_max": 8.4, "amps": 1.1, "idle": [0.18, 0.18], "rated": 0.2, "class": "bus XL-320", "basis": "listed", "copies": 0, "also": ["Dynamixel XL-320"]},
+    "XC330-M288": {"bus": "dynamixel", "torque": 0.93, "lift": 0.68, "speed": 8.5, "mass": 0.023, "size": [0.02, 0.034, 0.026], "volts": 5, "volts_max": 6, "amps": 1.8, "idle": [0.23, 0.34], "class": "bus XL330", "basis": "listed", "copies": 0, "also": ["XC330", "XC330-M288-T", "Dynamixel XC330"]},
+    "XC330-T288": {"bus": "dynamixel", "torque": 1.0, "lift": 0.71, "speed": 7.4, "mass": 0.023, "size": [0.02, 0.034, 0.026], "volts": 12, "volts_max": 12, "amps": 0.88, "idle": [0.1, 0.15], "class": "bus XL330", "basis": "measured", "copies": 1, "also": ["XC330-T288-T"]},
+    "XC430-W240": {"bus": "dynamixel", "torque": 1.9, "lift": 1.25, "speed": 7.3, "mass": 0.065, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 14.8, "amps": 1.4, "idle": [0.07, 0.17], "class": "bus XL430", "basis": "measured", "copies": 1, "also": ["XC430", "XC430-W240-T", "XC430-T240BB", "XC430-T240BB-T", "Dynamixel XC430"]},
+    "XM430-W210": {"bus": "dynamixel", "torque": 3.0, "lift": 1.88, "speed": 8.1, "mass": 0.082, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 14.8, "amps": 2.3, "idle": [0.14, 0.2], "class": "bus XL430", "basis": "measured", "copies": 1, "also": ["XM430-W210-T", "XM430-W210-R"]},
+    "XM430-W350": {"bus": "dynamixel", "torque": 4.1, "lift": 3.2, "speed": 4.8, "mass": 0.082, "size": [0.0285, 0.0465, 0.034], "volts": 12, "volts_max": 14.8, "amps": 2.3, "idle": [0.14, 0.18], "class": "bus XL430", "basis": "listed", "copies": 0, "also": ["XM430", "XM430-W350-T", "XM430-W350-R", "Dynamixel XM430"]},
+    "MX-28": {"bus": "dynamixel", "torque": 2.5, "lift": 1.44, "speed": 5.8, "mass": 0.077, "size": [0.0356, 0.0506, 0.0355], "volts": 12, "volts_max": 14.8, "amps": 1.4, "idle": [0.17, 0.25], "class": "bus MX-28", "basis": "listed", "copies": 0, "also": ["MX-28T", "MX-28R", "MX-28AT", "MX-28AR", "Dynamixel MX-28"]},
+    "MX-64": {"bus": "dynamixel", "torque": 6.0, "lift": 3.9, "speed": 6.6, "mass": 0.135, "size": [0.0402, 0.0611, 0.041], "volts": 12, "volts_max": 14.8, "amps": 4.1, "idle": [0.13, 0.23], "class": "bus MX-64", "basis": "estimate", "copies": 0, "also": ["MX-64T", "MX-64R", "MX-64AT", "MX-64AR", "Dynamixel MX-64"]},
+    "KRS-2552RHV": {"bus": "kondo", "torque": 1.373, "speed": 7.5, "mass": 0.0415, "size": [0.041, 0.021, 0.0305], "volts": 11.1, "volts_max": 12, "amps": 1.3, "class": "bus KRS-2500", "basis": "listed", "copies": 0, "also": ["KRS-2552", "KRS-2552HV", "KRS-2552R HV", "Kondo KRS-2552RHV"]},
 }
 # end of servos.json
 PACE, HEAT = 8.0, 14.0      # how much the search values speed, and cool motors
 HOT = 0.33                  # a servo that averages more than about a third of its stall torque overheats
 IDLE = dict(pwm=(.14, .36), bus=(.06, .14))     # share of its stall current that a servo draws without load, where nobody lists it
+# Holding is not lifting: friction in the gears helps. A servo that holds the share x of the most it can lift takes from hold[0] * x to hold[1] * x of its stall current,
+# by what others measured, and `rest` without load. The upper end counts: 1 is as if friction did not help at all, and some servos come close to it after they have lifted.
+HOLD = dict(pwm=(.3, 1.0), bus=(.15, .7), rest=.01)
 # The exam. Every number has its reason in validation/EXAM.md of the repository; the search never sees these worlds.
 EXAM = dict(worlds=100, seconds=10.0, friction=(.5, 1.2), mass=.2, strength=(.7, 1.0), stiff=(5, 10), delay=3, noise=.01, tilt=.03,
             nudge=.2, nudge_time=(4.0, 7.0), nudge_lasts=.1,                 # m/s, s, s
@@ -138,7 +190,7 @@ def servo(ref):
 KG_CM = .0980665            # N*m
 LIFTED = r"([0-9.]+)\s*(g|kg|oz|lb)\s*(?:at|@|x)\s*([0-9.]+)\s*(mm|cm|m|in)(?![a-z])"
 STRENGTH = r"(?:^|[^a-z0-9_.])([0-9]+(?:\.[0-9]+)?)\s*(kg|n[\s*.-]*cm|n[\s*.-]*m|oz)"
-BASIS = dict(measured="measured", similar="measured on a similar one", listed="listed only, nobody's test found", yours="your number")
+BASIS = dict(measured="measured", similar="measured on a similar one", estimate="our estimate, nobody's test found", listed="listed only, nobody's test found", yours="your number")
 
 
 def lifted(m):
@@ -151,7 +203,7 @@ def lifted(m):
 
 def like(torque, **own):
     """A servo of which only the torque is known. Speed, weight, size and volts are borrowed from the known PWM servo nearest in strength: an estimate."""
-    near = min((n for n, s in SERVOS.items() if "bus" not in s), key=lambda n: abs(math.log(SERVOS[n]["torque"] / torque)))
+    near = min((n for n, s in SERVOS.items() if "bus" not in s and s["basis"] != "estimate"), key=lambda n: abs(math.log(SERVOS[n]["torque"] / torque)))
     s = SERVOS[near]
     return near, dict(own, torque=round(torque, 4), speed=s["speed"], mass=s["mass"], size=s["size"], volts=s["volts"])
 
@@ -2069,7 +2121,7 @@ def power_plan(robot, amps, amps_max):
     span = lambda a: [round(float(stalled * (i + (1 - i) * max(0, a / stalled - mid) / (1 - mid))), 2) for i in idle]
     walking, peak = span(amps), span(amps_max)
     top = max(amps_max, peak[1])
-    need = min(1.5 * top, stalled)
+    need = min(max(top, walking[1] / .7, .55 * stalled), stalled)      # as quick_power
     need = math.ceil(need) if need > 2 else math.ceil(need * 2) / 2
     cells = cells_for(v)
     from_pack = lambda a: v * a / .85 + 1.5                         # regulator losses, and a small computer
@@ -2221,6 +2273,10 @@ POWER = {
         "xl330": {"url": "https://emanual.robotis.com/docs/en/dxl/x/xl330-m288/", "read": "3.7 to 6.0 V."},
         "xl430": {"url": "https://emanual.robotis.com/docs/en/dxl/x/xl430-w250/", "read": "6.5 to 12.0 V."},
     },
+    "real": {
+        "about": "Robots that people built and that walk, and what feeds their servos. supply: the same in words that findSupply reads; a test wants no 'no' and no 'danger' for any of them. group: micro (9 g size), standard (up to 1.3 N m), strong. What their builders say, not our measurement.",
+        "robots": [{"n": 8, "servo": "MG90S", "group": "micro", "runs": "a 5 V 3 A converter", "who": "Sesame", "url": "https://github.com/dorianborian/sesame-robot/blob/main/hardware/bom/README.md", "body": "sesame", "supply": "2S 14500 800 mAh through a 5 V 3 A buck"}, {"n": 12, "servo": "SG90", "group": "micro", "runs": "a 3 A converter", "who": "a spider, its parts as a forum quotes them", "url": "https://forum.arduino.cc/t/1205260", "body": "spider12", "supply": "3S LiPo 3000 mAh through a 3 A buck set to 5 V"}, {"n": 12, "servo": "SG90", "group": "micro", "runs": "a 5 V 2.5 A charger, with dips", "who": "a spider with a Raspberry Pi", "url": "https://robotics.stackexchange.com/q/8787", "body": "spider12", "supply": "5 V 2.5 A charger"}, {"n": 12, "servo": "MG996R", "group": "standard", "runs": "a 9 A converter", "who": "SpotMicroESP32", "url": "https://github.com/michaelkubina/SpotMicroESP32", "body": "spotmicro", "supply": "2S LiPo 5200 mAh 30C through a 9 A buck set to 6.5 V"}, {"n": 18, "servo": "MG995", "group": "standard", "runs": "a 5 V 10 A supply", "who": "a hexapod from France", "url": "https://www.robot-maker.com/forum/topic/11753-mon-hexapode/", "body": "hexapod18", "supply": "5 V 10 A adapter"}, {"n": 18, "servo": "MG996R", "group": "standard", "runs": "two 20 A converters", "who": "a hexapod on the Arduino forum", "url": "https://forum.arduino.cc/t/1157351", "body": "hexapod18", "supply": "4S LiPo 1500 mAh 75C through two 20 A bucks set to 6 V"}, {"n": 12, "servo": "servos sold as 35 kg", "group": "strong", "runs": "a 6 V 20 A BEC, 30 minutes on 5000 mAh", "who": "Yertle", "url": "https://github.com/Jerome-Graves/yertle", "body": "spotmicro", "supply": "2S LiPo 5000 mAh 50C through a 20 A BEC set to 6 V"}],
+    },
 }
 # end of power.json
 
@@ -2299,7 +2355,9 @@ def tidy(text):
                  (r"\b(\d+(?:\.\d+)?) ma\b", lambda m: digits(float(m[1]) / 1000) + " a"), (r"\b(\d+(?:\.\d+)?) ?ah\b", lambda m: say(float(m[1]) * 1000, 0) + " mah"),
                  (r"\bli-?po(?:ly)?s?\b|\blithium[- ]poly(?:mer)?\b", "lipo"), (r"\bli-?fe(?:po4?)?\b", "life"), (r"\b(?:li-?ion|lithium[- ]ion|liion)s?\b", "li-ion"),
                  (r"\bni-?mhs?\b|\beneloops?\b|\brechargeables?\b", "nimh"), (r"\bni-?ca?ds?\b", "nicd"), (r"\bdouble[- ]a\b", "aa"), (r"\btriple[- ]a\b", "aaa"),
-                 (r"\b18650s\b", "18650"), (r"\bmignon\b", "aa"), (r"\bpower ?banks?\b", "powerbank"), (r"\bstep (down|up)\b", r"step-\1"), (r"\b(\d+)x(?=[a-z\d ])", r"\1 x "),
+                 (r"\b18650s\b", "18650"), (r"\bmignon\b", "aa"), (r"(\d)(aaa?)\b", r"\1 \2"), (r"(\d) a[- ]rated\b", r"\1 a"), (r"\bdc ?-? ?dc\b(?! ?(?:step|buck|boost|converter))", "converter"),
+                 # "5.3 v-32 v to 1.2 v-32 v 12 a": what a converter could do, not what it is set to
+                 (r"\b(\d+) (?:x )?1\.5 v (?=cells?\b|batter)", r"\1 aa "), (r"\b\d+(?:\.\d+)? v ?- ?\d+(?:\.\d+)? v\b", " "), (r"\bpower ?banks?\b", "powerbank"), (r"\bstep (down|up)\b", r"step-\1"), (r"\b(\d+)x(?=[a-z\d ])", r"\1 x "),
                  (r"(\d) ?s(\d) ?p\b", r"\1 s \2 p"), (r"\b(\d+) ?s\b", r"\1 s"), (r"\b(\d+)[- ]?cells?\b", r"\1 cell"), (r"\b(\d+(?:\.\d+)?) ?c\b", r"\1 c"), (r"\s+", " ")):
         t = re.sub(a, b, t, flags=re.A)
     return t
@@ -2319,15 +2377,19 @@ def board_in(t):
 def read_between(t):
     """What stands between battery and servos, and the text without it."""
     B = POWER["between"]
-    m = find(rf"(?:\b{COUNT} (?:x )?)?((?:\d+(?:\.\d+)? ?[va] ){{0,2}})(?:[a-z]+ ){{0,1}}?({REG})s?\b((?: ?(?:set|to|at|with|of|for|output|out|,|\(|\)|-|=|\d+(?:\.\d+)? ?[va]\b))*)", t)
+    m = find(rf"(?:\b{COUNT} (?:x )?)?((?:\d+(?:\.\d+)? ?[va] ){{0,2}})(?:[a-z]+ ){{0,1}}?({REG})s?\b(?: (?:converters?|regulators?|modules?))?((?: ?(?:set|to|at|with|of|for|output|out|rated|up|max|stay|an?(?= \d)|,|\(|\)|-|=|\d+(?:\.\d+)? ?[va]\b))*)", t)
     if m:
         # its numbers stand right before the word ("12 a buck", "two 20 a bucks", "6 v 3 a bec") or after it ("buck 5 a", "bec set to 6 v")
-        word, near = m[3], f"{m[2]} {m[4]}"
+        # "5 v 5 a bec, 7.4 v lipo": what comes after a comma belongs to the battery, if the regulator's own numbers stood before it
+        whole, tail = m[0], m[4]
+        if m[2] and "," in tail:
+            whole, tail = whole[:len(whole) - len(tail) + tail.index(",")], tail[:tail.index(",")]
+        word, near = m[3], f"{m[2]} {tail}"
         volts, before = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?) ?v\b", near, re.A)], number_in(m[2], r"(\d+(?:\.\d+)?) ?v\b")
         own = [v for v in volts if not (v == before and v in LITHIUM and "bec" not in word)]       # "2s lipo 7.4 v buck 5 a": 7.4 V is the battery's
         chip = dict(lm2596=3, lm2596s=3, xl4015=5, xl4016=8, mp1584=3).get(word)
         kind = "bec" if "bec" in word else "boost" if re.search("boost|step-up", word) and "buck" not in word else "buck"
-        rest = t.replace(m[0], f" {digits(before)} v , " if len(own) < len(volts) else " , ", 1)
+        rest = t.replace(whole, f" {digits(before)} v , " if len(own) < len(volts) else " , ", 1)
         return dict(kind=kind, volts=own[-1] if own else None, amps=first(number_in(near, r"(\d+(?:\.\d+)?) ?a\b"), chip), count=num(m[1]) or 1, **(dict(also=board_in(rest)) if board_in(rest) else {})), rest
     board = board_in(t)
     if board == "arduino":
@@ -2345,6 +2407,7 @@ def read_source(t):
     in_groups = rf"\b(?:in|as) {NUM} (?:groups|packs|rows|strings)"
     groups = first(group(in_groups, t), group(rf"\b{NUM} (?:x )?(?:packs?|groups?|sets?|holders?) (?:of|with) ", t))
     side, row = "parallel" in t, bool(find(r"\bseries\b", t))
+    rows = first(number_in(t, r"\b(\d+) (?:(?:are|is|cells?|batteries|of|them|each|connected|wired) )*in series\b"), number_in(t, r"\b(\d+) s \d+ p\b"))      # cells of one row, when several rows stand side by side
 
     # small round cells: "4 aa", "aa x 4", "8 nimh aa", "four aa alkaline"
     # lithium cells in the size of an AA have 3.7 V: four of them are 16.8 V, not 6
@@ -2357,7 +2420,7 @@ def read_source(t):
     if find(r"\baaa?\b", t) and find(r"\blithium\b", t):
         return None                                                          # 1.5 V or 3.7 V? We do not know
 
-    m = find(rf"\b{NUM}(?: x)? (?:x )?(?:(?!or |and |[va] )[a-z.\d-]+ ){{0,2}}?(aaa|aa)\b", t)
+    m = find(rf"\b{NUM}(?: x)? (?:x )?(?:1\.[25] v )?(?:(?!or |and |[va] )[a-z.\d-]+ ){{0,2}}?(aaa|aa)\b", t)
     after = None if m else find(r"\b(aaa|aa)(?: (?:batter(?:y|ies)|cells?|nimh|alkaline))* ?x ?(\d+)\b", t)
     if m or after:
         cells, size, parallel = (num(m[1]), m[2].upper(), 1) if m else (num(after[2]), after[1].upper(), 1)
@@ -2372,6 +2435,8 @@ def read_source(t):
             cells, parallel = cells // groups, groups
         elif (groups or 0) > 1:
             parallel = groups
+        elif rows and rows < cells and cells % rows == 0 and (side or find(r"\b\d+ s \d+ p\b", t)):
+            cells, parallel = int(rows), int(cells // rows)
         if side and not row and parallel == 1:
             if cells < 6 or cells % 4:
                 return None
@@ -2396,7 +2461,8 @@ def read_source(t):
     nickel = "nimh" if find(r"\bnimh\b", t) else "nicd" if find(r"\bnicd\b", t) else None
     if nickel and not round_cell and not poly and not life:
         cells = first(number_in(t, r"\b(\d+) (?:s|cell)\b"), rnd(volts / 1.2, 0) if volts else None)
-        if not cells or cells > 12 or volts and abs(volts / cells - 1.2) > .06:
+        of_one = (number_in(t, r"\b(\d+) (?:s|cell)\b") or 0) > 1 and volts and abs(volts - 1.2) < .06      # "8 cells of 1.2 v": the volts of one
+        if not cells or cells > 12 or volts and not of_one and abs(volts / cells - 1.2) > .06:
             return None
         big = nickel == "nicd" or cells >= 6 or (mah or 0) > 2900 or bool(find(r"sub-?c|\brc (?:car|pack)", t))
         if not big:
@@ -2407,7 +2473,7 @@ def read_source(t):
     s, p = s and int(s), p and int(p)
     if round_cell and not (poly and s):
         n = first(group(rf"\b{NUM} (?:x )?(?:3\.[67] v )?(?:(?!or |and |in |[va] )[a-z]+ ){{0,2}}?(?:18650|21700|li-ion)\b", t),
-                  group(r"\b(?:18650|21700|li-ion)(?: (?:batter(?:y|ies)|cells?))? ?x ?(\d+)\b", t))
+                  group(r"\b(?:18650|21700|li-ion)(?: (?:batter(?:y|ies)|cells?))?(?: \d+ ?mah)? ?x ?(\d+)\b", t))
         cells, parallel = first(s, n, LITHIUM.get(volts), 3 if volts == 12 else None), first(p, 1)
         if not cells or cells > 6:
             return None
@@ -2436,7 +2502,9 @@ def read_source(t):
         if not poly:
             unsure.append("We take it as a LiPo.")
         twin = group(rf"\b{NUM} (?:x )?(?:\d+ (?:s|cell)\b|\d+(?:\.\d+)? v|lipo|packs?)", t) or 1
-        if twin > 1 and row:                                                 # two 2S packs in a row are 4S
+        if twin > 1 and not row and not side and cells == 1:
+            unsure.append(f"We take the {twin} cells in a row, {say(3.7 * twin)} V.")
+        if twin > 1 and (row or not side and cells == 1):                    # two 2S packs in a row are 4S
             return None if cells * twin > 6 else pack("lipo", "lipo", "pack", cells * twin, 1, mah, label, unsure)
         if twin > 1 and not side:
             unsure.append(f"We take the {twin} packs side by side.")
@@ -2451,7 +2519,7 @@ def read_source(t):
         return make_supply("bench", volts, amps, None, unsure) if volts else None
     if find(r"\b(?:usb|phone) (?:wall )?(?:charger|adapt[eo]r|plug)\b|\bcharger\b", t):
         return make_supply("adapter" if volts and abs(volts - 5) > .3 else "charger", volts, amps, None, unsure)
-    if find(r"\b(?:supply|adapt[eo]r|psu|wall ?wart|power brick|mains|barrel)\b", t):
+    if find(r"\b(?:supply|adapt[eo]r|psu|wall ?wart|power brick|power source|wall power|mains|barrel)\b", t):
         return make_supply("adapter", volts, amps, None, unsure) if volts else None
     if find(r"\b(?:battery )?pack\b", t) and volts == 5 and amps:
         return make_supply("powerbank", volts, amps, mah, unsure)
@@ -2700,6 +2768,13 @@ def under_load(sup, servo, count, amps, moment=False, wires=None):
 FUSES = 3, 5, 7.5, 10, 15, 20, 25, 30, 40        # blade fuses that every car shop has
 
 
+def real_robots(servo, count):
+    """At most two robots that people built with servos like these, the nearest in number, and what they run on: from power.json. None for bus servos."""
+    group = None if servo.get("bus") else "micro" if servo.get("class") in ("9g", "mini") or servo["mass"] < .03 else "standard" if servo["torque"] < 1.3 else "strong"
+    near = [r for r in POWER["real"]["robots"] if r["group"] == group and r["n"] <= 2 * count and count <= 2 * r["n"]]
+    return sorted(near, key=lambda r: (abs(r["n"] - count), r["servo"] != servo.get("name")))[:2]
+
+
 def power_check(sup, servo, count, quick=None):
     """Does this supply feed so many servos? quick: from quick_power. verdict: ok, tight, no, danger. fix: what helps, best first; battery safety is always among
     the first two."""
@@ -2708,6 +2783,9 @@ def power_check(sup, servo, count, quick=None):
     high_peak = (q.get("peak") or q["walk"])[1]
     stand, walk = under_load(sup, servo, count, q["stand"]), under_load(sup, servo, count, q["walk"][1])
     start_up, all_stalled, peak = under_load(sup, servo, count, share["start"] * stall, True), under_load(sup, servo, count, math.inf), under_load(sup, servo, count, high_peak, True)
+    # Nobody knows the amps of a robot well, so there are two ends. no: too weak even at the lower one. ok: enough at the upper one too. tight: between them
+    low = dict(stand=(q.get("stand_range") or [q["stand"]])[0], walk=q["walk"][0], peak=(q.get("peak") or q["walk"])[0])
+    least = {k: under_load(sup, servo, count, a, k == "peak") for k, a in low.items()}
     s, b, limit, dangers, fix = sup["source"], sup["between"], volts_limit(servo), [], []
     lithium, regulated, straight = s["kind"] in ("lipo", "li-ion", "life"), b["kind"] in ("buck", "bec", "boost"), b["kind"] in ("straight", "breadboard")
     high, name, sure = s["volts"][1] if straight else b["volts"] or 0, servo.get("name") or "this servo", " (our estimate)" if limit["basis"] == "estimate" else ""
@@ -2725,20 +2803,24 @@ def power_check(sup, servo, count, quick=None):
     if in_bread and q["walk"][1] > board:
         dangers.append(f"A breadboard is good for about {say(board)} A. {amp(q['walk'][1])} A heats its contacts and can melt it.")
     groups = max(1, count / sup["per"]) if sup["per"] else 1
-    if lithium and s["amps_max"] and walk["battery_amps"] > (1 if s["type"] == "li-ion false" else 1.2) * s["amps_max"] * groups:
-        dangers.append(f"Walking pulls {amp(walk['battery_amps'])} A out of a battery that is good for about {amp(s['amps_max'] * groups)} A. It gets hot and can swell or burn.")
+    bears = (1 if s["type"] == "li-ion false" else 1.2) * s["amps_max"] * groups if lithium and s["amps_max"] else math.inf
+    warm = walk["battery_amps"] > bears >= least["walk"]["battery_amps"]
+    if least["walk"]["battery_amps"] > bears:
+        dangers.append(f"Walking pulls {amp(least['walk']['battery_amps'])} A or more out of a battery that is good for about {amp(s['amps_max'] * groups)} A. It gets hot and can swell or burn.")
 
-    down, weak = walk["shuts_down"] or peak["shuts_down"], walk["strength"] < .7 or stand["strength"] < .7
+    down, weak = stand["shuts_down"] or walk["shuts_down"] or peak["shuts_down"], walk["strength"] < .7 or stand["strength"] < .7
+    gone = any(x["shuts_down"] for x in least.values())
+    fails = gone or least["walk"]["strength"] < .5 or least["stand"]["strength"] < .5           # half: below it a servo counts as off, see with_supply
     unlabeled = not s["cells"] and not s["label"]
     blind = b["amps"] is None and regulated or unlabeled
     at_once = start_up["shuts_down"] or start_up["strength"] < .5
     close = (walk["strength"] < .85 or walk["range"]["strength"][0] < .5 or at_once or a_bit or blind or walk["minutes"] is not None and walk["minutes"] < 5 or walk["limit"] == "battery")
-    verdict = "danger" if dangers else "no" if down or weak else "tight" if close else "ok"
+    verdict = "danger" if dangers else "no" if fails else "tight" if down or weak or close else "ok"
 
     # what helps, best first
     target = min(b["volts"], vmax) if not straight and b["volts"] and not over else min(vmax, servo["volts"] if servo["volts"] >= 6 else 6 if vmax > 6 else 5)
-    need, new_pack = max(3, math.ceil(min(1.5 * high_peak, stall) - 1e-9)), False
-    cells = 4 if target > 9 else 3 if target > 6.05 or need > 20 else 2
+    need, new_pack = max(3, math.ceil(min(max(high_peak, q["walk"][1] / POWER["between"]["bec"]["true"][0], .55 * stall), stall) - 1e-9)), False
+    cells = 4 if target > 9 else 3 if target > 6.05 or need > 14 else 2
     reg = f"a BEC or converter that gives {say(target)} V and {need} A for long{' (or two, each for half of the servos, their plus wires not joined)' if need > 10 else ''}"
     meter = " Measure its volts before you connect a servo: new ones can be set to anything."
     lipo = f"a {cells}S LiPo of about {max(1000, math.ceil(need * 1.2 * target / (3.6 * cells) / 10 / .5) * 500)} mAh and {reg}"
@@ -2786,14 +2868,18 @@ def power_check(sup, servo, count, quick=None):
     share_, at, who = say(100 * walk["strength"], 0), f"about {say(walk['volts_at_servo'])} V at the servos", "regulator" if "regulator" in (walk["limit"], peak["limit"]) else "supply"
     if over or dangers and b["kind"] != "straight":
         why = dangers[0] + (" It is also too weak when the robot walks." if over and (down or weak) else "")
-    elif stand["shuts_down"]:
-        why = f"The {who} gives up when the robot only stands: the servos ask for {amp(q['stand'])} A."
-    elif down:
-        why = f"The {who} gives up when the robot walks: the servos ask for {amp(q['walk'][1] if walk['shuts_down'] else high_peak)} A at times."
+    elif least["stand"]["shuts_down"]:
+        why = f"The {who} gives up when the robot only stands: the servos ask for {amp(low['stand'])} A or more."
+    elif gone:
+        why = f"The {who} gives up when the robot walks: the servos ask for {amp(low['walk'] if least['walk']['shuts_down'] else low['peak'])} A or more."
+    elif verdict == "tight" and down:
+        why = f"Perhaps enough: walking takes {amp(q['walk'][0])} to {amp(q['walk'][1])} A, and this {who} gives about {amp((stand if stand['shuts_down'] else walk if walk['shuts_down'] else peak)['amps'])} A."
     elif dangers:
         why = dangers[0]
     elif weak and not walk["limit"]:
         why = f"Too few volts for {name}: it needs {say(servo['volts'])} V for the strength in our table, and walking leaves {at}, {share_}%."
+    elif weak and verdict == "tight":
+        why = f"Perhaps enough: walking takes {amp(q['walk'][0])} to {amp(q['walk'][1])} A, and at the upper end {at.replace('at the', 'reach the', 1)}."
     elif weak:
         why = f"This supply is too weak: walking leaves {at}, {share_}% of their strength."
     elif verdict == "ok":
@@ -2812,7 +2898,9 @@ def power_check(sup, servo, count, quick=None):
         why = f"It works with a good and full battery, with {at}. A weak or empty one is not enough."
     else:
         why = f"Just enough, with {at}, if the supply gives what its label says. Many do not."
-    return dict(stand=stand, walk=walk, start_up=start_up, all_stalled=all_stalled, verdict=verdict, why=why, dangers=dangers, fix=fix, unsure=sup.get("unsure") or [])
+    if warm and verdict == "tight":            # no danger, because at the lower end the battery bears it; but fire is worth a sentence
+        why += f" Walking may pull {amp(walk['battery_amps'])} A out of a battery that is good for about {amp(s['amps_max'] * groups)} A: feel it after a minute, and stop if it gets warm."
+    return dict(least, most=dict(stand=stand, walk=walk, peak=peak), start_up=start_up, all_stalled=all_stalled, verdict=verdict, why=why, dangers=dangers, fix=fix, unsure=sup.get("unsure") or [])
 
 
 # ------------------------------------------------------------------ limits: how heavy may it be? Only standing, no training
@@ -3041,34 +3129,39 @@ class Scales:
             r = copy.copy(self.r)
             r.model, r.home, r.eased = self._weigh(self.r.model, more), self.r.drawn.copy(), 0.0
             r.mass, r.full = self.r.mass + more, self.r.full * strength
-            r._ease(r.model, mujoco.MjData(r.model))
+            d = mujoco.MjData(r.model)
+            r._ease(r.model, d)
+            d.qpos[:] = r.home
+            mujoco.mj_forward(r.model, d)
+            r._feet(r.model, d)                              # where they stand now: getting up asks for it
             self.known[key] = r, self._weigh(self.loose.model, more)
         return self.known[key]
 
-    def test(self, jobs, seconds=4.0):
+    def test(self, jobs, seconds=4.0, rise=False):
         """jobs: (total weight, strength). The exam's test of standing in one world each, without its random weights: 4 s on a floor without grip and on
-        one with grip. Per job: did it hold on both, and the average torque of every servo as a share of what it has left."""
-        E, W, starts, goal, tall = EXAM, [], [], [], []
+        one with grip. rise: its test of getting up instead, into the pose of full strength. Per job: did it hold on both, or get up on one of them, because who says
+        "it cannot" must be sure; and the average torque of every servo as a share of what it has left."""
+        E, W, starts, way, tall = EXAM, [], [], [], []
         for total, s in jobs:
-            r, model = self.weigh(total, s)
-            h = self.loose.home.copy()
-            h[self.loose.qadr], h[self.loose.fq + 2] = r.home[r.qadr], r.home[r.fq + 2]
-            for mu in (E["no_grip"], E["grip"]):
+            r, model = self.weigh(total, 1.0 if rise else s)
+            U, h = way_up(r, r.home[r.qadr])[0] if rise else r.home[r.qadr][None], self.loose.home.copy()
+            h[self.loose.qadr], h[self.loose.fq + 2] = U[0], on_floor(r, U[0])
+            for mu in (E["slippery"], E["grippy"]) if rise else (E["no_grip"], E["grip"]):
                 m = model.__copy__()
                 m.actuator_forcerange[:] *= s
                 m.actuator_gainprm[:, 0] *= s
                 m.actuator_biasprm[:, 1] *= s
                 m.geom_friction[:, 0] = mu
                 hard_floor(m)
-                W.append(m), starts.append(self.loose.start_state(h)), goal.append(r.home[r.qadr]), tall.append(r.home[r.fq + 2] + r.lift)
-        goal = np.array(goal)
-        policy = lambda k, qpos, qvel, alive: goal
+                W.append(m), starts.append(self.loose.start_state(h)), way.append(U), tall.append(r.home[r.fq + 2] + r.lift)
+        policy = lambda k, qpos, qvel, alive: np.array([U[min(k, len(U) - 1)] for U in way])
         policy.n = len(W)
-        M = self.sim.run(None, seconds, models=W, starts=np.array(starts), policy=policy, path=True, low=-1)
+        M = self.sim.run(None, len(way[0]) * CTRL_DT if rise else seconds, models=W, starts=np.array(starts), policy=policy, path=True, low=-1)
         end = M["path"][:, -1]
-        ok = ~M["fell"] & (end[:, 2] >= E["held"] * np.array(tall)) & (end[:, 4] > E["level"])
+        ok = ~M["fell"] & (end[:, 2] >= E["risen" if rise else "held"] * np.array(tall)) & (end[:, 4] > E["level"])
         ok &= M["drag"] < .5                                 # a low trunk that lies on the floor: then the floor carries it, whatever it weighs
-        return ok.reshape(-1, 2).all(1), (M["torque_rms"] / self.r.full).reshape(len(jobs), 2, -1).max(1)
+        ok = ok.reshape(-1, 2)
+        return ok.any(1) if rise else ok.all(1), (M["torque_rms"] / self.r.full).reshape(len(jobs), 2, -1).max(1)
 
     def limit(self, strength=1.0, near=()):
         """(heaviest total weight that holds, heaviest that is worth a race) at this strength, kg; None if even the bare servos and legs are too much.
@@ -3132,8 +3225,10 @@ def limits_say(r, out, bare, strength=1.0):
     first = f"In simulation {n} hold this robot up to {kg(m['holds'])} in all with {cm} legs. Yours, at {kg(r.mass)}, " + dict(
         sinks="is too heavy: its legs give way.", doubtful="stands, but has little left for walking.", race="has enough left to make a race worthwhile.")[out["level"]]
     says = [first]
+    if out["gets_up"] is False and out["level"] != "sinks":  # None: on two or three feet it is balance that decides
+        says.append("It holds this pose, but it cannot get up by itself: lift it onto its feet, also after every fall.")
     if out["level"] == "doubtful" and out["load"] > EXAM["hot"]:
-        says.append(f"Just standing, its hardest-working servo ({out['joint']}) needs {out['load']:.0%} of its strength. More than half makes a servo overheat within minutes.")
+        says.append(f"Just standing, its hardest-working servo ({out['joint']}) carries {out['load']:.0%} of the most it can lift. More than half makes a servo too hot if it stands for long, in bad cases within a few minutes.")
     if m["race"] is None:
         says.append("Even with an empty body it would have too little left for walking. Shorter legs or stronger servos.")
     elif out["level"] != "race":
@@ -3160,8 +3255,10 @@ def limits(robot, servo_name=None, legs=None, threads=None, progress=None, stren
     h, q = (holds, race) if strength == 1 else sc.limit(strength)
     k, name = int(load[0].round(4).argmax()), max(r.names, key=lambda n: [r.servos[m]["name"] for m in r.names].count(r.servos[n]["name"]))
     level = "sinks" if not ok[0] or h is None else "race" if q and r.mass <= q else "doubtful"
-    s = r.servos[name]
-    out = dict(servo=s["name"], basis=s.get("basis", "yours"), mass=kg(r.mass), leg=round(own, 4), level=level, load=round(float(load[0, k]), 3), joint=r.names[k],
+    s, gets_up = r.servos[name], None
+    if len(r.feet) >= 4:                                     # with a tenth to spare: the exam wants nine of ten changed copies to get up
+        gets_up = bool(ok[0] and sc.test([(r.mass, .9 * strength)], rise=True)[0][0])
+    out = dict(servo=s["name"], basis=s.get("basis", "yours"), mass=kg(r.mass), leg=round(own, 4), level=level, load=round(float(load[0, k]), 3), joint=r.names[k], gets_up=gets_up,
                max_kg=dict(holds=kg(holds), race=kg(race)), copies=[dict(strength=1, holds=kg(holds), race=kg(race))], chart=[])
     out["says"] = limits_say(r, dict(out, max_kg=dict(holds=kg(h), race=kg(q))), sc.bare, strength)
     here = dict(leg=round(own, 4), holds=kg(holds), race=kg(race), bare=kg(sc.bare))
@@ -3203,16 +3300,17 @@ def quick_power(robot, servo_name=None, threads=None):
     sc = Scales(r, threads)
     ok, load = sc.test([(r.mass, 1.0)])
     sc.close()
-    stand = amps(least, load[0])                             # it only holds: no more than the least it draws without load on top
-    walk, peak = ([round(max(amps(i, x), stand), 2) for i, x in zip((least, most), QUICK[k])] for k in ("walk", "peak"))
-    regulator = min(1.5 * peak[1], stalled)
+    hold = np.array([HOLD["bus" if r.servos[n].get("bus") else "pwm"] for n in r.names]).T
+    few, stand = (float((r.amps * (HOLD["rest"] + h * load[0])).sum()) for h in hold)             # it only holds: nothing turns. Count with the upper end, as for walking
+    walk, peak = ([round(max(amps(i, x), low), 2) for i, x, low in zip((least, most), QUICK[k], (few, stand))] for k in ("walk", "peak"))
+    regulator = min(max(peak[1], walk[1] / .7, .55 * stalled), stalled)      # as `need` in power_check: the hardest moment, walking on a BEC that gives 70% of its label, all servos starting at once
     regulator = math.ceil(regulator) if regulator > 2 else math.ceil(regulator * 2) / 2
     notes = [f"An estimate. The shares for walking come from {QUICK['walks']} trained walks of {QUICK['bodies']} robots in simulation; nobody measured a real one."]
     if any(stall_amps(r.servos[n])[1] for n in r.names):
         notes.append("No believable stall current is listed for this servo, so that is an estimate too.")
     if not ok[0]:
         notes.append("It cannot stand on these servos, so the figures for standing and walking mean little.")
-    return dict(volts=v, stand=round(stand, 2), walk=walk, peak=peak, stall=round(stalled, 1), regulator=regulator, cells=cells_for(v), notes=notes)
+    return dict(volts=v, stand=round(stand, 2), stand_range=[round(few, 2), round(stand, 2)], walk=walk, peak=peak, stall=round(stalled, 1), regulator=regulator, cells=cells_for(v), notes=notes)
 
 
 def holds_at(copies, share, what="holds"):
@@ -3232,16 +3330,16 @@ def fed_level(out, stand, walk, level=None):
     return "doubtful" if level == "race" and not carries(walk, "race") else level
 
 
-def with_supply(out, check, peak):
-    """Servos and supply together. out: limits() at the strength that is left while it stands, check: power_check, peak: under_load at the hardest moment of the walk.
+def with_supply(out, check):
+    """Servos and supply together. out: limits() at the strength that is left while it stands, check: power_check. The lower end of the amps decides, the upper end only warns.
     level: sinks, drops, doubtful or race; alone: the same if the volts did not fall; bad_example and good_example: with a poor and with a very good supply of this name.
     The page does the same sum: `judge` in web/ask.js."""
     # below half of its strength a servo counts as off, because the chip inside stops: hexapods with 18 strong servos on 4 AA went down in the forum too. Half is our choice
     alive = lambda strength: 0.0 if strength < .5 else min(1.0, strength)
     left = lambda x: 0.0 if x["shuts_down"] else alive(x["strength"])                       # a supply that gives up leaves nothing: the servos reset
     level = "sinks" if not left(check["stand"]) else fed_level(out, left(check["stand"]), left(check["walk"]), out["level"])
-    level = "drops" if peak["shuts_down"] and level != "sinks" else "doubtful" if level == "race" and check["verdict"] == "no" else level
-    ends, rank = [fed_level(out, *(alive(check[k]["range"]["strength"][i]) for k in ("stand", "walk"))) for i in (0, 1)], ["sinks", "drops", "doubtful", "race"].index
+    level = "drops" if check["peak"]["shuts_down"] and level != "sinks" else "doubtful" if level == "race" and check["verdict"] == "no" else level
+    ends, rank = [fed_level(out, *(alive(c[k]["range"]["strength"][i]) for k in ("stand", "walk"))) for c, i in ((check["most"], 0), (check, 1))], ["sinks", "drops", "doubtful", "race"].index
     return dict(level=level, alone=fed_level(out, 1, 1), bad_example=min(level, ends[0], key=rank), good_example=max(level, ends[1], key=rank))
 
 
@@ -3254,15 +3352,15 @@ def limits_fed(robot, supply, legs=None, threads=None, progress=None):
     if not power:
         return dict(limits(r, None, legs, threads, progress), power=None, supply=dict(read=supply["read"], unsure=supply["unsure"], verdict=None))
     s = r.servos[r.names[names.index(max(names, key=names.count))]]
-    c, peak = power_check(supply, s, r.nu, power), under_load(supply, s, r.nu, power["peak"][1], True)
+    c = power_check(supply, s, r.nu, power)
     out = limits(r, None, legs, threads, progress, min(1.0, c["stand"]["strength"]))
     told = lambda x, k: None if x["shuts_down"] else x["range"][k]           # when it gives up, nobody knows the volts
     moment = lambda x: dict(amps=x["amps"], limit=x["limit"], shuts_down=x["shuts_down"], volts=told(x, "volts"), strength=told(x, "strength"), minutes=told(x, "minutes"))
-    fed = with_supply(out, c, peak)
+    fed = with_supply(out, c)
     out.update(level="sinks" if fed["level"] == "drops" else fed["level"], power=power, supply=dict(
         read=supply["read"], kind=supply["source"]["kind"], unsure=c["unsure"], others=[x["read"] for x in supply["others"]], verdict=c["verdict"],
-        gives_up=c["why"] if c["walk"]["shuts_down"] or peak["shuts_down"] else None, dangers=c["dangers"], fix=c["fix"], **fed,
-        stand=moment(c["stand"]), walk=moment(c["walk"]), peak=moment(peak), start_up=moment(c["start_up"]), all_stalled=moment(c["all_stalled"])))
+        gives_up=c["why"] if any(c[k]["shuts_down"] for k in ("stand", "walk", "peak")) else None, perhaps=c["why"].startswith("Perhaps enough"), asks=power["walk"], dangers=c["dangers"], fix=c["fix"], **fed,
+        stand=moment(c["stand"]), walk=moment(c["walk"]), peak=moment(c["peak"]), most={k: moment(x) for k, x in c["most"].items()}, start_up=moment(c["start_up"]), all_stalled=moment(c["all_stalled"])))
     return out
 
 
@@ -3706,23 +3804,31 @@ def fold(robot, pose):
     return np.array(poses), True
 
 
+def way_up(robot, pose):
+    """Joint targets over time for getting up: slowly out of the lowest pose, and gently into the last. And whether the trunk lies on the floor at first."""
+    poses, lies = fold(robot, pose)
+    t = np.clip((np.arange(225) * CTRL_DT - .5) / 2.5, 0, 1)
+    x = (1 - t * t * (3 - 2 * t)) * (len(poses) - 1)
+    return np.stack([np.interp(x, np.arange(len(poses)), c) for c in poses.T], 1), lies
+
+
+def on_floor(robot, pose):
+    """How high the robot's frame is when its joints stand like this and its lowest point is on the floor, m."""
+    d, q = mujoco.MjData(robot.model), robot.home.copy()
+    q[robot.qadr] = pose
+    d.qpos[:] = q
+    mujoco.mj_forward(robot.model, d)
+    return q[robot.fq + 2] + .001 - min(lowest(robot.model, d, g) for g in robot.solid)
+
+
 def stand(robot, sim, pose, rng):
     """Does it hold its standing pose, also where the floor does not help? Does it get up by itself? `sim` has the loose gears."""
     E, r, n = EXAM, sim.r, EXAM["stand_worlds"]
 
     def test(U, floors, rise):
         """U: joint targets over time. Every floor at full and at reduced strength, n worlds each."""
-        q, d = robot.home.copy(), mujoco.MjData(robot.model)
-        q[robot.qadr] = U[-1]
-        tall = None
-        for x in (U[-1], U[0]):                                     # how high it should end, and where it starts
-            q[robot.qadr] = x
-            d.qpos[:] = q
-            mujoco.mj_forward(robot.model, d)
-            q[robot.fq + 2] += .001 - min(lowest(robot.model, d, g) for g in robot.solid)
-            tall = q[robot.fq + 2] + robot.lift if tall is None else tall
-        h = r.home.copy()
-        h[r.qadr], h[r.fq + 2] = U[0], q[robot.fq + 2]
+        tall, h = on_floor(robot, U[-1]) + robot.lift, r.home.copy()
+        h[r.qadr], h[r.fq + 2] = U[0], on_floor(robot, U[0])
         W = []
         for mu in floors:
             for s in (1.0, E["weak"]):
@@ -3736,7 +3842,7 @@ def stand(robot, sim, pose, rng):
         end = M["path"][:, -1]
         ok = ~M["fell"] & (end[:, 2] >= (E["risen"] if rise else E["held"]) * tall) & (end[:, 4] > E["level"])
         nonlocal low
-        low = (q[robot.fq + 2] + robot.lift) / tall
+        low = (h[r.fq + 2] + robot.lift) / tall
         return ok.reshape(len(floors), 2, n).mean(2), (M["torque_rms"] / robot.full).reshape(len(floors), 2, n, -1).mean(2)
 
     low = 1.0
@@ -3744,10 +3850,7 @@ def stand(robot, sim, pose, rng):
     out = dict(held_no_grip=float(ok[0, 0]), held_grip=float(ok[1, 0]), held_no_grip_weak=float(ok[0, 1]), held_grip_weak=float(ok[1, 1]),
                load={a: round(float(v), 2) for a, v in zip(robot.names, load[:, 0].max(0))}, rise=None)
     if len(robot.feet) >= 4:
-        poses, lies = fold(robot, pose)
-        t = np.clip((np.arange(225) * CTRL_DT - .5) / 2.5, 0, 1)
-        x = (1 - t * t * (3 - 2 * t)) * (len(poses) - 1)            # slowly out of the lowest pose, and gently into the last
-        U = np.stack([np.interp(x, np.arange(len(poses)), c) for c in poses.T], 1)
+        U, lies = way_up(robot, pose)
         ok, _ = test(U, (E["slippery"], E["grippy"]), True)
         out["rise"] = dict(from_floor=lies, from_height=round(float(low), 2), slippery=float(ok[0, 0]), grippy=float(ok[1, 0]), slippery_weak=float(ok[0, 1]), grippy_weak=float(ok[1, 1]))
     return out
@@ -5031,6 +5134,9 @@ def supply_says(s):
         first += f" {s['gives_up']}"
     elif worse:
         first += f" On this {LEVELS[s['level']]}: {'just standing' if standing else 'when it walks'}, {left(s['stand' if standing else 'walk'])}."
+    elif s["perhaps"]:                       # enough at the lower end of the amps, not at the upper one
+        stops = next((u for u in s["most"].values() if u["shuts_down"]), None)
+        first += f" Perhaps enough: walking takes {amps_text(s['asks'])}, and " + (f"it gives about {stops['amps']:.1f} A." if stops else f"at the upper end {left(s['most']['walk'])}.")
     elif not s["dangers"]:
         first += f" When it walks, {left(s['walk'])}."
     if s["bad_example"] == s["good_example"]:
@@ -5065,6 +5171,8 @@ def limits_tell(out, count, volts, bare, legs):
                 f"At {out['mass']:.2f} kg {LEVELS[alone]}." + (" Even at its lightest there is little left for walking." if not m["race"] else "" if alone == "race" else f" For walking keep it under {kg(m['race'])}."))
     if legs < 3:
         says.append("On two legs balance decides, and standing says nothing about that. Only `walk` shows it.")
+    if out["gets_up"] is False and s.get("level", alone) not in ("sinks", "drops"):      # None: on two or three feet it is balance that decides
+        says.append("It holds this pose, but it cannot get up by itself: lift it onto its feet, also after every fall.")
     if alone == "doubtful" and out["load"] > EXAM["hot"]:
         says.append(f"Just standing takes {out['load']:.0%} of {'what is left of ' if s else ''}their strength ({out['joint']}). Above half they overheat within minutes.")
     five = out.get("at_5_volts")
@@ -5114,6 +5222,7 @@ def limits_ask(a):
     out = dict(robot=r.name, servos=r.nu, **out, ours=ours, servo_numbers=servo_numbers(s))
     if out["power"]:
         out["buy"] = to_buy(s, out["power"], out.get("supply"))
+        out["real"] = [{k: x[k] for k in ("n", "servo", "runs", "who", "url")} for x in real_robots(s, r.nu)]
     if built:
         out["published"] = {k: built[k] for k in ("project", "note", "differs", "builders")}
     if not own:
@@ -5141,17 +5250,20 @@ def cmd_limits(a):
         print(f"{c['strength']:10.0%}{kg(c['holds']):>12}{kg(c['race']):>15}")
     p, s = out["power"], out.get("supply")
     if p:
-        print(f"\nCurrent: about {p['stand']:.1f} A standing, {amps_text(p['walk'])} walking, {amps_text(p['peak'])} at the hardest moment, {p['stall']:g} A with all servos stalled at {p['volts']:g} V.")
+        print(f"\nCurrent: {amps_text(p['stand_range'])} standing, {amps_text(p['walk'])} walking, {amps_text(p['peak'])} at the hardest moment, {p['stall']:g} A with all servos stalled at {p['volts']:g} V.")
         print(f"Regulator: {out['buy']['volts']:g} V, at least {out['buy']['amps']:g} A, for {p['cells']} or more lithium cells in a row. {out['buy']['note']}")
+        print(*(f"Real robot: {x['n']} {x['servo']} on {x['runs']} ({x['who']}, {x['url']})" for x in out["real"]), sep="\n")
+        if s and s["verdict"] in ("ok", "tight") and s["walk"]["minutes"]:
+            print(f"On this battery it walks about {(s['most']['walk']['minutes'] or s['walk']['minutes'])[0]:.0f} to {s['walk']['minutes'][1]:.0f} minutes.")
         print(*(f" - {t}" for t in p["notes"]), sep="\n")
     if s and s["verdict"]:
         print(f"\nSupply: {s['read']}: {dict(ok='should do', tight='tight', no='too weak', danger='DO NOT CONNECT THIS')[s['verdict']]}")
         for k, what in (("stand", "standing"), ("walk", "walking"), ("peak", "at the hardest moment"), ("start_up", "all servos start at once")):
-            u = s[k]
+            u, v = s[k], s["most"].get(k, s[k])                          # what it takes at least, and at most
             if k == "peak" and s["walk"]["shuts_down"]:
                 continue                                                 # a converter may hold a tenth of a second longer: no comfort if it gives up while it walks
-            left = "it gives up, the servos reset" if u["shuts_down"] else "{:.1f} to {:.1f} V at the servos, {:.0%} to {:.0%} of their strength".format(*u["volts"], *u["strength"])
-            print(f"{what:>26}{u['amps']:7.1f} A   {left}")
+            left = "it gives up, the servos reset" if u["shuts_down"] else "it may give up" if v["shuts_down"] else "{:.1f} to {:.1f} V at the servos, {:.0%} to {:.0%} of their strength".format(v["volts"][0], u["volts"][1], v["strength"][0], u["strength"][1])
+            print(f"{what:>26}{amps_text(p.get(dict(stand='stand_range').get(k, k)) or [u['amps']] * 2):>14}   {left}")
         for title, lines in (("What helps, best first:", s["fix"]), ("What we assumed:", s["unsure"]), ("Also named, ask for each by itself:", s["others"])):
             if lines:
                 print(title, *(f"\n - {t}" for t in lines), sep="")

@@ -12,7 +12,7 @@ import {createRace, pickServos, servoName, servoData, ownServo, holding, entry, 
 import {START} from './start.js'
 import * as Ask from './ask.js'
 import {createChart, createGauge} from './chart.js'
-import {setPower, findSupply, powerCheck, underLoad, voltsLimit} from './power.js'
+import {setPower, findSupply, powerCheck, underLoad, voltsLimit, realRobots} from './power.js'
 import {SYMPTOMS, diagnose, nextQuestion} from './diagnose.js'
 
 const $ = id => document.getElementById(id), el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e }
@@ -243,6 +243,11 @@ async function build() {
   }
   busy = false
 }
+/** A servo that is not in the table: no answer is better than one about another servo, with its volts and its dangers. Three usual sizes are one press away. */
+function strange(text) {
+  asked++; A.halt?.abort(new DOMException('stopped', 'AbortError')); trouble(`We do not know "${text.trim().slice(0, 30)}". Type its strength, like 20kg, or take the usual one of its size.`)
+  $('ours').replaceChildren(...[['SG90', '9 g'], ['MG996R', 'standard'], ['DS3218', 'standard, sold as 20 kg']].flatMap(([n, size]) => [button(`${n} (${size})`, () => { Object.assign(Q, {servo: {name: n, ref: n}, own: true, strength: 1}); S.base = comes(Q.body); $('servo').value = n; $('servo').setAttribute('aria-invalid', false); touch_() }, 'text'), ' '])); A.tips = []; nudge()
+}
 /** No answer: say why, in the place of the answer. */
 function trouble(text) { A.state = null; $('answer').classList.add('none'); $('level').hidden = true; $('head').textContent = text; $('why').textContent = $('ours').textContent = ''; $('danger').replaceChildren(); $('answer').classList.remove('wait'); caption(); gauges() }
 
@@ -322,7 +327,7 @@ async function ask_() {
   } catch (e) { if (e.name !== 'AbortError' && here()) { if (e.name !== 'Problem') console.warn(e); trouble(e.name === 'Problem' ? cap(e.message) : 'The simulation stopped: ' + e.message) } }
 }
 /** The supply and all servos together. peak: the hardest moment of a walk, which powerCheck() only mentions. */
-function feedCheck(f, supply) { try { const own = servoOf(Q.servo.ref), s = SERVOS[own.name] ? own : {...own, name: 'this servo'}, n = Q.count || f.joints, c = powerCheck(supply, s, n, A.quick); if (A.quick) c.peak = underLoad(supply, s, n, A.quick.peak[1], {moment: true}); return c } catch (e) { console.warn(e); return null } }
+function feedCheck(f, supply) { try { const own = servoOf(Q.servo.ref), s = SERVOS[own.name] ? own : {...own, name: 'this servo'}, n = Q.count || f.joints; return powerCheck(supply, s, n, A.quick) } catch (e) { console.warn(e); return null } }
 /** The limits as they are on this supply: the chart of the page. */
 function chartNow() {
   const full = !A.res?.guess && A.res?.copies?.find(c => c.strength === 1)
@@ -385,15 +390,17 @@ function paintPower() {
   let note = ''
   const buy = !c && A.plan && Ask.shopping(A.plan, findSupply)
   if (q && servo && limitOf(servo)) { const g = Ask.regulator(servo, limitOf(servo), q, c || A.plan), r = el('tr'), v = el('td', g.value); if (c) v.colSpan = 2; if (g.note) v.append(el('small', g.note)); r.append(th('Regulator', 'row'), v); body.append(r) }
-  if (buy) { const r = el('tr'), v = el('td', buy.value + ' '); if (buy.text) v.append(button('Try it', () => feed(buy.text), 'text')); r.append(th('Battery', 'row'), v); body.append(r); after.push(el('p', buy.care, 'small')) }
+  if (buy) { const r = el('tr'), d = buy.text && feedCheck(S.facts, findSupply(buy.text)), v = el('td', buy.value + (Ask.lasts(d) ? `, runs ${Ask.lasts(d)} ` : ' ')); if (buy.text) v.append(button('Try it', () => feed(buy.text), 'text')); r.append(th('Battery', 'row'), v); body.append(r); after.push(el('p', buy.care, 'small')) }
+  const real = q && servo ? realRobots(servo, Q.count || S.facts.joints) : []      // what our estimate is held against
+  if (real.length) { const r = el('tr'), v = el('td', undefined, 'real'); if (c) v.colSpan = 2; real.forEach((x, i) => { const l = el('a', x.who); l.href = x.url; l.rel = 'noopener'; v.append(i ? '; ' : '', glue(Ask.runsOn(x)) + ' (', l, ')') }); r.append(th('Real robots', 'row'), v); body.append(r) }
   t.append(thead, body)
   if (c) {
-    const poor = /gives up|too weak|Too few/.test(c.why || ''), v = el('p', c.verdict === 'danger' ? Ask.STATE.danger + '. Volts and amps below only show why.' : starved() || poor ? 'This supply is too weak.' : cap(Ask.rough(c.why, c.walk)), 'feed ' + c.verdict); out.push(v)
+    const poor = c.verdict === 'no' || /^(sinks|drops)$/.test(A.state.id), v = el('p', c.verdict === 'danger' ? Ask.STATE.danger + '. Volts and amps below only show why.' : poor ? 'This supply is too weak.' : cap(Ask.rough(c.why, c.most.walk)), 'feed ' + c.verdict); out.push(v)
     if (!starved() && c.verdict !== 'danger' && !Ask.depends(r_) && c.fix?.length) { const u = el('ul'); u.append(...c.fix.slice(0, 3).map(x => el('li', x))); after.push(u) }
     const limit = servo && limitOf(servo); if (limit?.basis === 'estimate') note = `We found no safe source for the most volts of ${/servo$/.test(Q.servo.name) ? 'this servo' : Q.servo.name} and count ${+limit.volts.toFixed(1)} V. Look it up before you connect it.`
   }
   if (Q.count) note = `Amps and volts for ${Q.count} servos. The robot in the picture has ${S.facts.joints}. ` + note
-  const from = (q?.notes || []).filter(t => !/ 0 trained/.test(t)).join(' ')
+  const from = (q?.notes || []).filter(t => !/ trained walks /.test(t)).join(' ')      // "an estimate" stands in the title, and real robots say more than our walks
   box.replaceChildren(...out, t, ...after, ...[note, from].filter(Boolean).map(t => el('p', t, 'small')))
 }
 /** At most three changes, each with a button that makes it. The first sentence says what, the rest is small print. */
@@ -405,7 +412,7 @@ function paintTips() {
 function paintCauses() {
   const box = $('causes'), known = SYMPTOMS.find(x => x.id === Q.symptom); box.hidden = !Q.built || !known
   if (box.hidden) { box.replaceChildren(); return }
-  const about = {symptom: Q.symptom, limits: A.res, power: A.check, facts: {servo: safeServo(), count: Q.count || S.facts.joints, supply: Q.supply, weight_known: !!Q.total || !!Q.body.yours, leg_known: !!Q.leg || !!Q.body.yours, ...Q.told}}
+  const about = {symptom: Q.symptom, limits: A.res, power: A.check && {...A.check, ...A.check.most}, facts: {servo: safeServo(), count: Q.count || S.facts.joints, supply: Q.supply, weight_known: !!Q.total || !!Q.body.yours, leg_known: !!Q.leg || !!Q.body.yours, ...Q.told}}
   let list = [], next = null
   try { list = diagnose(about) || []; next = nextQuestion(about) } catch (e) { console.warn(e) }
   const fresh = !box.children.length || box.dataset.of !== Q.symptom, open = new Set([...box.querySelectorAll('details[open]')].map(d => d.dataset.id)), show = list.filter(c => c.first), first = show.length ? show : list.slice(0, 3), more = list.filter(c => !first.includes(c))
@@ -416,7 +423,7 @@ function paintCauses() {
   if (Object.keys(Q.told).length) box.lastChild.append(' ', button('Forget my answers', () => { Q.told = {}; paintCauses() }, 'text'))
 }
 /** Which moment of the supply a text of diagnose.js speaks about, by the volts it names. */
-const moment = text => { const v = /about ([\d.]+) V reach/.exec(text || '')?.[1], c = A.check; return v && c ? [c.stand, c.walk, c.start_up].find(u => Math.abs(u.volts_at_servo - v) < .06) : null }
+const moment = text => { const v = /about ([\d.]+) V reach/.exec(text || '')?.[1], c = A.check; return v && c ? [c.most.stand, c.most.walk, c.start_up].find(u => Math.abs(u.volts_at_servo - v) < .06) : null }
 /** The advice about the supply stands in full under "What would help"; here one line is enough. */
 const once = fix => { const t = A.tips.map(t => t.full).find(x => x && fix.startsWith(x)), h = t && Ask.parts(t)[0]; return t ? `${/LiPo of about|BEC or converter/.test(t) ? 'A stronger supply' : h} (see "What would help").` : fix }
 /** One question at a time: the one whose answer changes the list most. */
@@ -523,7 +530,7 @@ async function tips(here) {
     if (n) {
       const count = Q.count || S.facts.joints, q = await make({...Q, servo: {name: n, ref: n}, strength: 1}).then(r => engine.quickPower(planted(r))).catch(() => null), x = q && powerCheck(Q.supply, SERVOS[n], count, Ask.forCount(q, count / S.facts.joints)), off = u => u.shuts_down || u.range.strength[1] < .5
       if (!here()) return
-      if (x && (off(x.stand) || off(x.walk))) out.push({text: 'Stronger servos would change nothing.', fine: `${n} on this supply: ${off(x.stand) ? 'standing' : 'walking'} asks for about ${Ask.amps((off(x.stand) ? q.stand : q.walk[1]) * count / S.facts.joints)}, and it goes down too.`})
+      if (x && (off(x.stand) || off(x.walk))) out.push(Ask.noHelp(n, off(x.stand) ? 'standing' : 'walking', (off(x.stand) ? (q.stand_range || [q.stand])[0] : q.walk[0]) * count / S.facts.joints, /^(sinks|drops)$/.test(r.id)))
     }
   } else if (r.id !== 'race') {
     // the longest legs, or the feet furthest out, that would do. The chart is straight between its points and the truth is not, so the engine tries it before we say it
@@ -583,7 +590,7 @@ pickField($('servo'), $('servoList'), text => {
 }, (v, text) => {
   if (!v && !text.trim()) { $('servo').value = Q.servo.name; $('servo').setAttribute('aria-invalid', false); fields(); return }
   try { const s = v || Ask.takeServo(text); servoOf(s.ref); Object.assign(Q, {servo: {name: s.name, ref: s.ref}, own: true, strength: 1}); S.base = comes(Q.body); $('servo').value = s.name; $('servo').setAttribute('aria-invalid', false); touch_() }
-  catch (e) { $('servo').setAttribute('aria-invalid', true); $('servoSays').textContent = `${cap(e.message)}. The answer is still about ${Q.servo.name}.`; $('servoSays').classList.add('bad') }
+  catch (e) { $('servo').setAttribute('aria-invalid', true); $('servoSays').textContent = `${cap(e.message)}.`; $('servoSays').classList.add('bad'); strange(text) }
 })
 const SUPPLIES = [['4 AA', 'batteries, 6 V when new'], ['4 AA NiMH', 'rechargeable'], ['6 V 5 cell NiMH 2000 mAh', 'RC pack'], ['two 18650', 'in a row, 7.4 V'], ['2S LiPo 2200 mAh 25C', '7.4 V'], ['2S LiPo 2200 mAh 25C through a 10 A buck', 'set to 5 or 6 V'], ['9 V block', ''], ['USB power bank', '5 V'], ['5 V 3 A adapter', ''], ['5 V 10 A adapter', ''], ['5 V pin of the Arduino', '']]
 pickField($('supply'), $('supplyList'), text => [...Q.supplyText ? [{label: 'I do not know yet', note: '', value: ''}] : [], ...SUPPLIES.filter(([t]) => !text.trim() || t.toLowerCase().includes(text.trim().toLowerCase())).map(([t, n]) => ({label: t, note: n, value: t}))], (v, text) => {
@@ -957,6 +964,7 @@ function moment_(dt = 0) {
 }
 /** Beside the robot: the volts that reach the servos when they are too few, else the servo that works hardest when it works too hard. */
 function label() {
+  if (!A.state || !A.res) return              // no answer: nothing to write beside the robot
   const st = A.state, r = A.res, down = st.id === 'sinks' || st.id === 'drops', u = st.id === 'drops' ? A.check?.walk : A.check?.stand
   rest.ok = !down
   let text = ''

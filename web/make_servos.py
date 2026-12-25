@@ -21,7 +21,7 @@ def entry(s):
     """What the tools need of a servo. In the code a stall current is called `amps`, and only a serial-bus servo has `bus`. Sizes are in meters."""
     e = {"bus": s["bus"]} if s["kind"] == "bus" else {}
     e.update({k: s[k] for k in ("torque", "lift", "speed", "mass") if s.get(k) is not None})
-    e.update(size=[round(x / 1000, 5) for x in s["size"]], volts=s["volts"])
+    e.update(size=[round(x / 1000, 5) for x in s["size"]], volts=s["volts"], volts_max=s["volts_max"])
     e.update({a: s[b] for a, b in (("amps", "stall_amps"), ("idle", "idle"), ("rated", "rated")) if s.get(b) is not None})
     return {**e, "class": s["class"], "basis": s["basis"], "copies": s["copies"], "also": s["also"]}
 
@@ -38,7 +38,7 @@ def markdown(servos):
     kg = lambda v: "-" if v is None else f"{v / KG_CM:.1f}"
     rows = ["| Servo | At | Listed, kg cm | We use, kg cm (N m) | Basis | Speed, rad/s | Stall current | Weight |", "|---|---|---|---|---|---|---|---|"]
     for s in servos:
-        basis = {"measured": f"measured, {s['copies']} cop{'y' if s['copies'] == 1 else 'ies'}", "similar": "measured on a similar one", "listed": "listed only"}[s["basis"]]
+        basis = {"measured": f"measured, {s['copies']} cop{'y' if s['copies'] == 1 else 'ies'}", "similar": "measured on a similar one", "estimate": "our estimate", "listed": "listed only"}[s["basis"]]
         use = f"{kg(s['torque'])} ({s['torque']:g})" + (f"; lifts {kg(s['lift'])} ({s['lift']:g})" if "lift" in s else "")
         least = s["torque"] * s["speed"] / s["volts"] / .85            # as stall_amps() in itwalks.py: less than this cannot be true
         amps = "estimate" if not s["stall_amps"] else f"{s['stall_amps']:g} A" + (f", we count {least:.1f}" if least > s["stall_amps"] else "")

@@ -257,3 +257,7 @@ NeveRest report am-2964a (AndyMark). All but the Pololu and XL330 pages were rea
 12. *Same time.* The search now practises with the faults of section 1: the stiff floor with round friction, soft and stiff servos, stops, a nudge, bumps. So the exam tests new draws of faults that the gait
    has practised with, not new kinds of faults. Still never practised: standing without grip, getting up, weak copies, extra weight, finer physics.
    The bumpy floor of the exam is another one than the floor it practises on. (For a few hours both were the same. 30 gaits learned then, tried on both: 2387 of 2400 walks held on the shared floor, 2391 on the new one.)
+13. *Seen: measured holding currents of 60 PWM servos, friction fits of ten bus servo outputs, one hexapod with measured standing power, one hexapod that sank on four AA cells; none of them a robot of this exam.*
+   Holding is not lifting, so the heat rule for standing was checked, and it stays. At half load PWM servos turn about 30% (15 to 50%) of their blocked power into heat while they hold, bus servos about 20% (8 to 35%); the rule counts
+   25% (0.5 squared). Below half load it counts too little (at 36% load 13% instead of about 20%), but the simulated standing loads are 1.2 to 1.5 times those of plain statics, which makes up for most of it. No number of the exam changed.
+   New, in `limits` and `quick_power` only: whether the robot gets up by itself, and standing amps of 0.3 to 1.0 (bus servos 0.15 to 0.7) x load share of the blocked amps. The upper end counts.

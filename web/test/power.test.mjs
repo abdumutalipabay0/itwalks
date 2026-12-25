@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {setPower, findSupply, supplyText, underLoad, powerCheck, voltsLimit, wireOhms} from '../power.js'
+import {setPower, realRobots, findSupply, supplyText, underLoad, powerCheck, voltsLimit, wireOhms} from '../power.js'
 
 const read = f => JSON.parse(fs.readFileSync(new URL(f, import.meta.url), 'utf8')), data = read('../power.json')
 setPower(data)
@@ -98,11 +98,25 @@ test('the answers people got in the forums', () => {
 
 test('a danger never gets lost, and quickPower is used', () => {
   const quick = {stand: 1, walk: [2, 3], peak: [3, 4], stall: 19}, c = powerCheck(findSupply('2S LiPo 2200 mAh, 15 A BEC 6 V'), MG996R, 12, quick)
-  assert.equal(c.verdict, 'ok'); assert.equal(c.walk.amps, 3); assert.equal(c.stand.amps, 1)
+  assert.equal(c.verdict, 'ok'); assert.deepEqual([c.stand.amps, c.walk.amps, c.most.walk.amps], [1, 2, 3])      // the lower end decides, the upper one warns
   for (const s of Object.values(servos)) for (const text of ['2S LiPo', '3S LiPo', '4S LiPo', '8 AA', '12 V 5 A adapter']) {
     const x = findSupply(text), {verdict} = powerCheck(x, s, 12), full = x.source.volts[1]
     if (full > 1.4 * voltsLimit(s).volts) assert.equal(verdict, 'danger', `${text} ${s.name}`)
   }
+})
+
+/** Amps as quickPower() gives them, without physics: x is how much of its strength a servo needs just to stand. */
+const quickOf = (s, n, x = .3) => {
+  const all = n * Math.max(s.stall_amps || 0, (s.listed ?? s.torque) * s.speed / s.volts / (s.stall_amps ? .85 : .55)), one = all / n, idle = s.idle ? s.idle.map(a => a / one) : [.14, .36], at = (k, share) => all * (idle[k] + (1 - idle[k]) * share)
+  return {stand_range: [all * (.01 + .3 * x), all * (.01 + x)], stand: all * (.01 + x), walk: [at(0, .14), at(1, .22)], peak: [at(0, .24), at(1, .43)], stall: all}
+}
+test('robots that walk: never "no" and never "danger"; supplies that failed: never "ok"', () => {
+  // Built robots and questions of the research notes. The rule was changed with these cases in view, so this only guards against breaking it
+  const rows = JSON.parse(fs.readFileSync(new URL('../power.json', import.meta.url), 'utf8')).real.robots, strong = {name: 'sold as 35 kg', volts: 6, torque: 2.43, speed: 7.5, stall_amps: 3.8, volts_max: 6}      // Yertle's servo, measured by a tester
+  for (const r of rows) { const s = servos[r.servo] || strong, c = powerCheck(findSupply(r.supply), s, r.n, quickOf(s, r.n)); assert.match(c.verdict, /ok|tight/, `${r.who}: ${c.why}`); assert.match(r.url, /^https:/) }
+  for (const [name, n, text] of [['PDI-6221MG', 18, '6 V 1 A adapter'], ['MG996R', 18, '4 AA'], ['MG90S', 12, '4 AA'], ['MG995', 18, '4 AA'], ['SG90', 12, '4 NiMH AA 3000 mAh'], ['MG90S', 18, '12 V 5 A adapter through a 5 V 4 A buck'], ['SG90', 18, 'two 18650 through a 20 A buck set to 6 V'],
+    ['MG995', 18, '5 V 9 A adapter'], ['MG995', 18, '3S LiPo through a 5 A buck set to 6 V'], ['SG90', 12, '4 AA through a LM2596'], ['SG90', 8, '4 AA']]) { const c = powerCheck(findSupply(text), servos[name], n, quickOf(servos[name], n)); assert.notEqual(c.verdict, 'ok', `${n} ${name} on ${text}`) }
+  assert.deepEqual(realRobots(servos.MG996R, 18).map(r => r.n), [18, 18]); assert.equal(realRobots(servos.SG90, 12)[0].servo, 'SG90'); assert.deepEqual(realRobots(servos.STS3215, 12), []); assert.deepEqual(realRobots(servos.SG90, 2), [])
 })
 
 test('what we advise passes our own check', () => {
@@ -110,7 +124,7 @@ test('what we advise passes our own check', () => {
     const fix = powerCheck(findSupply('4 AAA'), s, n).fix.find(f => /LiPo of about/.test(f)), m = fix?.match(/a (\dS) LiPo of about (\d+) mAh and a BEC or converter that gives ([\d.]+) V and (\d+) A/)
     if (!m) continue
     const text = `${m[1]} LiPo ${m[2]} mAh, BEC ${m[3]} V ${m[4]} A`, c = powerCheck(findSupply(text), s, n)
-    assert.ok(c.verdict === 'ok' || c.verdict === 'tight' && c.walk.minutes < 5, `${n} x ${s.name}, ${text}: ${c.verdict}, ${c.why}`)
+    assert.ok(c.verdict === 'ok' || c.verdict === 'tight' && c.most.walk.minutes < 5, `${n} x ${s.name}, ${text}: ${c.verdict}, ${c.why}`)
   }
 })
 

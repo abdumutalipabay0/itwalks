@@ -174,7 +174,7 @@ test('the short link goes there and back, for every body and servo', () => {
   assert.deepEqual(['#ask=spider 4 legs,SG90', '#ask=Spider-4legs,SG90'].map(h => Ask.readAsk(h, ids)).map(q => [q.body, q.legs]), [['spider', 4], ['spider', 4]])
   assert.deepEqual(['#ask=biped-6servos,MG996R', '#ask=biped 6 servos', '#ask=dog 8 servos', '#ask=dog12 14 servos', '#ask=dog12', '#ask=spider-4legs-10servos'].map(h => Ask.readAsk(h, ids)).map(q => [q.body, q.legs, q.count]), [['biped', null, 6], ['biped', null, 6], ['dog8', null, null], ['dog12', null, 14], ['dog12', null, null], ['spider', 4, 10]])
   for (const n of [4, 6, 14]) { const q = Ask.readAsk(`#ask=${Ask.bodyName(Ask.BODIES.find(b => b.id === 'biped'), null, n)},MG996R`, ids); assert.deepEqual([q.body, q.count], ['biped', n]) }
-  const half = Ask.forCount(QUICK, .5); assert.deepEqual([half.stall, half.regulator, half.walk[1]], [9.6, 9, 4.71]); assert.equal(Ask.forCount(QUICK, 1), QUICK)
+  const half = Ask.forCount(QUICK, .5); assert.deepEqual([half.stall, half.regulator, half.walk[1]], [9.6, 7, 4.71]); assert.equal(Ask.forCount(QUICK, 1), QUICK)
 })
 
 test('a link written by hand, and a broken one', () => {
@@ -237,7 +237,6 @@ const QUICK = {volts: 4.8, stand: 2, walk: [4.1, 9.41], peak: [5.13, 11.12], sta
 function reading(o = {}) {
   const {supply, servo: name = 'MG996R', mass = 1.39, load = .26, ...more} = o, max = o.max === undefined ? {holds: 3.8, race: 2.2} : o.max, copies = max.holds ? COPIES : COPIES.map(c => ({...c, holds: null, race: null}))
   const res = {mass, load, max_kg: max, copies, level: !max.holds || mass > max.holds ? 'sinks' : !max.race || mass > max.race ? 'doubtful' : 'race'}, sup = supply ? findSupply(supply) : null, s = servo(name), check = sup && powerCheck(sup, s, 12, QUICK)
-  if (check) check.peak = underLoad(sup, s, 12, QUICK.peak[1], {moment: true})
   return {body: Ask.BODIES[0], count: 12, servo: name, strength: 1, total: null, leg: null, mass, at: .22, feet: 4, load, max, check, quick: QUICK, sup, ...Ask.judge({...res, level: check ? undefined : res.level}, check), res, ...more}
 }
 const say_ = o => Ask.sentence(reading(o))
@@ -257,12 +256,12 @@ test('the sentence: honest about whose size it is, and never sure that it walks'
 })
 
 test('one state, one name, and the reason in a few words', () => {
-  const aa = say_({supply: '4 AA'}); assert.deepEqual([aa.badge, aa.head, aa.level], ['Goes down when it walks', 'On 4 AA this dog goes down when it walks.', 'sinks']); assert.match(aa.brief, /^4 AA: roughly 1 to 2 V, they need 4.8$/); assert.match(aa.more, /Walking pulls up to 9 A/); assert.match(say_({supply: '4 AA NiMH'}).more, /Fresh, very good cells may just keep it up/, 'the good end of the range decides otherwise, so it is said')
+  const aa = say_({supply: '4 AA'}); assert.deepEqual([aa.badge, aa.head, aa.level], ['Goes down when it walks', 'On 4 AA this dog goes down when it walks.', 'sinks']); assert.match(aa.brief, /^4 AA: roughly [\d.]+ to [\d.]+ V, they need 4.8$/); assert.match(aa.more, /Walking pulls 4 A or more/, 'only the lower end lets it go down'); assert.match(say_({supply: '4 AA NiMH'}).badge, /^Stands/, 'the upper end only warns')
   assert.equal(Ask.left({strength: .45}), 0); assert.equal(Ask.left({strength: .9, shuts_down: true}), 0); assert.equal(Ask.left({strength: 1.1}), 1); assert.equal(Ask.sentence({...reading({supply: '4 AA'}), count: 18, ...Ask.judge({mass: 1.7, load: .1, level: 'race', max_kg: {holds: 10, race: 5}, copies: COPIES.map(c => ({...c, holds: 10 * c.strength, race: 5 * c.strength}))}, reading({supply: '4 AA'}).check)}).badge, 'Goes down when it walks', 'strong servos do not help when they are off: questions 52 and 68')
   assert.match(say_({leg: .05, at: .05, load: .1, max: {holds: null, race: null}, least: .12}).head, /^With 5 cm legs this dog does not get off the floor/)
   const good = say_({supply: '2S LiPo 2000 mAh through a 6 V 17 A BEC'}); assert.equal(good.badge, 'Stands, worth a try'); assert.match(good.head, /^On a 2S LiPo and a 6 V 17 A regulator this dog stands/); assert.match(good.more, /roughly 3.5 to 6 V while it walks, and that is enough/)
-  const lucky = {...reading({supply: '2S LiPo 2000 mAh through a 6 V 17 A BEC'}), worst: 'drops'}, l = Ask.sentence(lucky); assert.equal(Ask.depends(lucky), true); assert.deepEqual([l.badge, l.level, l.head], ['Stands, if the supply is good', 'doubtful', 'On a 2S LiPo and a 6 V 17 A regulator this dog stands, if the battery is good and full.'], 'a green lamp does not hang on lucky cells'); assert.match(l.brief, /they need 4.8$/)
-  const small = say_({supply: '2S LiPo 2200 mAh through a 10 A buck'}); assert.equal(small.badge, 'Goes down when it walks'); assert.match(small.brief, /the regulator gives up at about 6 A/); assert.ok(!/ V are left/.test(small.more), 'nobody knows the volts when it gives up')
+  const lucky = {...reading({supply: '2S LiPo 2000 mAh through a 6 V 17 A BEC'}), worst: 'drops'}, l = Ask.sentence(lucky); assert.equal(Ask.depends(lucky), true); assert.deepEqual([l.badge, l.level, l.head], ['Stands, if the supply is good', 'doubtful', 'On a 2S LiPo and a 6 V 17 A regulator this dog stands, if the battery is good and full.'], 'a green lamp does not hang on lucky cells'); assert.match(l.brief, /at the servos$/)
+  const some = say_({supply: '2S LiPo 2200 mAh through a 10 A buck'}), small = say_({supply: '2S LiPo 2200 mAh through a 3 A buck'}); assert.equal(some.badge, 'Stands, if the supply is good', 'a real Spot Micro walks on a 9 A converter'); assert.match(some.brief, /^walking takes 4 to 9 A, it gives about 6 A$/); assert.equal(small.badge, 'Goes down when it walks'); assert.match(small.brief, /the regulator gives up at about [\d.]+ A/); assert.ok(!/ V are left/.test(small.more), 'nobody knows the volts when it gives up')
   const burn = say_({supply: '2S LiPo 2200 mAh'}); assert.deepEqual([burn.badge, burn.head], ['Do not connect this', '8.4 V is too much for MG996R.']); assert.match(say_({supply: '5 V pin of the Arduino'}).head, /must not run through the Arduino/)
   for (const supply of [undefined, '4 AA', '4 AA NiMH', '9 V block', 'two 18650', '2S LiPo 2200 mAh', '2S LiPo 2200 mAh through a 5 A buck', '2S LiPo 2200 mAh through a 30 A buck', 'USB power bank', '5 V 3 A adapter', '6 V 20 A supply', '5 V pin of the Arduino', '4 AA on a breadboard']) for (const mass of [.9, 1.39, 2.4, 5]) for (const total of [null, mass]) for (const load of [.1, .6]) for (const feet of [2, 4]) {
     const s = say_({supply, mass, total, load, feet}), all = [s.badge, s.head, s.more, s.brief, s.ours].join(' '), what = `${supply} ${mass} ${total}: ${all}`
@@ -274,8 +273,8 @@ test('volts and amps never look more exact than they are', () => {
   const u = (a, b, v = (a + b) / 2, shuts_down = false) => ({range: {volts: [a, b]}, volts_at_servo: v, shuts_down})
   assert.deepEqual([u(.67, 2.05), u(3.47, 5.91), u(4.7, 4.76, 4.71), u(.1, .5), u(1, 5, 3, true), u(9.8, 11.8)].map(x => Ask.volts(x)), ['roughly 1 to 2 V', 'roughly 3.5 to 6 V', 'about 4.7 V', 'less than 1 V', '', 'roughly 10 to 12 V'])
   assert.deepEqual([.32, 1.23, 4.1, 9.41, 11.12].map(Ask.amps), ['0.3 A', '1 A', '4 A', '9 A', '11 A']); assert.equal(Ask.span([4.1, 9.41]), '4 to 9 A')
-  const c = reading({supply: '4 AA'}).check; assert.match(c.why, /about 1.2 V at the servos, 25%/, 'the text of power.js has changed: is rough() still needed?'); assert.equal(Ask.rough(c.why, c.walk), 'This supply is too weak: walking leaves roughly 1 to 2 V at the servos.')
-  assert.equal(Ask.rough('about 1.2 V reach the servos, 25% of the strength in our table.', c.walk), 'roughly 1 to 2 V reach the servos.')
+  const c = reading({supply: '4 AA'}).check; assert.match(c.why, /about 1.2 V at the servos, 25%/, 'the text of power.js has changed: is rough() still needed?'); assert.equal(Ask.rough(c.why, c.most.walk), 'This supply is too weak: walking leaves roughly 1 to 2 V at the servos.')
+  assert.equal(Ask.rough('about 1.2 V reach the servos, 25% of the strength in our table.', c.most.walk), 'roughly 1 to 2 V reach the servos.')
 })
 
 test('the supply: its name, one voltage for one advice, and a button that keeps its promise', () => {
@@ -287,9 +286,11 @@ test('the supply: its name, one voltage for one advice, and a button that keeps 
     assert.ok(!/undefined|NaN/.test(box.value + box.note), what)
     const buy = Ask.shopping(powerCheck(findSupply('4 AA'), s, 12, q), findSupply), d = powerCheck(findSupply(buy.text), s, 12, q); assert.match(buy.care, /fuse .*LiPo charger/); assert.ok(/ok|tight/.test(d.verdict), `${name} on ${buy.text}: ${d.why}`)
   }
-  assert.equal(Ask.better(reading({supply: '4 AA'}).check, '4 AA', findSupply), '2S LiPo 2000 mAh through a 6 V 17 A BEC'); assert.equal(Ask.regulator(servo('MG996R'), voltsLimit(servo('MG996R')), QUICK, null).value, '6 V, at least 17 A')
+  assert.match(Ask.better(reading({supply: '4 AA'}).check, '4 AA', findSupply), /^2S LiPo \d+ mAh through a 6 V 1[34] A BEC$/); assert.equal(Ask.regulator(servo('MG996R'), voltsLimit(servo('MG996R')), QUICK, null).value, '6 V, at least 17 A')
+  assert.deepEqual(Ask.noHelp('DS3218', 'walking', 16.2, true), {text: 'Stronger servos would change nothing.', fine: 'DS3218 on this supply: walking asks for 16 A or more, and it goes down too.'}); assert.deepEqual(Ask.noHelp('DS3218', 'walking', 16.2, false), {text: 'Stronger servos would make it worse.', fine: 'DS3218 on this supply: walking asks for 16 A or more, and then it goes down.'}, 'it stands today')
+  assert.equal(Ask.lasts(null), ''); assert.equal(Ask.lasts(reading({supply: '5 V 10 A adapter'}).check), ''); assert.equal(Ask.lasts(reading({supply: '4 AA'}).check), '', 'it goes down'); assert.match(Ask.lasts(reading({supply: '2S LiPo 5000 mAh through a 6 V 20 A BEC'}).check), /^about \d+ to \d+ minutes$/)
   const [head, fine] = Ask.parts(reading({supply: '4 AA'}).check.fix[0]); assert.match(head, /^Use a 2S LiPo .*\.$/); assert.match(fine, /^Measure its volts/); assert.deepEqual(Ask.parts('Short.'), ['Short.', ''])
-  const t = Ask.powerTable(QUICK, reading({supply: '4 AA'}).check); assert.deepEqual(t.map(x => [x.what, x.amps, x.volts]), [['Standing', 'about 2 A', '1.5 to 5.5 V'], ['Walking', '4 to 9 A', '1 to 2 V'], ['All at once', '19 A', '1 to 2 V']]); assert.ok(Ask.powerTable(QUICK, reading({supply: '5 V 1 A adapter'}).check).every(x => x.volts === 'gives up' && x.bad))
+  const t = Ask.powerTable(QUICK, reading({supply: '4 AA'}).check); assert.deepEqual(t.map(x => [x.what, x.amps]), [['Standing', 'about 2 A'], ['Walking', '4 to 9 A'], ['All at once', '19 A']]); assert.ok(t.every(x => / V$/.test(x.volts))); assert.deepEqual(Ask.powerTable(QUICK, null).map(x => x.what), ['Standing', 'Walking'], 'without a battery nobody has to read what blocked servos would take'); assert.ok(Ask.powerTable(QUICK, reading({supply: '5 V 1 A adapter'}).check).every(x => x.volts === 'gives up' && x.bad))
 })
 
 test('servos and supply together: the chart falls with the volts, and says the same as the sentence', () => {

@@ -39,6 +39,7 @@
        servo: name, basis: 'measured' | 'similar' | 'listed' | 'yours'
        mass: kg, leg: m                      // total weight; the longest leg, sum of its links
        level: 'sinks' | 'doubtful' | 'race', load: 0..1, joint: name, says: [text]      // this robot as it is
+       gets_up: boolean | null               // false: it cannot get up by itself, neither on a smooth floor nor on one with grip. true is no promise. null on two or three feet
        max_kg: {holds, race}                 // the heaviest total at this leg length that does not sink, that is worth a race; null if the bare servos are too much
        copies: [{strength: 1 | .7 | .5 | .3, holds, race}]                              // the same for weak copies
        chart: [{leg, holds, race, bare}]}    // sorted by leg; bare: servos and legs alone, nothing lighter can exist
@@ -46,7 +47,7 @@
      everything about this robot, with one copy and one point of the chart. Then 'copies' and 'chart', one by one and mixed; with a strength below 1 all
      copies first. A newer call to limits cancels the older one: that one throws an AbortError.
    await engine.quickPower(robot, servo)     // amps before any training: an estimate from walks of trained robots. servo: optional
-     -> {volts, stand, walk: [low, high], peak: [low, high], stall, regulator, cells, notes: [text]}, amps of all servos together; null without known volts
+     -> {volts, stand, stand_range: [low, stand], walk: [low, high], peak: [low, high], stall, regulator, cells, notes: [text]}, amps of all servos together; null without known volts
    await engine.sized(robot, {servo, mass, leg})      // the robot as somebody describes it: this servo everywhere, this total weight (kg, goes into the trunk), this
      leg length (m); all optional -> {robot: robot.json, bare}. bare: null, or kg of servos and legs alone if they weigh more than the wanted total: say so
 
@@ -82,6 +83,9 @@ const SIG_SCALE = [1, 1, 1, .1, .1, .1]
 const PACE = 8, HEAT = 14                     // how much the search values speed, and cool motors
 const HOT = .33                               // a servo that averages more than about a third of its stall torque overheats
 const IDLE = {pwm: [.14, .36], bus: [.06, .14]}      // share of its stall current that a servo draws without load, where nobody lists it
+// Holding is not lifting: friction in the gears helps. A servo that holds the share x of the most it can lift takes from hold[0] * x to hold[1] * x of its stall current,
+// by what others measured, and `rest` without load. The upper end counts: 1 is as if friction did not help at all, and some servos come close to it after they have lifted
+export const HOLD = {pwm: [.3, 1], bus: [.15, .7], rest: .01}
 const PRINTED = 600                           // kg/m3: a 3D-printed part, walls and infill, not solid plastic
 const AHEAD = [1, 0, 0, 1]                    // the stick: forward, side, turn, go
 /** The exam. The same numbers as EXAM in itwalks.py; the search never sees these worlds. */
@@ -102,25 +106,74 @@ const PI = Math.PI, RAD = PI / 180
 // copies: how many were measured. also: other spellings. Every number with its source: skills/itwalks/references/servos.md
 // servos.json, written by web/make_servos.py: do not edit here
 export const SERVOS = {
-  "SG90": {torque: 0.176, speed: 8.7, mass: 0.009, size: [0.023, 0.012, 0.029], volts: 4.8, amps: 0.6, idle: [0.09, 0.25], class: "9g", basis: "listed", copies: 0, also: ["SG90 9g", "9g servo"]},
-  "ES08MA-II": {torque: 0.148, speed: 8.7, mass: 0.012, size: [0.023, 0.0115, 0.024], volts: 4.8, class: "9g", basis: "listed", copies: 0, also: ["ES08MA", "ES08MAII", "ES08MA 2"]},
-  "MG90S": {torque: 0.176, speed: 10.5, mass: 0.0134, size: [0.023, 0.012, 0.029], volts: 4.8, amps: 0.7, idle: [0.1, 0.25], class: "9g", basis: "listed", copies: 0, also: ["MG90 S"]},
-  "MG92B": {torque: 0.304, speed: 8.1, mass: 0.0138, size: [0.023, 0.012, 0.031], volts: 5, class: "9g", basis: "listed", copies: 0, also: []},
-  "S3003": {torque: 0.311, speed: 4.55, mass: 0.037, size: [0.04, 0.02, 0.036], volts: 4.8, amps: 0.43, idle: [0.105, 0.105], class: "standard", basis: "listed", copies: 0, also: ["Futaba 3003"]},
-  "MG995": {torque: 0.77, speed: 5.5, mass: 0.055, size: [0.041, 0.02, 0.043], volts: 4.8, amps: 1.6, idle: [0.17, 0.58], class: "standard", basis: "measured", copies: 1, also: ["MG995R", "MG 995"]},
-  "MG996R": {torque: 0.77, speed: 5.5, mass: 0.055, size: [0.041, 0.02, 0.043], volts: 4.8, amps: 1.6, idle: [0.17, 0.58], class: "standard", basis: "similar", copies: 1, also: ["MG996", "MG 996 R"]},
-  "DS3218": {torque: 1.67, speed: 7.5, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, amps: 3.0, class: "standard", basis: "measured", copies: 2, also: ["DS3218MG"]},
-  "DS3225": {torque: 1.95, speed: 7.5, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, amps: 3.5, class: "standard", basis: "measured", copies: 1, also: ["DS3225MG"]},
-  "DS3225SG": {torque: 2.25, speed: 11.6, mass: 0.067, size: [0.04, 0.02, 0.0405], volts: 7.4, amps: 1.6, class: "standard", basis: "measured", copies: 1, also: ["DS3225 SG", "DS3225 coreless"]},
-  "DS3235": {torque: 2.44, speed: 9.5, mass: 0.06, size: [0.04, 0.02, 0.0385], volts: 7.4, amps: 2.3, class: "standard", basis: "measured", copies: 1, also: ["DS3235SG", "DS3235-270"]},
-  "PDI-6221MG": {torque: 1.21, speed: 6.5, mass: 0.062, size: [0.0405, 0.0202, 0.038], volts: 6, amps: 3.2, class: "standard", basis: "measured", copies: 2, also: ["JX PDI-6221MG", "PDI6221", "JX6221", "JX 6221MG", "6221MG"]},
-  "LD-27MG": {torque: 1.9, speed: 6.5, mass: 0.065, size: [0.04, 0.02, 0.0405], volts: 7.4, amps: 1.4, class: "standard", basis: "measured", copies: 1, also: ["LD27MG", "LD-27", "HPS-2027MG"]},
-  "STS3215": {bus: "feetech", torque: 1.91, speed: 5.5, mass: 0.055, size: [0.045, 0.025, 0.035], volts: 7.4, amps: 2.5, idle: [0.15, 0.15], rated: 0.26, class: "bus 45x25", basis: "listed", copies: 0, also: ["STS3215-7.4V", "ST3215-7.4V", "ST3215 7.4V"]},
-  "STS3215-12V": {bus: "feetech", torque: 2.94, speed: 4.7, mass: 0.055, size: [0.045, 0.025, 0.035], volts: 12, amps: 2.7, idle: [0.2, 0.2], rated: 0.33, class: "bus 45x25", basis: "measured", copies: 1, also: ["ST3215", "ST3215-12V", "STS3215 12V", "STS3215-C018"]},
-  "STS3250": {bus: "feetech", torque: 4.9, speed: 8.1, mass: 0.0745, size: [0.045, 0.025, 0.035], volts: 12, amps: 4.7, idle: [0.28, 0.28], rated: 0.32, class: "bus 45x25", basis: "measured", copies: 1, also: ["ST3250", "STS3250-C001", "ST-3250-C002", "STS3250-C002"]},
-  "LX-16A": {bus: "hiwonder", torque: 1.91, speed: 5.5, mass: 0.052, size: [0.0452, 0.0247, 0.0363], volts: 7.4, amps: 2.7, idle: [0.1, 0.1], class: "bus 45x25", basis: "listed", copies: 0, also: ["LX16A", "LewanSoul LX-16A"]},
-  "XL330-M288": {bus: "dynamixel", torque: 0.52, speed: 10.8, mass: 0.018, size: [0.02, 0.034, 0.026], volts: 5, amps: 1.47, class: "bus XL330", basis: "listed", copies: 0, also: ["XL330", "XL330-M288-T"]},
-  "XL430-W250": {bus: "dynamixel", torque: 1.5, lift: 0.95, speed: 6.4, mass: 0.0572, size: [0.0285, 0.0465, 0.034], volts: 12, amps: 1.4, class: "bus XL430", basis: "similar", copies: 1, also: ["XL430", "XL430-W250-T"]},
+  "SG90": {torque: 0.124, speed: 8.7, mass: 0.009, size: [0.023, 0.012, 0.029], volts: 5, volts_max: 6, amps: 0.6, idle: [0.09, 0.25], class: "9g", basis: "measured", copies: 2, also: ["SG90 9g", "9g servo", "SG90s"]},
+  "ES08MA-II": {torque: 0.148, speed: 8.7, mass: 0.012, size: [0.023, 0.0115, 0.024], volts: 4.8, volts_max: 6, class: "9g", basis: "listed", copies: 0, also: ["ES08MA", "ES08MAII", "ES08MA 2"]},
+  "MG90S": {torque: 0.118, speed: 10.5, mass: 0.0134, size: [0.023, 0.012, 0.029], volts: 5, volts_max: 6, amps: 0.7, idle: [0.1, 0.25], class: "9g", basis: "measured", copies: 22, also: ["MG90 S", "MG90"]},
+  "MG92B": {torque: 0.304, speed: 8.1, mass: 0.0138, size: [0.023, 0.012, 0.031], volts: 5, volts_max: 6.6, class: "9g", basis: "listed", copies: 0, also: []},
+  "MG90D": {torque: 0.206, speed: 10.5, mass: 0.013, size: [0.0228, 0.0122, 0.0285], volts: 4.8, volts_max: 6.6, amps: 0.7, idle: [0.12, 0.25], class: "9g", basis: "listed", copies: 0, also: ["TowerPro MG90D"]},
+  "SG92R": {torque: 0.244, speed: 10.5, mass: 0.009, size: [0.023, 0.0122, 0.027], volts: 5, volts_max: 6, amps: 0.65, class: "9g", basis: "measured", copies: 1, also: ["TowerPro SG92R", "SG92"]},
+  "HXT900": {torque: 0.118, speed: 8.7, mass: 0.0091, size: [0.021, 0.012, 0.022], volts: 4.8, volts_max: 6, amps: 0.7, idle: [0.1, 0.1], class: "9g", basis: "listed", copies: 0, also: ["Hextronik HXT900"]},
+  "SF006PRO": {torque: 0.49, lift: 0.216, speed: 6.2, mass: 0.0135, size: [0.0228, 0.012, 0.0272], volts: 5, volts_max: 6, amps: 1.2, idle: [0.35, 0.35], rated: 0.15, class: "9g", basis: "listed", copies: 0, also: ["SF006 Pro", "PiDog V2 servo", "SunFounder SF006PRO"]},
+  "FS90": {torque: 0.127, speed: 8.7, mass: 0.009, size: [0.0232, 0.0125, 0.022], volts: 4.8, volts_max: 6, amps: 0.7, idle: [0.1, 0.1], class: "9g", basis: "listed", copies: 0, also: ["Feetech FS90", "FS90-FB", "FS90-C"]},
+  "HD-1160A": {torque: 0.196, speed: 8.7, mass: 0.017, size: [0.028, 0.0132, 0.0296], volts: 4.8, volts_max: 6, amps: 0.68, idle: [0.16, 0.16], class: "mini", basis: "listed", copies: 0, also: ["Power HD 1160A", "HD1160A"]},
+  "Mini Pupper servo": {torque: 0.343, speed: 10.47, mass: 0.0125, size: [0.0232, 0.012, 0.0255], volts: 6, volts_max: 7.4, amps: 1.2, idle: [0.17, 0.17], rated: 0.33, class: "9g", basis: "listed", copies: 0, also: ["MP-Servo", "Mini Pupper 1 servo"]},
+  "S3003": {torque: 0.314, speed: 4.55, mass: 0.037, size: [0.04, 0.02, 0.036], volts: 4.8, volts_max: 6, amps: 0.43, idle: [0.105, 0.105], class: "standard", basis: "listed", copies: 0, also: ["Futaba 3003"]},
+  "SG5010": {torque: 0.356, speed: 5.51, mass: 0.047, size: [0.0406, 0.0205, 0.038], volts: 5, volts_max: 6, amps: 0.6, class: "standard", basis: "measured", copies: 1, also: ["SG-5010", "SG 5010", "TowerPro SG5010"]},
+  "HS-422": {torque: 0.382, speed: 6.54, mass: 0.0455, size: [0.0406, 0.0198, 0.0366], volts: 6, volts_max: 6, amps: 0.75, idle: [0.13, 0.18], class: "standard", basis: "listed", copies: 0, also: ["HS422", "HS-425BB", "Hitec 422"]},
+  "HS-311": {torque: 0.363, speed: 6.98, mass: 0.043, size: [0.04, 0.02, 0.0365], volts: 6, volts_max: 6, amps: 0.8, idle: [0.16, 0.18], class: "standard", basis: "listed", copies: 0, also: ["HS311", "HS-322HD", "HS322HD", "HS-322", "Hitec 311", "Hitec 322"]},
+  "HS-475HB": {torque: 0.539, speed: 5.82, mass: 0.04, size: [0.0388, 0.0198, 0.036], volts: 6, volts_max: 6, amps: 1.1, class: "standard", basis: "listed", copies: 0, also: ["HS475HB", "HS-475", "HS475", "Hitec 475"]},
+  "HS-485HB": {torque: 0.588, speed: 5.82, mass: 0.045, size: [0.0398, 0.0198, 0.038], volts: 6, volts_max: 6, amps: 1.2, idle: [0.15, 0.2], class: "standard", basis: "listed", copies: 0, also: ["HS485HB", "HS-485", "HS485", "Hitec 485", "HS-488HB"]},
+  "HS-645MG": {torque: 0.941, speed: 5.24, mass: 0.0552, size: [0.0406, 0.0198, 0.0378], volts: 6, volts_max: 6, amps: 2.5, idle: [0.11, 0.45], class: "standard", basis: "listed", copies: 0, also: ["HS645MG", "HS-645", "HS645", "Hitec 645", "HS 645 MG", "HS-648MG"]},
+  "HS-5645MG": {torque: 1.187, speed: 5.82, mass: 0.06, size: [0.0406, 0.0198, 0.0378], volts: 6, volts_max: 6, amps: 2.4, idle: [0.35, 0.45], class: "standard", basis: "listed", copies: 0, also: ["HS5645MG", "HS-5645", "HS5645", "Hitec 5645"]},
+  "MG995": {torque: 0.96, speed: 7.0, mass: 0.055, size: [0.041, 0.02, 0.043], volts: 6, volts_max: 6.6, amps: 2.0, idle: [0.17, 0.4], class: "standard", basis: "measured", copies: 3, also: ["MG995R", "MG 995"]},
+  "MG996R": {torque: 0.96, speed: 7.0, mass: 0.055, size: [0.041, 0.02, 0.043], volts: 6, volts_max: 6.6, amps: 2.0, idle: [0.17, 0.4], class: "standard", basis: "similar", copies: 3, also: ["MG996", "MG 996 R", "MG966R"]},
+  "MG946R": {torque: 0.96, speed: 6.2, mass: 0.055, size: [0.0407, 0.0197, 0.0429], volts: 6, volts_max: 6.6, amps: 2.0, idle: [0.17, 0.4], class: "standard", basis: "similar", copies: 3, also: ["MG946", "MG 946 R", "TowerPro MG946R"]},
+  "MG958": {torque: 1.77, speed: 7.0, mass: 0.065, size: [0.0402, 0.0201, 0.0368], volts: 6.6, volts_max: 6.6, amps: 5.0, class: "standard", basis: "measured", copies: 1, also: ["MG 958", "TowerPro MG958"]},
+  "RDS3115": {torque: 1.31, speed: 7.5, mass: 0.06, size: [0.04, 0.02, 0.04], volts: 6.8, volts_max: 6.8, amps: 2.9, class: "standard", basis: "estimate", copies: 0, also: ["RDS3115MG", "RDS3115 MG", "DS3115", "DS3115MG"]},
+  "DS3218": {torque: 1.67, speed: 7.5, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 3.0, class: "standard", basis: "measured", copies: 2, also: ["DS3218MG", "ANNIMOS 20KG", "Miuzei 20KG"]},
+  "DS3218 PRO": {torque: 1.36, speed: 10.5, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 3.4, class: "standard", basis: "estimate", copies: 0, also: ["DS3218PRO", "DS3218PRO-180", "DS3218PRO-270", "DS3218MG PRO"]},
+  "RDS3218": {torque: 1.94, speed: 6.2, mass: 0.06, size: [0.04, 0.02, 0.04], volts: 6.8, volts_max: 6.8, amps: 2.9, class: "standard", basis: "estimate", copies: 0, also: ["RDS3218MG", "RDS3218 MG", "RDS3120", "RDS3120MG"]},
+  "DS3225": {torque: 1.95, speed: 7.5, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 3.5, class: "standard", basis: "measured", copies: 1, also: ["DS3225MG"]},
+  "RDS3225": {torque: 2.3, speed: 6.2, mass: 0.06, size: [0.04, 0.02, 0.04], volts: 6.8, volts_max: 6.8, amps: 3.4, class: "standard", basis: "estimate", copies: 0, also: ["RDS3225MG", "DS3230", "DS3230MG"]},
+  "DS3225SG": {torque: 2.25, speed: 11.6, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 7.4, volts_max: 7.4, amps: 1.6, class: "standard", basis: "measured", copies: 1, also: ["DS3225 SG", "DS3225 coreless"]},
+  "DS3230 PRO": {torque: 1.64, speed: 11.6, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 4.6, class: "standard", basis: "estimate", copies: 0, also: ["DS3230PRO", "DS3230PRO-180", "DS3230PRO-270", "DS3230MG PRO"]},
+  "DS3235": {torque: 2.24, speed: 7.6, mass: 0.06, size: [0.04, 0.02, 0.0385], volts: 7.4, volts_max: 7.4, amps: 2.84, idle: [0.25, 0.25], class: "standard", basis: "measured", copies: 2, also: ["DS3235SG", "DS3235-270", "L-DS3235", "DS3235 coreless", "ZOSKAY 35KG"]},
+  "DS3240": {torque: 3.1, speed: 6.2, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 4.6, class: "standard", basis: "estimate", copies: 0, also: ["DS3240MG"]},
+  "DS5160": {torque: 4.12, speed: 7.0, mass: 0.158, size: [0.065, 0.03, 0.048], volts: 7.4, volts_max: 8.4, amps: 6.4, class: "large", basis: "estimate", copies: 0, also: ["RDS5160", "DS5160MG", "RDS5160MG"]},
+  "DS5180": {torque: 5.77, speed: 5.0, mass: 0.158, size: [0.065, 0.03, 0.048], volts: 7.4, volts_max: 8.4, amps: 6.4, class: "large", basis: "estimate", copies: 0, also: ["DS5180MG", "DS5180SSG", "RDS5180"]},
+  "PDI-6221MG": {torque: 1.21, speed: 6.5, mass: 0.062, size: [0.0405, 0.0202, 0.038], volts: 6, volts_max: 6, amps: 3.2, class: "standard", basis: "measured", copies: 2, also: ["JX PDI-6221MG", "PDI6221", "JX6221", "JX 6221MG", "6221MG"]},
+  "PDI-HV5523MG": {torque: 1.24, speed: 6.2, mass: 0.0556, size: [0.0405, 0.0202, 0.038], volts: 7.4, volts_max: 8.4, amps: 3.0, class: "standard", basis: "estimate", copies: 0, also: ["HV5523MG", "HV5523", "JX PDI-HV5523MG", "JX HV5523MG", "PDI-HV6223MG", "HV6223MG", "JX PDI-HV6223MG"]},
+  "LD-20MG": {torque: 1.853, speed: 5.24, mass: 0.068, size: [0.04, 0.02, 0.0405], volts: 7, volts_max: 7.4, amps: 2.5, idle: [0.1, 0.1], class: "standard", basis: "measured", copies: 1, also: ["LD20MG", "LD 20MG", "LewanSoul LD-20MG", "HPS-2018", "HPS-2018MG", "HPS2018"]},
+  "LD-220MG": {torque: 1.853, speed: 6.54, mass: 0.068, size: [0.04, 0.02, 0.0405], volts: 7.4, volts_max: 8.4, amps: 2.7, idle: [0.1, 0.1], class: "standard", basis: "similar", copies: 1, also: ["LD220MG", "LD-220", "Hiwonder LD-220MG"]},
+  "LD-27MG": {torque: 1.9, speed: 6.5, mass: 0.068, size: [0.04, 0.02, 0.0405], volts: 7.4, volts_max: 7.4, amps: 2.7, idle: [0.1, 0.1], class: "standard", basis: "measured", copies: 1, also: ["LD27MG", "LD-27", "HPS-2027MG", "HPS-2027"]},
+  "LF-20MG": {torque: 2.13, speed: 6.5, mass: 0.06, size: [0.0407, 0.0205, 0.0395], volts: 6.6, volts_max: 6.6, amps: 3.5, class: "standard", basis: "measured", copies: 3, also: ["Power HD LF-20MG", "LF20MG", "LW-20MG", "Power HD LW-20MG", "LW20MG"]},
+  "TD-8120MG": {torque: 2.24, speed: 7.5, mass: 0.056, size: [0.04, 0.0205, 0.0405], volts: 7.2, volts_max: 7.2, amps: 3.4, idle: [0.21, 0.26], class: "standard", basis: "listed", copies: 0, also: ["TD8120MG", "TD-8120", "TD8120", "8120MG", "Diymore 8120MG", "TianKongRC TD-8120MG"]},
+  "EZ-Robot HDD": {torque: 1.863, speed: 4.76, mass: 0.07, size: [0.045, 0.02, 0.035], volts: 7.4, volts_max: 8.4, amps: 3.0, class: "standard", basis: "listed", copies: 0, also: ["EZ-Robot servo", "EZ-Robot Heavy Duty Servo", "HDD servo"]},
+  "STS3215": {bus: "feetech", torque: 1.91, speed: 5.5, mass: 0.055, size: [0.0452, 0.0247, 0.035], volts: 7.4, volts_max: 7.4, amps: 2.5, idle: [0.15, 0.15], rated: 0.26, class: "bus 45x25", basis: "listed", copies: 0, also: ["STS3215-7.4V", "ST3215-7.4V", "ST3215 7.4V", "STS3215-C001", "ST-3215-C001"]},
+  "STS3215-12V": {bus: "feetech", torque: 2.94, speed: 4.7, mass: 0.055, size: [0.0452, 0.0247, 0.035], volts: 12, volts_max: 12.6, amps: 2.7, idle: [0.18, 0.2], rated: 0.33, class: "bus 45x25", basis: "measured", copies: 1, also: ["ST3215", "ST3215-12V", "STS3215 12V", "STS3215-C018", "ST-3215-C018", "STS3215-C047", "ST-3215-C047"]},
+  "STS3250": {bus: "feetech", torque: 4.9, speed: 8.1, mass: 0.0745, size: [0.045, 0.025, 0.035], volts: 12, volts_max: 12, amps: 4.7, idle: [0.28, 0.28], rated: 0.32, class: "bus 45x25", basis: "measured", copies: 1, also: ["ST3250", "STS3250-C001", "ST-3250-C002", "STS3250-C002", "ST-3250-C001"]},
+  "SCS0009": {bus: "feetech-scs", torque: 0.226, speed: 10.5, mass: 0.0132, size: [0.0232, 0.0121, 0.0253], volts: 6, volts_max: 7.4, amps: 1.0, idle: [0.15, 0.15], rated: 0.33, class: "bus 23x12", basis: "listed", copies: 0, also: ["SC09", "SC-0090", "SC-0090-C001", "Waveshare SC09"]},
+  "STS3032": {bus: "feetech", torque: 0.441, speed: 11.6, mass: 0.02, size: [0.023, 0.012, 0.0275], volts: 6, volts_max: 6, amps: 1.2, idle: [0.15, 0.15], rated: 0.33, class: "bus 23x12", basis: "listed", copies: 0, also: ["ST3032", "ST-3032-C001", "STS3032-C036", "ST-3032-C036"]},
+  "HD-1910": {bus: "feetech-hd", torque: 1.06, lift: 0.7, speed: 11.8, mass: 0.021, size: [0.034, 0.02, 0.023], volts: 7.4, volts_max: 8.4, amps: 2.0, idle: [0.21, 0.21], rated: 0.25, class: "bus HD-1910", basis: "estimate", copies: 0, also: ["HD-1910-C001", "HD1910M", "HD-1910M-C001", "Feetech 1910", "CF12-6", "Waveshare CF12-6"]},
+  "HL-2915": {bus: "feetech-hls", torque: 1.393, lift: 0.89, speed: 11.5, mass: 0.0278, size: [0.034, 0.02, 0.023], volts: 12, volts_max: 12.6, amps: 1.5, idle: [0.16, 0.16], rated: 0.32, class: "bus HD-1910", basis: "estimate", copies: 0, also: ["HL-2915-C001", "Feetech HL-2915"]},
+  "ST3020": {bus: "feetech", torque: 2.452, speed: 6.3, mass: 0.0617, size: [0.0402, 0.0202, 0.04], volts: 12, volts_max: 14, amps: 2.7, idle: [0.2, 0.2], class: "bus 40x20", basis: "listed", copies: 0, also: ["STS3020", "ST3020 12V", "Waveshare ST3020"]},
+  "SCS15": {bus: "feetech-scs", torque: 1.53, speed: 6.7, mass: 0.0582, size: [0.0402, 0.0202, 0.04], volts: 7.4, volts_max: 8.4, amps: 2.5, idle: [0.27, 0.27], rated: 0.33, class: "bus 40x20", basis: "listed", copies: 0, also: ["SC15", "SCS15-C022", "SC-1500-C022", "Waveshare SC15"]},
+  "LX-16A": {bus: "hiwonder", torque: 1.667, speed: 5.5, mass: 0.052, size: [0.0452, 0.0247, 0.0363], volts: 7.4, volts_max: 8.4, amps: 1.9, idle: [0.1, 0.1], class: "bus 45x25", basis: "listed", copies: 0, also: ["LX16A", "LewanSoul LX-16A"]},
+  "HTD-45H": {bus: "hiwonder", torque: 4.413, speed: 5.8, mass: 0.064, size: [0.04, 0.0201, 0.04], volts: 11.1, volts_max: 12.6, amps: 3.0, idle: [0.1, 0.1], rated: 0.33, class: "bus 40x20", basis: "listed", copies: 0, also: ["Hiwonder HTD-45H"]},
+  "HTS-30HS": {bus: "hiwonder", torque: 2.942, speed: 10.5, mass: 0.064, size: [0.04, 0.02, 0.0405], volts: 12, volts_max: 12.6, amps: 3.2, idle: [0.1, 0.1], rated: 0.33, class: "bus 40x20", basis: "listed", copies: 0, also: ["Hiwonder HTS-30HS"]},
+  "XL330-M288": {bus: "dynamixel", torque: 0.52, speed: 10.8, mass: 0.018, size: [0.02, 0.034, 0.026], volts: 5, volts_max: 6, amps: 1.47, class: "bus XL330", basis: "listed", copies: 0, also: ["XL330", "XL330-M288-T"]},
+  "XL430-W250": {bus: "dynamixel", torque: 1.5, lift: 0.95, speed: 6.4, mass: 0.0572, size: [0.0285, 0.0465, 0.034], volts: 12, volts_max: 12, amps: 1.4, idle: [0.15, 0.22], class: "bus XL430", basis: "similar", copies: 1, also: ["XL430", "XL430-W250-T", "2XL430", "2XL430-W250"]},
+  "AX-12A": {bus: "dynamixel1", torque: 1.5, lift: 0.75, speed: 6.2, mass: 0.0546, size: [0.032, 0.05, 0.04], volts: 12, volts_max: 12, amps: 1.5, rated: 0.2, class: "bus AX", basis: "measured", copies: 2, also: ["AX-12", "AX-12+", "Dynamixel AX-12"]},
+  "AX-18A": {bus: "dynamixel1", torque: 1.8, lift: 0.95, speed: 10.2, mass: 0.0559, size: [0.032, 0.05, 0.04], volts: 12, volts_max: 12, amps: 2.2, rated: 0.2, class: "bus AX", basis: "measured", copies: 1, also: ["AX-18", "AX-18F", "Dynamixel AX-18"]},
+  "XL-320": {bus: "xl320", torque: 0.39, speed: 11.9, mass: 0.0167, size: [0.024, 0.036, 0.027], volts: 7.4, volts_max: 8.4, amps: 1.1, idle: [0.18, 0.18], rated: 0.2, class: "bus XL-320", basis: "listed", copies: 0, also: ["Dynamixel XL-320"]},
+  "XC330-M288": {bus: "dynamixel", torque: 0.93, lift: 0.68, speed: 8.5, mass: 0.023, size: [0.02, 0.034, 0.026], volts: 5, volts_max: 6, amps: 1.8, idle: [0.23, 0.34], class: "bus XL330", basis: "listed", copies: 0, also: ["XC330", "XC330-M288-T", "Dynamixel XC330"]},
+  "XC330-T288": {bus: "dynamixel", torque: 1.0, lift: 0.71, speed: 7.4, mass: 0.023, size: [0.02, 0.034, 0.026], volts: 12, volts_max: 12, amps: 0.88, idle: [0.1, 0.15], class: "bus XL330", basis: "measured", copies: 1, also: ["XC330-T288-T"]},
+  "XC430-W240": {bus: "dynamixel", torque: 1.9, lift: 1.25, speed: 7.3, mass: 0.065, size: [0.0285, 0.0465, 0.034], volts: 12, volts_max: 14.8, amps: 1.4, idle: [0.07, 0.17], class: "bus XL430", basis: "measured", copies: 1, also: ["XC430", "XC430-W240-T", "XC430-T240BB", "XC430-T240BB-T", "Dynamixel XC430"]},
+  "XM430-W210": {bus: "dynamixel", torque: 3.0, lift: 1.88, speed: 8.1, mass: 0.082, size: [0.0285, 0.0465, 0.034], volts: 12, volts_max: 14.8, amps: 2.3, idle: [0.14, 0.2], class: "bus XL430", basis: "measured", copies: 1, also: ["XM430-W210-T", "XM430-W210-R"]},
+  "XM430-W350": {bus: "dynamixel", torque: 4.1, lift: 3.2, speed: 4.8, mass: 0.082, size: [0.0285, 0.0465, 0.034], volts: 12, volts_max: 14.8, amps: 2.3, idle: [0.14, 0.18], class: "bus XL430", basis: "listed", copies: 0, also: ["XM430", "XM430-W350-T", "XM430-W350-R", "Dynamixel XM430"]},
+  "MX-28": {bus: "dynamixel", torque: 2.5, lift: 1.44, speed: 5.8, mass: 0.077, size: [0.0356, 0.0506, 0.0355], volts: 12, volts_max: 14.8, amps: 1.4, idle: [0.17, 0.25], class: "bus MX-28", basis: "listed", copies: 0, also: ["MX-28T", "MX-28R", "MX-28AT", "MX-28AR", "Dynamixel MX-28"]},
+  "MX-64": {bus: "dynamixel", torque: 6.0, lift: 3.9, speed: 6.6, mass: 0.135, size: [0.0402, 0.0611, 0.041], volts: 12, volts_max: 14.8, amps: 4.1, idle: [0.13, 0.23], class: "bus MX-64", basis: "estimate", copies: 0, also: ["MX-64T", "MX-64R", "MX-64AT", "MX-64AR", "Dynamixel MX-64"]},
+  "KRS-2552RHV": {bus: "kondo", torque: 1.373, speed: 7.5, mass: 0.0415, size: [0.041, 0.021, 0.0305], volts: 11.1, volts_max: 12, amps: 1.3, class: "bus KRS-2500", basis: "listed", copies: 0, also: ["KRS-2552", "KRS-2552HV", "KRS-2552R HV", "Kondo KRS-2552RHV"]},
 }
 // end of servos.json
 
@@ -347,7 +400,7 @@ export function servo(ref) {
 const KG_CM = .0980665                        // N*m
 const LIFTED = '([0-9.]+)\\s*(g|kg|oz|lb)\\s*(?:at|@|x)\\s*([0-9.]+)\\s*(mm|cm|m|in)(?![a-z])'
 const STRENGTH = /(?:^|[^a-z0-9_.])([0-9]+(?:\.[0-9]+)?)\s*(kg|n[\s*.-]*cm|n[\s*.-]*m|oz)/
-export const BASIS = {measured: 'measured', similar: 'measured on a similar one', listed: "listed only, nobody's test found", yours: 'your number'}
+export const BASIS = {measured: 'measured', similar: 'measured on a similar one', estimate: "our estimate, nobody's test found", listed: "listed only, nobody's test found", yours: 'your number'}
 /** A match of LIFTED -> N*m, or null if it is no number. */
 function liftedBy(m) {
   const t = m ? 9.81 * Number(m[1]) * {g: .001, kg: 1, oz: .02835, lb: .4536}[m[2]] * Number(m[3]) * {mm: .001, cm: .01, m: 1, in: .0254}[m[4]] : NaN
@@ -355,7 +408,7 @@ function liftedBy(m) {
 }
 /** A servo of which only the torque is known. Speed, weight, size and volts are borrowed from the known PWM servo nearest in strength: an estimate. */
 function like(torque, own) {
-  const far = n => Math.abs(Math.log(SERVOS[n].torque / torque)), near = Object.keys(SERVOS).filter(n => !SERVOS[n].bus).reduce((a, b) => far(b) < far(a) ? b : a), {speed, mass, size, volts} = SERVOS[near]
+  const far = n => Math.abs(Math.log(SERVOS[n].torque / torque)), near = Object.keys(SERVOS).filter(n => !SERVOS[n].bus && SERVOS[n].basis !== 'estimate').reduce((a, b) => far(b) < far(a) ? b : a), {speed, mass, size, volts} = SERVOS[near]
   return [near, {...own, torque: round(torque, 4), speed, mass, size, volts}]
 }
 
@@ -1688,8 +1741,9 @@ class Engine {
     }
   }
 
-  /** Move the joints as U says (one row per step) on every floor, at full and at reduced strength, n worlds each. */
-  script(r, U, floors, rise, rng, n) {
+  /** Move the joints as U says (one row per step) on every floor, at full and at reduced strength, n worlds each. strength: instead of that one world per floor,
+      the robot as drawn with servos at this share of their strength; then the answer is only whether it did it on one of them. */
+  script(r, U, floors, rise, rng, n, strength = 0) {
     const E = EXAM, {model: m, data: d} = r, q = r.home.slice(), nu = r.nu, shift = new Float64Array(3 + nu)
     let tall = null
     for (const x of [U.at(-1), U[0]]) {       // how high it should end, and where it starts
@@ -1699,10 +1753,12 @@ class Engine {
     r.pose(r.home)
     shift[2] = q[2] - r.home[2]
     for (let j = 0; j < nu; j++) shift[3 + j] = U[0][j] - r.home[7 + j]
-    const flatU = new Float64Array(U.length * nu), walks = floors.flatMap(mu => [1, E.weak].flatMap(s => worlds(r, n, rng, 1, [s, s]).map(w => ({model: 'hard', script: flatU, seconds: U.length * CTRL_DT, shift, world: {...w, friction: mu}, path: true, low: -1}))))
+    const copies = () => strength ? [{motor: new Float64Array(nu).fill(strength)}] : [1, E.weak].flatMap(s => worlds(r, n, rng, 1, [s, s]))
+    const flatU = new Float64Array(U.length * nu), walks = floors.flatMap(mu => copies().map(w => ({model: 'hard', script: flatU, seconds: U.length * CTRL_DT, shift, world: {...w, friction: mu}, path: true, low: -1})))
     U.forEach((x, k) => flatU.set(x, k * nu))
     return async signal => {
       const M = await this.sim(r, walks, signal), good = m => !m.fell && m.path.at(-3) >= (rise ? E.risen : E.held) * tall && m.path.at(-1) > E.level, cell = (f, s) => M.slice((2 * f + s) * n, (2 * f + s + 1) * n)
+      if (strength) return M.some(good)
       return {ok: floors.map((_, f) => [0, 1].map(s => mean(cell(f, s).map(m => +good(m))))), load: r.full.map((S, j) => max(floors.map((_, f) => mean(cell(f, 0).map(m => m.torque_rms[j])) / S))), low: (q[2] + r.lift) / tall}
     }
   }
@@ -1720,15 +1776,16 @@ class Engine {
   stand(r, rng) {
     const E = EXAM, hold = this.hold(r, rng)
     if (r.feet.length < 4) return hold
-    const {poses, lies} = fold(r), U = range(225).map(k => {      // slowly out of the lowest pose, and gently into the last
-      const t = clip((k * CTRL_DT - .5) / 2.5, 0, 1), x = (1 - t * t * (3 - 2 * t)) * (poses.length - 1), i = Math.min(Math.floor(x), Math.max(0, poses.length - 2)), b = poses[i + 1] || poses[i]
-      return poses[i].map((v, j) => v + (b[j] - v) * (x - i))
-    }), rise = this.script(r, U, [E.slippery, E.grippy], true, rng, E.stand_worlds)
+    const {U, lies} = wayUp(r), rise = this.script(r, U, [E.slippery, E.grippy], true, rng, E.stand_worlds)
     return async signal => {
       const [out, {ok, low}] = await Promise.all([hold(signal), rise(signal)])
       return {...out, rise: {from_floor: lies, from_height: round(low, 2), slippery: ok[0][0], grippy: ok[1][0], slippery_weak: ok[0][1], grippy_weak: ok[1][1]}}
     }
   }
+
+  /** Does it get up by itself? One world per floor, with a tenth to spare: the exam wants nine of ten changed copies to get up. false only if it fails on both
+      floors, because who says "it cannot" must be sure. null on two or three feet: somebody sets it up anyway. strength: the share that a weak supply leaves the servos. */
+  async getsUp(r, strength, signal) { return r.feet.length < 4 ? null : this.script(r, wayUp(r).U, [EXAM.slippery, EXAM.grippy], true, null, 0, .9 * strength)(signal) }
 
   /** The same robot with servos that give half of what their label says, and how weak they may get. */
   async weakCopies(r, g, speed, rng, signal) {
@@ -1859,8 +1916,9 @@ class Engine {
       const near = (a, b, x) => [a, b].filter(Boolean).flatMap(v => [.85, 1, 1.18].map(y => v * x * y)), few = Math.ceil(this.workers / 3) || 1      // several searches at once: a few runs each
       const full = strength === 1, find = s => this.limit(r, s, [], me.signal, 0, Math.ceil(this.workers / (full ? 1 : 2)) || 1)
       const [it, [holds, race], weak] = await Promise.all([this.holdsBoth(r, r.mass, strength, me.signal), find(1), full ? null : find(strength)])
+      const gets_up = r.feet.length < 4 ? null : it.ok && await this.getsUp(r, strength, me.signal)
       const [h, q] = weak || [holds, race], k = argmax(it.load.map(v => round(v, 4))), out = {servo: s.name, basis: s.basis || 'yours', mass: kg(r.mass), leg: round(own, 4), level: !it.ok || h === null ? 'sinks' : q !== null && r.mass <= q ? 'race' : 'doubtful',
-        load: round(it.load[k], 3), joint: r.names[k], says: [], max_kg: {holds: kg(holds), race: kg(race)}, copies: [{strength: 1, holds: kg(holds), race: kg(race)}], chart: []}
+        load: round(it.load[k], 3), joint: r.names[k], gets_up, says: [], max_kg: {holds: kg(holds), race: kg(race)}, copies: [{strength: 1, holds: kg(holds), race: kg(race)}], chart: []}
       out.says = limitsSay(r, {...out, max_kg: {holds: kg(h), race: kg(q)}}, bare, strength)
       const want = [...legs || L.legs.map(x => own * x)].sort((a, b) => a - b), here = {leg: round(own, 4), holds: kg(holds), race: kg(race), bare: kg(bare)}, mine = !legs || want.some(x => Math.abs(x / own - 1) <= .001)
       const sides = [want.filter(x => x > own * 1.001), want.filter(x => x < own * .999).reverse()], all = 1 + L.copies.length - 1 + sides[0].length + sides[1].length
@@ -1898,14 +1956,14 @@ class Engine {
     const r = await this.robot(sv ? withServo(source, sv) : source), volts = new Set(r.names.map(n => r.servos[n].volts)), v = [...volts][0]
     if (!r.amps || volts.size !== 1 || !v) return null
     const stalled = sum(r.amps), idle = r.names.map(n => idleShare(r.servos[n])), amps = (k, share) => sum(r.amps.map((a, j) => a * (idle[j][k] + (1 - idle[j][k]) * share(j)))), {ok, load} = await this.holdsBoth(r, r.mass, 1, signal)
-    const stand = amps(0, j => load[j])       // it only holds: no more than the least it draws without load on top
-    const [walk, peak] = ['walk', 'peak'].map(what => [0, 1].map(k => round(Math.max(amps(k, () => QUICK[what][k]), stand), 2)))
-    let regulator = Math.min(1.5 * peak[1], stalled)
+    const hold = r.names.map(n => HOLD[r.servos[n].bus ? 'bus' : 'pwm']), [few, stand] = [0, 1].map(k => sum(r.amps.map((a, j) => a * (HOLD.rest + hold[j][k] * load[j]))))      // it only holds: nothing turns. Count with the upper end, as for walking
+    const [walk, peak] = ['walk', 'peak'].map(what => [0, 1].map(k => round(Math.max(amps(k, () => QUICK[what][k]), k ? stand : few), 2)))
+    let regulator = Math.min(Math.max(peak[1], walk[1] / .7, .55 * stalled), stalled)      // as `need` in power.js: the hardest moment, walking on a BEC that gives 70% of its label, all servos starting at once
     regulator = regulator > 2 ? Math.ceil(regulator - 1e-9) : Math.ceil(regulator * 2 - 1e-9) / 2
     const notes = [`An estimate. The shares for walking come from ${QUICK.walks} trained walks of ${QUICK.bodies} robots in simulation; nobody measured a real one.`]
     if (r.names.some(n => stallAmps(r.servos[n])[1])) notes.push('No believable stall current is listed for this servo, so that is an estimate too.')
     if (!ok) notes.push('It cannot stand on these servos, so the figures for standing and walking mean little.')
-    return {volts: v, stand: round(stand, 2), walk, peak, stall: round(stalled, 1), regulator, cells: cellsFor(v), notes}
+    return {volts: v, stand: round(stand, 2), stand_range: [round(few, 2), round(stand, 2)], walk, peak, stall: round(stalled, 1), regulator, cells: cellsFor(v), notes}
   }
 
   /** A robot.json as somebody describes it: this servo everywhere, this total weight (kg), this leg length (m). -> {robot, bare}: bare is what servos and legs
@@ -2259,7 +2317,7 @@ export function powerPlan(r, amps, peak) {
   if (!r.amps || volts.size !== 1 || !v) return null
   const stalled = sum(r.amps), idle = [0, 1].map(k => sum(r.names.map((n, j) => idleShare(r.servos[n])[k] * r.amps[j])) / stalled), mid = mean(idle)
   const span = a => idle.map(i => round(stalled * (i + (1 - i) * Math.max(0, a / stalled - mid) / (1 - mid)), 2)), walking = span(amps), hard = span(peak), top = Math.max(peak, hard[1]), cells = cellsFor(v)
-  let need = Math.min(1.5 * top, stalled)
+  let need = Math.min(Math.max(top, walking[1] / .7, .55 * stalled), stalled)      // as quickPower
   need = need > 2 ? Math.ceil(need - 1e-9) : Math.ceil(need * 2 - 1e-9) / 2      // ten servos of 0.7 A are 7 A, not 7.000000000000001
   const draw = a => v * a / .85 + 1.5                        // regulator losses, and a small computer
   const watts = draw(amps), hardest = draw(top) / (3.3 * cells), grams = ah => 3.7 * cells * ah / 130 * 1000 + 10, ten = Math.max(watts / 6 / .8 / (3.7 * cells), hardest / C_RATE), tens = x => rint(x / 10) * 10
@@ -2393,7 +2451,8 @@ function limitsSay(r, out, bare, strength) {
   const kg = x => x < 10 ? `${fixed(x, 2)} kg` : `${fixed(x, 1)} kg`, m = out.max_kg, cm = `${fixed(out.leg * 100, 0)} cm`, what = has(SERVOS, out.servo) ? `${r.nu} ${out.servo}` : `${r.nu} servos (${out.servo})`, weak = strength === 1 ? '' : `, with ${percent(strength)} of their torque,`
   if (m.holds === null) return [`${what}${weak} cannot hold up this robot with ${cm} legs, however light its body is: servos and legs alone weigh ${kg(bare)}. Shorter legs or stronger servos.`]
   const says = [`In simulation ${what}${weak} hold this robot up to ${kg(m.holds)} in all with ${cm} legs. Yours, at ${kg(r.mass)}, ${{sinks: 'is too heavy: its legs give way.', doubtful: 'stands, but has little left for walking.', race: 'has enough left to make a race worthwhile.'}[out.level]}`]
-  if (out.level === 'doubtful' && out.load > EXAM.hot) says.push(`Just standing, its hardest-working servo (${out.joint}) needs ${percent(out.load)} of its strength. More than half makes a servo overheat within minutes.`)
+  if (out.gets_up === false && out.level !== 'sinks') says.push('It holds this pose, but it cannot get up by itself: lift it onto its feet, also after every fall.')      // null: on two or three feet it is balance that decides
+  if (out.level === 'doubtful' && out.load > EXAM.hot) says.push(`Just standing, its hardest-working servo (${out.joint}) carries ${percent(out.load)} of the most it can lift. More than half makes a servo too hot if it stands for long, in bad cases within a few minutes.`)
   if (m.race === null) says.push('Even with an empty body it would have too little left for walking. Shorter legs or stronger servos.')
   else if (out.level !== 'race') says.push(`For a race it should weigh ${kg(m.race)} or less, or get shorter legs or stronger servos.`)
   return says
@@ -2482,6 +2541,15 @@ function fold(r) {
     poses.push(Array.from(q.subarray(7)))
   }
   return end(true)
+}
+
+/** Joint targets over time for getting up: slowly out of the lowest pose, and gently into the last. lies: does the trunk lie on the floor at first? */
+function wayUp(r) {
+  const {poses, lies} = fold(r)
+  return {lies, U: range(225).map(k => {
+    const t = clip((k * CTRL_DT - .5) / 2.5, 0, 1), x = (1 - t * t * (3 - 2 * t)) * (poses.length - 1), i = Math.min(Math.floor(x), Math.max(0, poses.length - 2)), b = poses[i + 1] || poses[i]
+    return poses[i].map((v, j) => v + (b[j] - v) * (x - i))
+  })}
 }
 
 /** What the 3D page and Walker need to simulate this robot by themselves: the model as XML and the gait. */

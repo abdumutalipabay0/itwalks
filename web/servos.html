@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>What cheap servos really lift: a table with sources | itwalks</title>
-<meta name="description" content="Listed and measured strength of 19 hobby servos for walking robots, with a link for each number.">
+<meta name="description" content="Listed and measured strength of 68 hobby servos for walking robots, with a link for each number.">
 <meta name="theme-color" content="#e9edf1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e4572e'/%3E%3Cpath d='M7 25l4-8-2-6h14l-2 6 4 8M16 11v0' fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="pages.css"><link rel="modulepreload" href="pages.js">
@@ -16,7 +16,7 @@
 </tr></thead><tbody></tbody></table></div>
 <section class="card"><h2>How to read it</h2>
 <p><b>kg cm</b> is the strength of a servo. 10 kg cm means: with an arm of 1 cm it can just hold 10 kg, with an arm of 10 cm 1 kg. "kg/cm" in shops means the same.</p>
-<p><span class="tag good">measured</span> somebody tested this servo. Mostly it is one copy, and copies differ. <span class="tag warn">measured on a similar one</span> we use the test of a servo that is built alike. <span class="tag">listed only</span> we found no test that says how it was done, so it may be weaker.</p>
+<p><span class="tag good">measured</span> somebody tested this servo. Mostly it is one copy, and copies differ. <span class="tag warn">measured on a similar one</span> we use the test of a servo that is built alike. <span class="tag warn">our estimate</span> nobody tested it, and the listing is too good to be true or tests of its brothers say so: we worked out a lower number. <span class="tag">listed only</span> we found no test that says how it was done, so it may be weaker.</p>
 <p><b>Amps, blocked</b> is what one servo draws when it pushes and cannot move. A walking robot needs less, a robot that falls or gets stuck needs this for a moment.</p>
 <p>Is yours weaker? <a href="test-your-servo.html">Test it with a water bottle</a> and tell us. All tests we found, one per row: <a href="https://github.com/abdumutalipabay0/itwalks/blob/main/validation/servos-measured.csv">servos-measured.csv</a>.</p></section>
 <noscript><p>The table needs JavaScript. The same numbers are in <a href="https://github.com/abdumutalipabay0/itwalks/blob/main/skills/itwalks/references/servos.md">servos.md</a>.</p></noscript>
@@ -25,8 +25,8 @@
 <script type="module">
 import {amps, askLink, h, inKg, kg, listingOf, load, out, short, sourceOf} from './pages.js'
 const $ = q => document.querySelector(q), body = $('tbody')
-const TAG = {measured: ['good', 'measured'], similar: ['warn', 'measured on a similar one'], listed: ['', 'listed only']}, WHAT = {torque: 'strength', claimed: 'listed strength', measured: 'measured strength', lift: 'what it can move', speed: 'speed', mass: 'weight', size: 'size', volts: 'volts', stall_amps: 'amps when blocked', idle: 'amps while turning', rated: 'lasting load', copies: 'copies'}
-const CLASS = c => c === '9g' ? '9 g type' : c === 'standard' ? 'standard' : 'serial bus'
+const TAG = {measured: ['good', 'measured'], similar: ['warn', 'measured on a similar one'], estimate: ['warn', 'our estimate'], listed: ['', 'listed only']}, WHAT = {torque: 'strength', claimed: 'listed strength', measured: 'measured strength', lift: 'what it can move', speed: 'speed', mass: 'weight', size: 'size', volts: 'volts', stall_amps: 'amps when blocked', idle: 'amps while turning', rated: 'lasting load', copies: 'copies', holds: 'what it holds', volts_min: 'least volts', volts_max: 'most volts', at: 'other volts', spline: 'shaft teeth', also: 'other names', notes: 'the note'}
+const CLASS = c => ({'9g': '9 g type', mini: 'mini', standard: 'standard', large: 'larger than standard'})[c] ?? 'serial bus'
 const value = {name: s => s.name.toLowerCase(), claimed: s => s.claimed, measured: s => s.measured, torque: s => s.lift ?? s.torque, amps: s => amps(s).amps, mass: s => s.mass, class: s => CLASS(s.class) + String(1e3 + s.mass * 1000)}
 let servos = [], by = 'torque', up = true, hits = null, open = new Set(), asked = 0
 

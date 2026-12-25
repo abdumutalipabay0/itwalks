@@ -37,7 +37,7 @@ export const SYMPTOMS = [
   {id: 'shakes', label: 'shakes or twitches', before: null},
   {id: 'resets', label: 'resets or loses the servos', before: null},
   {id: 'hot', label: 'gets hot, smokes or burns', before: 'Unplug the battery now. Do not use a servo, wire or battery again that smoked, melted or is swollen. Never charge or press a swollen battery. Put it outside, away from anything that burns, and take it to battery recycling.'},
-  {id: 'falls', label: 'falls when it walks', before: null},
+  {id: 'falls', label: 'walks badly or falls', before: null},
   {id: 'one_leg', label: 'one leg is weaker or wrong', before: null},
 ]
 
@@ -232,14 +232,14 @@ const CAUSES = {
   },
   code: {
     name: 'The program sends that leg something wrong',
-    e: c => (c.f.alone_ok === true ? 1 : 0) + (c.f.swap_follows === false ? .5 : 0) - (c.f.swap_follows === true ? 1.5 : 0),
+    e: c => (c.f.alone_ok === true && c.symptom === 'one_leg' ? 1 : 0) + (c.f.swap_follows === false ? .5 : 0) - (c.f.swap_follows === true ? 1.5 : 0),      // where all servos fail, "works alone" speaks for the amps, not for the program
     why: c => c.f.alone_ok === true ? 'The servo works well alone, so look at what it is told when all legs move.' : c.f.swap_follows === false ? 'The fault stayed at the leg when you swapped the servo.' : '',
     test: () => 'Hold the robot in the air and let only this leg move, with nothing else in the program. If it is right alone and wrong with the others, it is the program.',
     fix: () => 'Print the angle that is sent to each servo and compare the bad leg with a good one. Look for a wrong pin, a wrong sign or a missing "else".',
   },
   board: {
     name: 'The servo board is damaged',
-    e: c => c.f.alone_ok === true ? 1 : c.f.alone_ok === false ? -1 : 0,
+    e: c => c.f.alone_ok === false ? -1 : 0,
     why: () => '',
     test: () => `${METER} Is there voltage at the screw terminal of the servo board but none at the servo plugs? Then the board is dead, not the servos.`,
     fix: () => 'A new servo board. Many small ones are not made for the current of large servos: run thick wires from the supply to the servos, and only the signal through the board.',
@@ -264,7 +264,7 @@ const CAUSES = {
     e: c => (c.L && c.L.level === 'race' ? .5 : c.L?.level === 'sinks' ? -1.5 : 0) + (c.volts < 0 ? .5 : 0),
     why: c => c.L?.level === 'race' ? `${loadText(c)} So strength is probably not the reason.` : '',
     test: () => 'Stop it in the middle of a step, with one foot up, and hold it lightly. If it tips towards the lifted foot, the weight is in the wrong place.',
-    fix: () => 'Move the body over the other feet before a foot goes up. Take smaller and slower steps, set the feet a little wider, and move the battery to the middle.',
+    fix: () => 'Move the body over the other feet before a foot goes up. Take smaller and slower steps, set the feet a little wider, and move the battery to the middle. No walk yet? "Prove it" below finds one for this body and gives you its Arduino code.',
   },
 }
 
@@ -326,7 +326,7 @@ const ASK = {
 const ORDER = {
   sinks: ['servo', 'supply', 'volts_standing', 'weight_known', 'leg_known', 'lifted_ok'],
   shakes: ['supply', 'volts_standing', 'touch_stops', 'lifted_ok', 'servo'],
-  resets: ['supply', 'brain_ok', 'volts_standing', 'alone_ok', 'servo'],
+  resets: ['supply', 'brain_ok', 'volts_standing', 'servo'],
   hot: ['at_once', 'servo', 'supply', 'weight_known', 'leg_known'],
   falls: ['servo', 'weight_known', 'supply', 'volts_standing', 'leg_known'],
   one_leg: ['swap_follows', 'alone_ok', 'lifted_ok'],

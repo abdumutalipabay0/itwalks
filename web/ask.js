@@ -196,11 +196,11 @@ export function fedLevel(res, stand, walk, level) {
     -> {id: 'sinks' | 'drops' | 'doubtful' | 'race', alone: the same if the volts did not fall, best, worst: with a very good and with a poor example of this supply} */
 export function judge(res, check = null) {
   if (!check) return {id: res.level, alone: res.level}
-  const all = res.copies.length === 4, ends = i => fedLevel(res, ...[check.stand, check.walk].map(u => alive(u.range.strength[i])))
+  const all = res.copies.length === 4, ends = (c, i) => fedLevel(res, ...[c.stand, c.walk].map(u => alive(u.range.strength[i])))      // the lower end of the amps decides, the upper one only warns
   let id = !left(check.stand) ? 'sinks' : all ? fedLevel(res, left(check.stand), left(check.walk), res.level) : res.level
   if (all && check.peak?.shuts_down && id !== 'sinks') id = 'drops'
   if (id === 'race' && check.verdict === 'no') id = 'doubtful'
-  return {id, alone: all ? fedLevel(res, 1, 1) : id, ...all && {best: ends(1), worst: ends(0)}}
+  return {id, alone: all ? fedLevel(res, 1, 1) : id, ...all && {best: ends(check, 1), worst: ends(check.most, 0)}}
 }
 
 /** Without a battery we count with the volts of the servo table, and many feed their servos 5 V. share: what is left of the strength then. -> {id, holds} */
@@ -208,7 +208,7 @@ export const atFive = (res, share) => res.copies.length === 4 ? {id: fedLevel(re
 /** What goes wrong with the supply. when: the moment. -> {brief: for the line under the robot, long: for the answer} */
 function strain({check: c, quick: q, sup}, when) {
   const u = c[when], b = sup.between, reg = u.limit === 'regulator', two = reg && b.count > 1, need = q ? q.volts : null, k = sup.source.kind
-  const asks = !q ? '' : when === 'stand' ? `Standing alone pulls about ${amps(q.stand)}. ` : `Walking pulls up to ${amps(q[when][1])}. `
+  const asks = !q ? '' : when === 'stand' ? `Standing alone pulls ${amps((q.stand_range || [q.stand])[0])} or more. ` : `Walking pulls ${amps(q[when][0])} or more. `
   const giver = reg ? b.kind === 'arduino' ? 'the Arduino' : two ? 'the regulators' : 'the regulator' : {powerbank: 'the power bank', charger: 'the charger', usb: 'the USB port', arduino: 'the Arduino', adapter: 'the adapter', bench: 'the lab supply'}[k] || 'the battery'
   const most = amps(u.amps < 1 ? u.amps : u.amps < 5 ? Math.floor(2 * u.amps) / 2 : Math.floor(u.amps))      // never rounded up
   if (u.shuts_down) return {brief: `${giver} give${two ? '' : 's'} up at about ${most}`, long: `${asks}${cap(giver)} give${two ? '' : 's'} about ${most}, then ${two ? 'they limit or switch' : 'it limits or switches'} off and the servos reset.`}
@@ -220,10 +220,12 @@ function spread(j, sup) {
   const s = sup.source, b = sup.between, small = /^(alkaline|nimh|li-ion|9v)$/.test(s.kind), label = /^(buck|bec|boost)$/.test(b.kind) ? b.amps && `A regulator that really gives ${b.count > 1 ? 'the amps on its label' : `its ${b.amps} A`}` : !s.cells && s.label && `One that really gives its ${s.label} A`
   const good = label || (small ? 'Fresh, very good cells' : s.cells ? 'A very good, full battery' : 'A very good one'), [bad, plural] = small ? ['Old or nearly empty cells', true] : [s.cells ? 'A nearly empty battery' : 'A poor one', false]
   if (RANK[j.id] < 2 && RANK[j.best] > 1) return `${good} may just keep it up.`
+  if (j.id === 'drops' && j.worst === 'sinks' && s.cells) return `With ${low(bad)} it sinks at once.`
   if (RANK[j.id] > 1 && RANK[j.worst] < 2) return `${bad} let${plural ? '' : 's'} it go down.`
   if (j.id === 'race' && j.worst === 'doubtful') return `${bad} leave${plural ? '' : 's'} little for walking.`
   return ''
 }
+const low = t => /^[A-Z] ?[a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t, given = v => amps(v < 1 ? v : v < 5 ? Math.floor(2 * v) / 2 : Math.floor(v))      // what a supply gives is never rounded up
 const RANK = {sinks: 0, drops: 1, doubtful: 2, race: 3}, down = id => RANK[id] < 2
 
 // ------------------------------------------------------------------ the one sentence
@@ -234,7 +236,7 @@ export const STATE = {danger: 'Do not connect this', sinks: 'Sinks', drops: 'Goe
 function risk(text, {check: c, sup, servo}) {
   const v = /([\d.]+) V/.exec(text)?.[1], most = /may get ([\d.]+) V/.exec(text)?.[1], pull = amps(c.walk.battery_amps)
   return /^Too many volts/.test(text) ? [`${v} V is too much for ${/ servos?$/.test(servo) ? 'these servos' : servo}.`, `${v} V, and they take ${most} V at most`] : /Arduino/.test(text) ? ['Servo current must not run through the Arduino.', 'the servo current runs through the Arduino']
-    : /breadboard/.test(text) ? ['Too many amps for a breadboard.', `up to ${amps(c.walk.amps)} through a breadboard`] : /battery/.test(text) ? [`Too many amps for ${sup.source.cells ? 'this battery' : 'this supply'}.`, `walking pulls ${pull} out of a battery made for ${amps(sup.source.amps_max)}`] : [text, 'it can burn or break something']
+    : /breadboard/.test(text) ? ['Too many amps for a breadboard.', `up to ${amps(c.most.walk.amps)} through a breadboard`] : /battery/.test(text) ? [`Too many amps for ${sup.source.cells ? 'this battery' : 'this supply'}.`, `walking pulls ${pull} or more out of a battery made for ${amps(sup.source.amps_max)}`] : [text, 'it can burn or break something']
 }
 
 const wordy = b => /^(Sesame|Spot Micro)/.test(b.noun) ? b.noun : 'this ' + b.noun,
@@ -286,19 +288,18 @@ export function sentence(r) {
     else if (!sized) { head = `${who} hold ${it} up to ${upTo}, standing still.`; more.push(room, hot ? heat : '') }
     else { head = hot ? `At ${exact(r.mass)} ${it} stands, but its servos overheat.` : r.id === 'doubtful' ? `At ${exact(r.mass)} ${it} stands, but has little left for walking.` : two ? `At ${exact(r.mass)} ${it} stands.` : `At ${exact(r.mass)} ${it} stands, and walking is worth a try.`; more.push(still, room, hot ? heat : '') }
     if (c) {                                  // the supply does not decide: one sentence about it
-      const poor = /gives up|too weak|Too few/.test(c.why)
-      more.push(c.verdict === 'ok' ? `The servos get ${volts(c.walk)} while it walks, and that is enough.` : poor ? strain(r, 'walk').long : `The supply: ${low(rough(c.why, c.walk))}`, /weak or empty one is not enough|Many do not/.test(c.why) ? '' : spread(r, r.sup))
-      if (id === 'tight') brief = strain(r, 'walk').brief; else if (!hot && r.id === 'race') brief = c.walk.shuts_down ? brief : `${volts(c.walk)} at the servos`
+      const poor = c.verdict === 'no', hard = [c.most.stand, c.most.walk, c.most.peak].find(u => u.shuts_down)
+      more.push(c.verdict === 'ok' ? `The servos get ${volts(c.most.walk)} while it walks, and that is enough.` : poor ? strain(r, 'walk').long : `The supply: ${low(rough(c.why, c.most.walk))}`, /weak or empty one is not enough|Many do not/.test(c.why) ? '' : spread(r, r.sup))
+      if (id === 'tight' && hard && r.quick) brief = `walking takes ${span(r.quick.walk)}, it gives about ${given(hard.amps)}`; else if (id === 'tight' || !hot && r.id === 'race') brief = c.most.walk.shuts_down ? brief : `${volts(c.most.walk)} at the servos`
     }
   }
   if (!c && r.five && RANK[r.five.id] < RANK[r.id]) more.push(r.five.id === 'sinks' ? `On 5 V it sinks: then they hold about ${kg(r.five.holds)}.` : 'On 5 V little is left for walking.')
-  if (r.gets_up === false && !danger && !down(r.id)) more.push('Once it stands it stays up, but it cannot get up by itself: lift it onto its feet, also after every fall.')
+  if (r.gets_up === false && !danger && !down(r.id)) more.push('It holds this pose, but it cannot get up by itself: lift it onto its feet, also after every fall.')
   if (c && !danger && !fed && down(r.id) && c.verdict === 'no') more.push('And this supply is too weak as well.')
   if (r.unread) more.push('The battery is not counted: we could not read it, and that is not an all-clear.')
   if (r.sup && !c) more.push('We do not know how many volts and amps this servo needs, so we cannot check the supply. That is not an all-clear.')
   return {id, badge: STATE[id], level: id === 'race' || id === 'stands' ? 'race' : id === 'doubtful' || id === 'hot' || id === 'tight' ? 'doubtful' : 'sinks', head, brief, more: more.filter(Boolean).join(' '), ours, honest: `${precedent(r, id) || 'Simulated in this pose.'} No real one built from this yet.`}
 }
-const low = t => /^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t
 
 /** The heaviest total that holds with only a share of the strength, from the copies of limits(); what: 'race' for the heaviest that is worth a race. Below the weakest of them a straight line to nothing. */
 export function holdsAt(copies, share, what = 'holds') {
@@ -330,14 +331,24 @@ export function regulator(s, limit, q, c) {
 /** The same for another number of servos: a walking robot has as many as it has. */
 export function forCount(q, k) {
   if (!q || k === 1) return q
-  const x = v => +(v * k).toFixed(2), peak = q.peak.map(x), most = Math.min(1.5 * peak[1], q.stall * k)
-  return {...q, stand: x(q.stand), walk: q.walk.map(x), peak, stall: x(q.stall), regulator: most > 2 ? Math.ceil(most - 1e-9) : Math.ceil(2 * most - 1e-9) / 2}
+  const x = v => +(v * k).toFixed(2), peak = q.peak.map(x), most = Math.min(Math.max(peak[1], x(q.walk[1]) / .7, .55 * q.stall * k), q.stall * k)
+  return {...q, stand: x(q.stand), ...q.stand_range && {stand_range: q.stand_range.map(x)}, walk: q.walk.map(x), peak, stall: x(q.stall), regulator: most > 2 ? Math.ceil(most - 1e-9) : Math.ceil(2 * most - 1e-9) / 2}
 }
+/** How long it walks: from the upper end of the amps on a poor battery to the lower end on a good one. '' for a supply that is no battery or that lets it go down. */
+export function lasts(c) {
+  const b = c?.walk.range.minutes?.[1], a = (c?.most.walk.range.minutes || c?.walk.range.minutes)?.[0], r = m => m < 10 ? Math.max(1, Math.round(m)) : Math.round(m / 5) * 5
+  return !b || !/^(ok|tight)$/.test(c.verdict) ? '' : r(a) === r(b) ? `about ${r(b)} minutes` : `about ${r(a)} to ${r(b)} minutes`
+}
+/** "12 MG996R on a 9 A converter": one of realRobots() of power.js. */
+export const runsOn = r => `${r.n} ${r.servo} on ${r.runs}`
 /** The table of the page: [{what, amps, note, volts, bad}]. q: quickPower(), c: powerCheck() or null. */
 export function powerTable(q, c) {
-  const row = (what, u, a, note = '') => ({what, amps: a, note, volts: !u ? '' : u.shuts_down ? 'gives up' : volts(u, true), bad: !!u && (u.shuts_down || u.strength < .7)})
-  if (!q) return c ? [row('Standing', c.stand, ''), row('Walking', c.walk, ''), row('All at once', c.start_up, '')] : []
-  return [row('Standing', c?.stand, `about ${amps(q.stand)}`), row('Walking', c?.walk, span(q.walk), q.peak && amps(q.peak[1]) !== amps(q.walk[1]) ? `peaks up to ${amps(q.peak[1])}` : ''), row('All at once', c?.start_up, amps(q.stall), 'starting, or stalled')]
+  // u: at the upper end of the amps, least: at the lower one. The volts span both
+  const row = (what, u, a, note = '', least = u) => ({what, amps: a, note, volts: !u ? '' : least.shuts_down ? 'gives up' : u.shuts_down ? 'may give up' : volts({...u, range: {volts: [u.range.volts[0], least.range.volts[1]]}}, true), bad: !!u && (u.shuts_down || u.strength < .7)}), m = c?.most
+  if (!q) return c ? [row('Standing', m.stand, '', '', c.stand), row('Walking', m.walk, '', '', c.walk), row('All at once', c.start_up, '')] : []
+  // all servos blocked at once is what makes people give up. Only a battery that is there has to be held against it
+  const notes = [q.peak && amps(q.peak[1]) !== amps(q.walk[1]) && `peaks up to ${amps(q.peak[1])}`, lasts(c) && `runs ${lasts(c)}`].filter(Boolean).join('; ')
+  return [row('Standing', m?.stand, q.stand_range ? span(q.stand_range) : `about ${amps(q.stand)}`, '', c?.stand), row('Walking', m?.walk, span(q.walk), notes, c?.walk), ...c ? [row('All at once', c.start_up, amps(q.stall), 'starting, or stalled')] : []]
 }
 /** The supply that power.js would buy, as a text that the field understands; '' if there is nothing to buy. typed: what stands in the field now, find: findSupply. */
 export function better(c, typed, find) {
@@ -354,6 +365,8 @@ export function shopping(c, find) {
   return m && care ? {value: `${m[1]}S LiPo, about ${m[2]} mAh`, care, text: better(c, '', find)} : null      // never a LiPo without its fuse and charger
 }
 /** An advice in two parts: what to do, and the small print. */
+/** A stronger servo on this supply. a: the amps it takes at least; falls: the robot goes down already. If it stands today, the stronger one makes it worse. */
+export const noHelp = (name, doing, a, falls) => ({text: `Stronger servos would ${falls ? 'change nothing' : 'make it worse'}.`, fine: `${name} on this supply: ${doing} asks for ${amps(a)} or more, and ${falls ? 'it goes down too' : 'then it goes down'}.`})
 export const parts = t => { const m = /^(.+?[.:])\s+(?=[A-Za-z])(.+)$/.exec(t); return m && m[1].length > 24 ? [m[1], m[2]] : [t, ''] }
 
 /** The answer to the first question, our dog on MG996R, so that it is there before the physics is. lab.test.mjs computes it again and prints the new
@@ -369,7 +382,7 @@ export function forumText({r, s, copies = [], power, basis, tips = [], url}) {
     ...r.check?.dangers?.length ? r.check.dangers : [], `${s.head} ${s.more}`,
     ...tips.length ? ['What would help: ' + tips.map(line).join(' ')] : [],
     ...weak.length ? ['If the servos are cheap or fake ones: ' + weak.map(c => `${c.holds ? `up to ${kg(c.holds)}` : 'too weak'} at ${pct(c.strength)} strength`).join(', ') + '.'] : [],
-    ...power ? [`Current${r.servos ? ` of ${r.servos} servos` : ''}, an estimate: standing ${amps(power.stand)}, walking ${span(power.walk)}, all stalled ${amps(power.stall)}.`] : [],
+    ...power ? [`Current${r.servos ? ` of ${r.servos} servos` : ''}, an estimate: standing ${power.stand_range ? span(power.stand_range) : amps(power.stand)}, walking ${span(power.walk)}, all stalled ${amps(power.stall)}.`] : [],
     `This is a simulation (itwalks). ${s.honest.replace(/^Simulated in this pose\. /, '')} ${r.servo}: ${line(basis)}`, url].join('\n')
 }
 

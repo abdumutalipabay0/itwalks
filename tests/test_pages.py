@@ -132,7 +132,7 @@ class ServoRows(unittest.TestCase):
         self.assertIn(f"{len(ROWS)} rows read", run.stdout)
         self.assertIn("none rejected", run.stdout)
         power = {ROWS[i]["servo"] for i, q in check.questions(ROWS, TABLE) if "Torque times speed" in q}
-        self.assertEqual(power, {"Lobot (Hiwonder) LD-27MG", "DS3225SG (coreless)"})      # honest tests that break the rule: that is why it only asks
+        self.assertEqual(power, {"Lobot (Hiwonder) LD-27MG", "DS3225SG (coreless)", "Power HD LF-20MG"})      # honest tests that break the rule: that is why it only asks
         self.assertFalse([q for _, q in check.questions(ROWS, TABLE) if "of the listed" in q])
 
     def test_it_asks_about_wrong_units(self):

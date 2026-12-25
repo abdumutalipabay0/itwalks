@@ -34,11 +34,14 @@
      moment: for a tenth of a second, when regulators give their peak; start_up is counted like this, close to the blocked amps. wires: {awg, meters} of the lead, one way, if known.
 
    powerCheck(supply, servo, count, quickPower) -> {
-     stand, walk, start_up, all_stalled: underLoad(...),          // walk: at the upper end of quickPower.walk
-     verdict: 'ok' | 'tight' | 'no' | 'danger',
+     stand, walk, peak: underLoad(...),        // at the lower ends of quickPower: what it takes at least
+     most: {stand, walk, peak},                // at the upper ends
+     start_up, all_stalled: underLoad(...),
+     verdict: 'ok' | 'tight' | 'no' | 'danger',      // Nobody knows the amps of a robot well, so there are two ends. no: too weak even at the lower one. ok: enough at
+                                                     // the upper one too. tight: between them. Built robots stand and walk on supplies that fail at the upper end
      why: text, dangers: [text], fix: [text], unsure: [text]}     // one sentence; what can burn or break; what helps, best first; what we had to assume
                                                                   // battery safety (fuse, wires, charger) is always among the first two of `fix`: show at least two, also when the verdict is danger
-     quickPower: {stand, walk: [low, high], peak: [low, high], stall} from engine.js. Without it: a rough estimate from the servo alone.
+     quickPower: {stand, stand_range: [low, high], walk: [low, high], peak: [low, high], stall} from engine.js. Without it: a rough estimate from the servo alone.
 
    supplyText(supply) -> '4 AA alkaline cells, straight to the servos'
    voltsLimit(servo) -> {volts, basis, url}    // the most the servo may get. servo.volts_max wins, then power.json, else an estimate from its volts
@@ -93,7 +96,9 @@ function tidy(text) {
   t = t.replace(/\b(\d+(?:\.\d+)?) ma\b/g, (m, n) => `${+n / 1000} a`).replace(/\b(\d+(?:\.\d+)?) ?ah\b/g, (m, n) => `${rnd(+n * 1000, 0)} mah`)
   t = t.replace(/\bli-?po(?:ly)?s?\b|\blithium[- ]poly(?:mer)?\b/g, 'lipo').replace(/\bli-?fe(?:po4?)?\b/g, 'life').replace(/\b(?:li-?ion|lithium[- ]ion|liion)s?\b/g, 'li-ion')
   t = t.replace(/\bni-?mhs?\b|\beneloops?\b|\brechargeables?\b/g, 'nimh').replace(/\bni-?ca?ds?\b/g, 'nicd').replace(/\bdouble[- ]a\b/g, 'aa').replace(/\btriple[- ]a\b/g, 'aaa')
-  t = t.replace(/\b18650s\b/g, '18650').replace(/\bmignon\b/g, 'aa').replace(/\bpower ?banks?\b/g, 'powerbank').replace(/\bstep (down|up)\b/g, 'step-$1').replace(/\b(\d+)x(?=[a-z\d ])/g, '$1 x ')
+  t = t.replace(/\b18650s\b/g, '18650').replace(/\bmignon\b/g, 'aa').replace(/(\d)(aaa?)\b/g, '$1 $2').replace(/(\d) a[- ]rated\b/g, '$1 a').replace(/\bdc ?-? ?dc\b(?! ?(?:step|buck|boost|converter))/g, 'converter')
+  t = t.replace(/\b(\d+) (?:x )?1\.5 v (?=cells?\b|batter)/g, '$1 aa ').replace(/\b\d+(?:\.\d+)? v ?- ?\d+(?:\.\d+)? v\b/g, ' ')      // "5.3 v-32 v to 1.2 v-32 v 12 a": what a converter could do, not what it is set to
+  t = t.replace(/\bpower ?banks?\b/g, 'powerbank').replace(/\bstep (down|up)\b/g, 'step-$1').replace(/\b(\d+)x(?=[a-z\d ])/g, '$1 x ')
   t = t.replace(/(\d) ?s(\d) ?p\b/g, '$1 s $2 p').replace(/\b(\d+) ?s\b/g, '$1 s').replace(/\b(\d+)[- ]?cells?\b/g, '$1 cell').replace(/\b(\d+(?:\.\d+)?) ?c\b/g, '$1 c')
   return t.replace(/\s+/g, ' ')
 }
@@ -119,8 +124,10 @@ const boardIn = t => /(?:through|via|from|off|over|on|by|into) (?:the |my |an? )
 /** What stands between battery and servos, and the text without it. */
 function readBetween(t) {
   // its numbers stand right before the word ("12 a buck", "two 20 a bucks", "6 v 3 a bec") or after it ("buck 5 a", "bec set to 6 v")
-  const m = t.match(new RegExp(`(?:\\b${COUNT} (?:x )?)?((?:\\d+(?:\\.\\d+)? ?[va] ){0,2})(?:[a-z]+ ){0,1}?(${REG})s?\\b((?: ?(?:set|to|at|with|of|for|output|out|,|\\(|\\)|-|=|\\d+(?:\\.\\d+)? ?[va]\\b))*)`))
+  const m = t.match(new RegExp(`(?:\\b${COUNT} (?:x )?)?((?:\\d+(?:\\.\\d+)? ?[va] ){0,2})(?:[a-z]+ ){0,1}?(${REG})s?\\b(?: (?:converters?|regulators?|modules?))?((?: ?(?:set|to|at|with|of|for|output|out|rated|up|max|stay|an?(?= \\d)|,|\\(|\\)|-|=|\\d+(?:\\.\\d+)? ?[va]\\b))*)`))
   if (m) {
+    // "5 v 5 a bec, 7.4 v lipo": what comes after a comma belongs to the battery, if the regulator's own numbers stood before it
+    if (m[2] && m[4].includes(',')) { const cut = m[4].indexOf(','); m[0] = m[0].slice(0, m[0].length - m[4].length + cut); m[4] = m[4].slice(0, cut) }
     const word = m[3], near = `${m[2]} ${m[4]}`, volts = [...near.matchAll(/(\d+(?:\.\d+)?) ?v\b/g)].map(x => +x[1]), before = pick(m[2], /(\d+(?:\.\d+)?) ?v\b/)
     // "2s lipo 7.4 v buck 5 a": 7.4 V is the battery's
     const own = volts.filter(v => !(v === before && LITHIUM(v) && !/bec/.test(word))), chip = {lm2596: 3, lm2596s: 3, xl4015: 5, xl4016: 8, mp1584: 3}[word]
@@ -139,7 +146,7 @@ function readBetween(t) {
 function readSource(t) {
   const unsure = [], volts = pick(t, /(\d+(?:\.\d+)?) ?v\b/), amps = pick(t, /(\d+(?:\.\d+)?) ?a\b/), mah = pick(t, /(\d+(?:\.\d+)?) ?mah\b/), label = pick(t, /(\d+(?:\.\d+)?) c\b/)
   const groups = num((t.match(new RegExp(`\\b(?:in|as) ${NUM} (?:groups|packs|rows|strings)`)) ?? [])[1]) ?? num((counted(t, `${NUM} (?:x )?(?:packs?|groups?|sets?|holders?) (?:of|with) `) ?? [])[1])
-  const side = /parallel/.test(t), row = /\bseries\b/.test(t)
+  const side = /parallel/.test(t), row = /\bseries\b/.test(t), rows = pick(t, /\b(\d+) (?:(?:are|is|cells?|batteries|of|them|each|connected|wired) )*in series\b/) ?? pick(t, /\b(\d+) s \d+ p\b/)      // cells of one row, when several rows stand side by side
   let m
 
   // small round cells: "4 aa", "aa x 4", "8 nimh aa", "four aa alkaline"
@@ -152,7 +159,7 @@ function readSource(t) {
   }
   if (/\baaa?\b/.test(t) && /\blithium\b/.test(t)) return null                                         // 1.5 V or 3.7 V? We do not know
 
-  if ((m = counted(t, `${NUM}(?: x)? (?:x )?(?:(?!or |and |[va] )[a-z.\\d-]+ ){0,2}?(aaa|aa)\\b`)) || (m = t.match(/\b()(aaa|aa)(?: (?:batter(?:y|ies)|cells?|nimh|alkaline))* ?x ?(\d+)\b/))) {
+  if ((m = counted(t, `${NUM}(?: x)? (?:x )?(?:1\\.[25] v )?(?:(?!or |and |[va] )[a-z.\\d-]+ ){0,2}?(aaa|aa)\\b`)) || (m = t.match(/\b()(aaa|aa)(?: (?:batter(?:y|ies)|cells?|nimh|alkaline))* ?x ?(\d+)\b/))) {
     let cells = num(m[1] || m[3]), parallel = 1
     if (!cells || cells > 24) return null
     const kind = /nimh/.test(t) ? 'nimh' : /nicd/.test(t) ? null : 'alkaline', size = m[2].toUpperCase()
@@ -160,6 +167,7 @@ function readSource(t) {
     if (kind === 'alkaline' && !/alkaline/.test(t)) unsure.push(`We take ${size} cells as alkaline, not rechargeable.`)
     if (groups > 1 && new RegExp(`(?:in|as) ${NUM} (?:groups|packs|rows|strings)`).test(t)) { if (cells % groups) return null; cells /= groups; parallel = groups }
     else if (groups > 1) parallel = groups
+    else if (rows && rows < cells && cells % rows === 0 && (side || /\b\d+ s \d+ p\b/.test(t))) { parallel = cells / rows; cells = rows }
     if (side && !row && parallel === 1) { if (cells < 6 || cells % 4) return null; parallel = cells / 4; cells = 4; unsure.push(`We take it as ${parallel} rows of 4 cells.`) }
     if (cells > 6 && !row && !(volts && Math.abs(volts / cells - 1.35) < .2)) unsure.push(`We take all ${cells} cells in one row, ${say(cells * (kind === 'nimh' ? 1.2 : 1.5))} V. Two rows side by side give half the volts.`)
     return pack(kind, `${kind} ${size}`, size, cells, parallel, mah, null, unsure)
@@ -177,7 +185,7 @@ function readSource(t) {
   const life = /\blife\b/.test(t), nickel = /\bnimh\b/.test(t) ? 'nimh' : /\bnicd\b/.test(t) ? 'nicd' : null, round = /\b(?:18650|21700|li-ion)\b/.test(t), poly = /\blipo\b/.test(t)
   if (nickel && !round && !poly && !life) {
     const s = pick(t, /\b(\d+) (?:s|cell)\b/), cells = s ?? (volts ? Math.round(volts / 1.2) : null)
-    if (!cells || cells > 12 || volts && Math.abs(volts / cells - 1.2) > .06) return null
+    if (!cells || cells > 12 || volts && !(s > 1 && Math.abs(volts - 1.2) < .06) && Math.abs(volts / cells - 1.2) > .06) return null      // "8 cells of 1.2 v": the volts of one
     const big = nickel === 'nicd' || cells >= 6 || mah > 2900 || /sub-?c|\brc (?:car|pack)/.test(t)
     if (!big) unsure.push('We take it as a pack of AA size cells.')
     return pack(nickel, big ? `${nickel} sub-C` : `${nickel} AA`, big ? 'pack' : 'AA', cells, num((counted(t, `${NUM} (?:x )?(?:packs|\\d+(?:\\.\\d+)? v)`) ?? [])[1]) ?? 1, mah, null, unsure)
@@ -185,7 +193,7 @@ function readSource(t) {
   const both = t.match(/\b(\d+) (?:in )?series\b.*?\b(\d+) (?:in )?parallel\b/)                                // "2 in series, 2 in parallel"
   const s = pick(t, /\b(\d+) s\b/) ?? (both && +both[1]) ?? pick(t, /\b(\d+) cell\b/), p = pick(t, /\b\d+ s (\d+) p\b/) ?? (both && +both[2])
   if (round && !(poly && s)) {
-    const n = num((counted(t, `${NUM} (?:x )?(?:3\\.[67] v )?(?:(?!or |and |in |[va] )[a-z]+ ){0,2}?(?:18650|21700|li-ion)\\b`) ?? [])[1]) ?? pick(t, /\b(?:18650|21700|li-ion)(?: (?:batter(?:y|ies)|cells?))? ?x ?(\d+)\b/)
+    const n = num((counted(t, `${NUM} (?:x )?(?:3\\.[67] v )?(?:(?!or |and |in |[va] )[a-z]+ ){0,2}?(?:18650|21700|li-ion)\\b`) ?? [])[1]) ?? pick(t, /\b(?:18650|21700|li-ion)(?: (?:batter(?:y|ies)|cells?))?(?: \d+ ?mah)? ?x ?(\d+)\b/)
     let cells = s ?? n ?? (volts ? LITHIUM(volts) ?? (volts === 12 ? 3 : null) : null), parallel = p ?? 1
     if (!cells || cells > 6) return null
     if (!s && side && !row) { parallel = cells; cells = 1 }
@@ -207,7 +215,8 @@ function readSource(t) {
     if (!cells || cells > 6 || s && volts && named && named !== s) return null
     if (!poly) unsure.push('We take it as a LiPo.')
     const twin = num((counted(t, `${NUM} (?:x )?(?:\\d+ (?:s|cell)\\b|\\d+(?:\\.\\d+)? v|lipo|packs?)`) ?? [])[1])
-    if (twin > 1 && row) return cells * twin > 6 ? null : pack('lipo', 'lipo', 'pack', cells * twin, 1, mah, label, unsure)      // two 2S packs in a row are 4S
+    if (twin > 1 && !row && !side && cells === 1) unsure.push(`We take the ${twin} cells in a row, ${say(3.7 * twin)} V.`)
+    if (twin > 1 && (row || !side && cells === 1)) return cells * twin > 6 ? null : pack('lipo', 'lipo', 'pack', cells * twin, 1, mah, label, unsure)      // two 2S packs in a row are 4S
     if (twin > 1 && !side) unsure.push(`We take the ${twin} packs side by side.`)
     return pack('lipo', 'lipo', 'pack', cells, p ?? (twin > 1 ? twin : 1), mah, label, unsure)
   }
@@ -217,7 +226,7 @@ function readSource(t) {
   if (/\bpowerbank\b/.test(t)) return supply('powerbank', volts, amps, mah, unsure, /\bpd\b/.test(t))
   if (/\b(?:lab|bench|pc|atx|computer) (?:power )?(?:supply|psu)\b|\bbench\b|\batx\b/.test(t)) return volts ? supply('bench', volts, amps, null, unsure) : null
   if (/\b(?:usb|phone) (?:wall )?(?:charger|adapt[eo]r|plug)\b|\bcharger\b/.test(t)) return volts && Math.abs(volts - 5) > .3 ? supply('adapter', volts, amps, null, unsure) : supply('charger', volts, amps, null, unsure)
-  if (/\b(?:supply|adapt[eo]r|psu|wall ?wart|power brick|mains|barrel)\b/.test(t)) return volts ? supply('adapter', volts, amps, null, unsure) : null
+  if (/\b(?:supply|adapt[eo]r|psu|wall ?wart|power brick|power source|wall power|mains|barrel)\b/.test(t)) return volts ? supply('adapter', volts, amps, null, unsure) : null
   if (/\b(?:battery )?pack\b/.test(t) && volts === 5 && amps) return supply('powerbank', volts, amps, mah, unsure)
   if (/\b(?:usb|laptop)\b/.test(t)) return supply('usb', volts, amps, null, unsure, /\bpd\b/.test(t))
   return null
@@ -387,6 +396,15 @@ export function underLoad(sup, servo, count, amps, {moment = false, wires = null
       minutes: time[0] === null ? null : [tidyTime(Math.min(...time)), tidyTime(Math.max(...time))]}, says}
 }
 
+// ------------------------------------------------------------------ what robots that people built run on
+
+/** At most two robots with servos like these, the nearest in number: [{n, servo, runs, who, url}] from power.json. None for bus servos, and none with fewer than half or more than
+    twice as many servos. What their builders say, not our estimate. */
+export function realRobots(servo, count) {
+  const group = servo.bus || servo.kind === 'bus' ? null : /^(9g|mini)$/.test(servo.class) || servo.mass < .03 ? 'micro' : servo.torque < 1.3 ? 'standard' : 'strong', far = r => Math.abs(r.n - count), other = r => r.servo === servo.name ? 0 : 1
+  return data().real.robots.filter(r => r.group === group && r.n <= 2 * count && count <= 2 * r.n).sort((a, b) => far(a) - far(b) || other(a) - other(b)).slice(0, 2)
+}
+
 // ------------------------------------------------------------------ the answer
 
 const FUSES = [3, 5, 7.5, 10, 15, 20, 25, 30, 40]              // blade fuses that every car shop has
@@ -395,7 +413,8 @@ export function powerCheck(sup, servo, count, quick = null) {
   data()
   const stall = count * stallOf(servo), share = D.shares, q = quick ?? {stand: share.stand * stall, walk: share.walk.map(x => x * stall), peak: share.peak.map(x => x * stall)}
   const stand = underLoad(sup, servo, count, q.stand), walk = underLoad(sup, servo, count, q.walk[1]), start_up = underLoad(sup, servo, count, share.start * stall, {moment: true}), all_stalled = underLoad(sup, servo, count, Infinity)
-  const peak = underLoad(sup, servo, count, (q.peak ?? q.walk)[1], {moment: true}), s = sup.source, b = sup.between, limit = voltsLimit(servo), dangers = [], fix = [], lithium = /^(?:lipo|li-ion|life)$/.test(s.kind)
+  const peak = underLoad(sup, servo, count, (q.peak ?? q.walk)[1], {moment: true}), s = sup.source, low = {stand: q.stand_range?.[0] ?? q.stand, walk: q.walk[0], peak: (q.peak ?? q.walk)[0]},
+    least = {stand: underLoad(sup, servo, count, low.stand), walk: underLoad(sup, servo, count, low.walk), peak: underLoad(sup, servo, count, low.peak, {moment: true})}, b = sup.between, limit = voltsLimit(servo), dangers = [], fix = [], lithium = /^(?:lipo|li-ion|life)$/.test(s.kind)
   const straight = /^(?:straight|breadboard)$/.test(b.kind), high = straight ? s.volts[1] : b.volts || 0, name = servo.name ?? 'this servo', sure = limit.basis === 'estimate' ? ' (our estimate)' : ''
   // before the robot stands almost nothing flows (5 to 10 mA per servo), and the servos get all volts, from a 9 V block too
   const over = high > MUCH * limit.volts, abit = !over && stand.range.volts[1] > 1.03 * limit.volts
@@ -404,17 +423,18 @@ export function powerCheck(sup, servo, count, quick = null) {
   if (inBoard) dangers.push(`Servo current through the Arduino: it gives about ${say(D.between.arduino.amps)} A, the servos ask for ${amp(q.walk[1])} A and more. It resets, and its regulator or the USB port can break.`)
   if (inBread && q.walk[1] > D.between.breadboard.amps) dangers.push(`A breadboard is good for about ${say(D.between.breadboard.amps)} A. ${amp(q.walk[1])} A heats its contacts and can melt it.`)
   const groups = sup.per ? Math.max(1, count / sup.per) : 1
-  if (lithium && s.amps_max && walk.battery_amps > (s.type === 'li-ion false' ? 1 : 1.2) * s.amps_max * groups) dangers.push(`Walking pulls ${amp(walk.battery_amps)} A out of a battery that is good for about ${amp(s.amps_max * groups)} A. It gets hot and can swell or burn.`)
+  const bears = lithium && s.amps_max ? (s.type === 'li-ion false' ? 1 : 1.2) * s.amps_max * groups : Infinity, warm = walk.battery_amps > bears && least.walk.battery_amps <= bears
+  if (least.walk.battery_amps > bears) dangers.push(`Walking pulls ${amp(least.walk.battery_amps)} A or more out of a battery that is good for about ${amp(s.amps_max * groups)} A. It gets hot and can swell or burn.`)
 
-  const down = walk.shuts_down || peak.shuts_down, weak = walk.strength < .7 || stand.strength < .7
+  const down = stand.shuts_down || walk.shuts_down || peak.shuts_down, weak = walk.strength < .7 || stand.strength < .7, gone = least.stand.shuts_down || least.walk.shuts_down || least.peak.shuts_down, fails = gone || least.walk.strength < .5 || least.stand.strength < .5      // half: below it the page counts a servo as off, `alive` in ask.js
   const blind = b.amps === null && /^(?:buck|bec|boost)$/.test(b.kind) || !s.cells && !s.label
   const close = walk.strength < .85 || walk.range.strength[0] < .5 || start_up.shuts_down || start_up.strength < .5 || abit || blind || walk.minutes !== null && walk.minutes < 5 || walk.limit === 'battery'
-  const verdict = dangers.length ? 'danger' : down || weak ? 'no' : close ? 'tight' : 'ok'
+  const verdict = dangers.length ? 'danger' : fails ? 'no' : down || weak || close ? 'tight' : 'ok'
 
   // what helps, best first
-  const target = !straight && b.volts && !over ? Math.min(b.volts, limit.volts) : Math.min(limit.volts, servo.volts >= 6 ? servo.volts : limit.volts > 6 ? 6 : 5), need = Math.max(3, Math.ceil(Math.min(1.5 * (q.peak ?? q.walk)[1], stall) - 1e-9))
+  const target = !straight && b.volts && !over ? Math.min(b.volts, limit.volts) : Math.min(limit.volts, servo.volts >= 6 ? servo.volts : limit.volts > 6 ? 6 : 5), need = Math.max(3, Math.ceil(Math.min(Math.max((q.peak ?? q.walk)[1], q.walk[1] / D.between.bec.true[0], .55 * stall), stall) - 1e-9))      // the label to look for: enough for the hardest moment, for walking on a poor one, and for all servos starting at once. No margin on top, robots that people built walk on less
   let newPack = false
-  const cells = target > 9 ? 4 : target > 6.05 || need > 20 ? 3 : 2, bigLithium = s.kind === 'lipo' && s.cells >= cells
+  const cells = target > 9 ? 4 : target > 6.05 || need > 14 ? 3 : 2, bigLithium = s.kind === 'lipo' && s.cells >= cells
   const reg = `a BEC or converter that gives ${say(target)} V and ${need} A for long${need > 10 ? ' (or two, each for half of the servos, their plus wires not joined)' : ''}`
   const meter = ' Measure its volts before you connect a servo: new ones can be set to anything.'
   const pack = `a ${cells}S LiPo of about ${Math.max(1000, Math.ceil(need * 1.2 * target / (3.6 * cells) / 10 / .5) * 500)} mAh and ${reg}`
@@ -447,13 +467,16 @@ export function powerCheck(sup, servo, count, quick = null) {
   const pct = rnd(100 * walk.strength, 0), at = `about ${say(walk.volts_at_servo)} V at the servos`
   const who = walk.limit === 'regulator' || peak.limit === 'regulator' ? 'regulator' : 'supply'
   const why = over || dangers.length && b.kind !== 'straight' ? dangers[0] + (over && (down || weak) ? ' It is also too weak when the robot walks.' : '')
-    : stand.shuts_down ? `The ${who} gives up when the robot only stands: the servos ask for ${amp(q.stand)} A.`
-    : down ? `The ${who} gives up when the robot walks: the servos ask for ${amp((walk.shuts_down ? q.walk : q.peak ?? q.walk)[1])} A at times.`
+    : least.stand.shuts_down ? `The ${who} gives up when the robot only stands: the servos ask for ${amp(low.stand)} A or more.`
+    : gone ? `The ${who} gives up when the robot walks: the servos ask for ${amp(least.walk.shuts_down ? low.walk : low.peak)} A or more.`
+    : verdict === 'tight' && down ? `Perhaps enough: walking takes ${amp(q.walk[0])} to ${amp(q.walk[1])} A, and this ${who} gives about ${amp((stand.shuts_down ? stand : walk.shuts_down ? walk : peak).amps)} A.`
+
     : dangers.length ? dangers[0]
     : weak && !walk.limit ? `Too few volts for ${name}: it needs ${say(servo.volts)} V for the strength in our table, and walking leaves ${at}, ${pct}%.`
+    : weak && verdict === 'tight' ? `Perhaps enough: walking takes ${amp(q.walk[0])} to ${amp(q.walk[1])} A, and at the upper end ${at.replace('at the', 'reach the')}.`
     : weak ? `This supply is too weak: walking leaves ${at}, ${pct}% of their strength.`
     : verdict === 'tight' ? (blind && walk.strength >= .85 ? `Enough if the ${s.cells || s.label ? 'regulator' : 'supply'} gives ${need} A. We do not know that.` : walk.strength < .85 ? `It is tight: walking leaves ${at}, ${pct}% of their strength.` : start_up.shuts_down || start_up.strength < .5 ? `Enough to walk, with ${at}, but not when all servos start at once.` : abit ? `Enough, with ${at}, but ${say(stand.range.volts[1])} V when full is more than ${name} should get.`
       : walk.minutes !== null && walk.minutes < 5 ? `Enough, with ${at}, but only for about ${say(walk.minutes, 0)} minutes.` : s.cells ? `It works with a good and full battery, with ${at}. A weak or empty one is not enough.` : `Just enough, with ${at}, if the supply gives what its label says. Many do not.`)
     : `Enough: ${at} while it walks.`
-  return {stand, walk, start_up, all_stalled, verdict, why, dangers, fix, unsure: sup.unsure ?? []}
+  return {...least, most: {stand, walk, peak}, start_up, all_stalled, verdict, why: why + (warm && verdict === 'tight' ? ` Walking may pull ${amp(walk.battery_amps)} A out of a battery that is good for about ${amp(s.amps_max * groups)} A: feel it after a minute, and stop if it gets warm.` : ''), dangers, fix, unsure: sup.unsure ?? []}
 }
