@@ -23,7 +23,7 @@ Do not sleep for a fixed time: run them in the foreground, or in the background 
 
 ## Servo and battery
 
-- `--servo "20 kg cm, 11.1 rad/s, 68 g, 12 V"`: a servo that is not in the table, with its own numbers. Do not take a similar name instead: one robot passed with the numbers of a slower servo and fell with its own.
+- `--servo "20 kg cm, 11.1 rad/s, 68 g, 12 V"`: a servo that is not in the table, with its own numbers. Do not take a similar name instead: its strength and speed can be far from yours.
 - `--servo-test "300 g at 4 cm"` for `walk`: what the person's own servo lifted. It replaces the strength in our table. Ask for it before they buy the full set, cheap copies can have half of it.
 - `walk robot.xml --servos servos.json`, also for `check` and `exam`: one servo per joint, with a gear if there is one: `{"FL_hip": "MG996R", "*_knee": {"name": "MG996R", "ratio": 2}}`. In a `robot.json` each link can have its own `servo`.
 - `--power "2S LiPo 2200 mAh 25C, 6 V 10 A BEC"`: what feeds the servos and what sits between, in the person's words. The amps of the walk pull the volts down, and the servos get weaker and slower with them. Without it the servos get full volts, and the
