@@ -40,10 +40,10 @@
 
 const unsigned long STOP_AFTER = 5000;    // ms without a command until it stops; 0 = walk until x
 const int LEG_PAUSE = 250;                // ms between two legs when the servos start: all at once would pull the supply down
-// Low battery: battery plus - 20k resistor - this pin - 10k resistor - ground. Example: BATTERY_PIN = A0. -1 = not connected
+// Low battery: battery plus - 10k resistor - this pin - 10k resistor - ground. Example: BATTERY_PIN = A0. -1 = not connected
 const int BATTERY_PIN = -1;
-const float LOW_BATTERY = 6.6;           // volts; 2 lithium cells at 3.3 V each. For another battery: write its own number
-const float DIVIDER = 3;                  // battery volts for each volt at the pin
+const float LOW_BATTERY = 4.0;           // volts; 4 AA NiMH cells, 1.0 V for each cell. For another battery: write its own number
+const float DIVIDER = 2;                  // battery volts for each volt at the pin
 #if defined(ESP32)
 const float ADC_STEP = 3.3 / 4095;
 #elif defined(__AVR__) || defined(ARDUINO_ARCH_RENESAS)
@@ -97,7 +97,7 @@ const float UNIT = 0.0001, FREQ = 1.5375;
 
 const bool SET_UP = false;         // true: the numbers below are already right for your robot
 struct Setup { uint16_t id; int8_t dir[N], trim[N]; };     // trim in half degrees
-Setup cal = {33091u, {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+Setup cal = {32419u, {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
                  {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
 
 #define say(text) REMOTE.println(F(text))
@@ -195,7 +195,7 @@ void show(int i) {
 void save() {
 #ifdef NO_EEPROM
   say("This board cannot save. Paste this over the old line, and set SET_UP to true:");
-  REMOTE.print(F("Setup cal = {33091u, {"));
+  REMOTE.print(F("Setup cal = {32419u, {"));
   for (int i = 0; i < N; i++) { REMOTE.print(cal.dir[i]); REMOTE.print(i < N - 1 ? F(", ") : F("}, {")); }
   for (int i = 0; i < N; i++) { REMOTE.print(cal.trim[i]); REMOTE.print(i < N - 1 ? F(", ") : F("}};\n")); }
 #else

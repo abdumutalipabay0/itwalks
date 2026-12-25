@@ -1,0 +1,134 @@
+<mujoco model="cat">
+  <!-- Written by itwalks. How a servo is modelled: actuator forcerange = stall torque; joint damping = stall torque / no-load speed,
+       so the torque that reaches the leg falls with speed and is zero at the no-load speed. -->
+  <compiler angle="radian" meshdir="mesh" />
+
+  <option timestep="0.005" integrator="implicitfast" iterations="10" ls_iterations="10" />
+
+  <size nkey="1" />
+
+  <visual>
+    <global offwidth="1920" offheight="1080" />
+    <quality shadowsize="8192" offsamples="8" />
+    <headlight ambient="0.42 0.42 0.42" diffuse="0.28 0.28 0.28" specular="0.05 0.05 0.05" />
+    <map fogend="12" />
+    <rgba haze="0.914 0.929 0.945 1" />
+  </visual>
+
+  <asset>
+    <texture type="skybox" colorspace="auto" name="sky" builtin="gradient" rgb1="0.88 0.905 0.93" rgb2="0.914 0.929 0.945" width="64" height="384" />
+    <texture type="2d" colorspace="auto" name="grid" builtin="checker" mark="edge" rgb1="0.985 0.99 1" rgb2="0.955 0.965 0.98" markrgb="0.8 0.83 0.87" width="300" height="300" />
+    <material name="grid" texture="grid" texrepeat="4 4" texuniform="true" reflectance="0.03" />
+    <mesh name="body" content_type="model/vnd.mujoco.msh" file="body.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="lid" content_type="model/vnd.mujoco.msh" file="lid.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="head" content_type="model/vnd.mujoco.msh" file="head.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="tail" content_type="model/vnd.mujoco.msh" file="tail.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="eyes" content_type="model/vnd.mujoco.msh" file="eyes.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="nose" content_type="model/vnd.mujoco.msh" file="nose.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="hips" content_type="model/vnd.mujoco.msh" file="hips.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="thigh_left" content_type="model/vnd.mujoco.msh" file="thigh_left.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="knee_left" content_type="model/vnd.mujoco.msh" file="knee_left.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="shin_left" content_type="model/vnd.mujoco.msh" file="shin_left.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="thigh_right" content_type="model/vnd.mujoco.msh" file="thigh_right.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="knee_right" content_type="model/vnd.mujoco.msh" file="knee_right.msh" scale="0.001 0.001 0.001" inertia="exact" />
+    <mesh name="shin_right" content_type="model/vnd.mujoco.msh" file="shin_right.msh" scale="0.001 0.001 0.001" inertia="exact" />
+  </asset>
+
+  <worldbody>
+    <geom name="ground" size="0 0 1" type="plane" contype="0" friction="1 0.01 0.001" rgba="0.93 0.94 0.95 1" material="grid" />
+    <light name="sun" pos="-1 -1.6 3" dir="0.280986 0.442766 -0.851473" diffuse="0.62 0.6 0.56" specular="0.15 0.15 0.15" type="directional" />
+    <body name="body" pos="0 0 0.08695">
+      <joint name="joint0" type="free" />
+      <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.91 0.537 0.227 1" mass="0.0233" mesh="body" />
+      <geom pos="2.38524e-17 9.75782e-19 -2.42861e-16" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.91 0.537 0.227 1" mass="0.0261" mesh="lid" />
+      <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.91 0.537 0.227 1" mass="0.015" mesh="head" />
+      <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.91 0.537 0.227 1" mass="0.0046" mesh="tail" />
+      <geom pos="-3.19189e-16 4.02341e-21 -1.38778e-16" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.149 0.149 0.18 1" mass="0.0001" mesh="eyes" />
+      <geom pos="-5.82867e-16 5.2516e-20 -1.94289e-16" quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.898 0.541 0.604 1" mass="0.0001" mesh="nose" />
+      <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.184 0.294 0.486 1" mass="0.0536" mesh="hips" />
+      <geom size="0.029 0.016 0.0145" pos="-0.0205 0 0.024" type="box" contype="0" conaffinity="0" group="2" rgba="0.25 0.27 0.3 1" mass="0.125" />
+      <geom size="0.0215 0.009 0.005" pos="0.031 0 0.0185" type="box" contype="0" conaffinity="0" group="2" rgba="0.1 0.45 0.35 1" mass="0.03" />
+      <geom size="0.06 0.023 0.026" pos="0 0 0.016" type="box" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+      <geom size="0.02" pos="0.074 0 0.036" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+      <body name="FL_thigh" pos="0.042 0.023 0">
+        <joint name="FL_hip" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="0 1 0" />
+        <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.973 0.918 0.816 1" mass="0.0039" mesh="thigh_left" />
+        <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.184 0.294 0.486 1" mass="0.0134" mesh="knee_left" />
+        <geom size="0.009 0.0220009" pos="-0.01033 0.0125 -0.019425" quat="0.970288 0 0.241952 0" type="capsule" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+        <body name="FL_shin" pos="-0.02066 0.0165 -0.03885">
+          <joint name="FL_knee" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="0 1 0" />
+          <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.91 0.537 0.227 1" mass="0.0037" mesh="shin_left" />
+          <geom size="0.005 0.0230002" pos="0.01033 0.0145 -0.02055" quat="0.973003 0 -0.230794 0" type="capsule" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+          <geom size="0.007" pos="0.02066 0.0125 -0.0411" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+          <site name="foot0" size="0.001" pos="0.02066 0.0125 -0.0481" group="4" />
+        </body>
+      </body>
+      <body name="FR_thigh" pos="0.042 -0.023 0">
+        <joint name="FR_hip" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="0 1 0" />
+        <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.973 0.918 0.816 1" mass="0.0039" mesh="thigh_right" />
+        <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.184 0.294 0.486 1" mass="0.0134" mesh="knee_right" />
+        <geom size="0.009 0.0220009" pos="-0.01033 -0.0125 -0.019425" quat="0.970288 0 0.241952 0" type="capsule" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+        <body name="FR_shin" pos="-0.02066 -0.0165 -0.03885">
+          <joint name="FR_knee" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="0 1 0" />
+          <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.91 0.537 0.227 1" mass="0.0037" mesh="shin_right" />
+          <geom size="0.005 0.0230002" pos="0.01033 -0.0145 -0.02055" quat="0.973003 0 -0.230794 0" type="capsule" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+          <geom size="0.007" pos="0.02066 -0.0125 -0.0411" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+          <site name="foot1" size="0.001" pos="0.02066 -0.0125 -0.0481" group="4" />
+        </body>
+      </body>
+      <body name="RL_thigh" pos="-0.042 0.023 0">
+        <joint name="RL_hip" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="0 1 0" />
+        <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.973 0.918 0.816 1" mass="0.0039" mesh="thigh_left" />
+        <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.184 0.294 0.486 1" mass="0.0134" mesh="knee_left" />
+        <geom size="0.009 0.0220009" pos="-0.01033 0.0125 -0.019425" quat="0.970288 0 0.241952 0" type="capsule" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+        <body name="RL_shin" pos="-0.02066 0.0165 -0.03885">
+          <joint name="RL_knee" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="0 1 0" />
+          <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.91 0.537 0.227 1" mass="0.0037" mesh="shin_left" />
+          <geom size="0.005 0.0230002" pos="0.01033 0.0145 -0.02055" quat="0.973003 0 -0.230794 0" type="capsule" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+          <geom size="0.007" pos="0.02066 0.0125 -0.0411" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+          <site name="foot2" size="0.001" pos="0.02066 0.0125 -0.0481" group="4" />
+        </body>
+      </body>
+      <body name="RR_thigh" pos="-0.042 -0.023 0">
+        <joint name="RR_hip" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="0 1 0" />
+        <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.973 0.918 0.816 1" mass="0.0039" mesh="thigh_right" />
+        <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.184 0.294 0.486 1" mass="0.0134" mesh="knee_right" />
+        <geom size="0.009 0.0220009" pos="-0.01033 -0.0125 -0.019425" quat="0.970288 0 0.241952 0" type="capsule" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+        <body name="RR_shin" pos="-0.02066 -0.0165 -0.03885">
+          <joint name="RR_knee" range="-0.523599 0.523599" armature="0.000449524" damping="0.0112381" frictionloss="0.00236" axis="0 1 0" />
+          <geom quat="1 0 0 0" type="mesh" contype="0" conaffinity="0" group="2" rgba="0.91 0.537 0.227 1" mass="0.0037" mesh="shin_right" />
+          <geom size="0.005 0.0230002" pos="0.01033 -0.0145 -0.02055" quat="0.973003 0 -0.230794 0" type="capsule" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+          <geom size="0.007" pos="0.02066 -0.0125 -0.0411" contype="3" conaffinity="2" group="3" friction="1 0.01 0.001" mass="0" />
+          <site name="foot3" size="0.001" pos="0.02066 -0.0125 -0.0481" group="4" />
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <general name="FL_hip" joint="FL_hip" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="FL_knee" joint="FL_knee" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="FR_hip" joint="FR_hip" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="FR_knee" joint="FR_knee" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="RL_hip" joint="RL_hip" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="RL_knee" joint="RL_knee" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="RR_hip" joint="RR_hip" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+    <general name="RR_knee" joint="RR_knee" ctrlrange="-0.523599 0.523599" ctrllimited="true" forcelimited="true" forcerange="-0.118 0.118" biastype="affine" gainprm="0.845113" biasprm="0 -0.845113" />
+  </actuator>
+
+  <sensor>
+    <framepos objtype="site" objname="foot0" name="foot0_pos" />
+    <framepos objtype="site" objname="foot1" name="foot1_pos" />
+    <framepos objtype="site" objname="foot2" name="foot2_pos" />
+    <framepos objtype="site" objname="foot3" name="foot3_pos" />
+    <contact body1="FL_shin" body2="world" name="foot0_on" />
+    <contact body1="FR_shin" body2="world" name="foot1_on" />
+    <contact body1="RL_shin" body2="world" name="foot2_on" />
+    <contact body1="RR_shin" body2="world" name="foot3_on" />
+    <contact body1="body" body2="world" name="trunk_on" />
+  </sensor>
+
+  <keyframe>
+    <key name="home" qpos="0 0 0.08795 1 0 0 0 0 0 0 0 0 0 0 0" />
+  </keyframe>
+</mujoco>

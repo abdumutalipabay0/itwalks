@@ -45,7 +45,7 @@ No part has a rotated frame. Joint angle 0 is the pose you draw.
 - Per leg one joint that swings the foot along the travel direction and one that lifts it. A leg pointing sideways (spider, crab, hexapod) swings with `yaw` and lifts with `roll`; a leg pointing down (dog) swings and
   lifts with two `pitch` joints.
 - **The easiest two-legged robot has 4 servos**, the Otto kind: per leg a hip that turns (`yaw`) and right under it an ankle that tilts a large flat foot (`roll`). It sways from foot to foot and turns the hips. The
-  [dinosaur](https://github.com/abdumutalipabay0/itwalks/tree/main/gallery/dino) is built like that: 4 MG90S, WALKS in 100 of 100 worlds, 5 cm a second, in simulation. Under a plain box of
+  [dinosaur](https://github.com/abdumutalipabay0/itwalks/tree/main/gallery/dino) is built like that: 4 MG90S, 100 of 100 worlds, 5 cm a second, in simulation, but WALKS, WITH PROBLEMS: flat floors only. Under a plain box of
   62 x 66 x 75 mm and 170 g the same legs did 4 cm a second, also 100 of 100. One leg, the other comes from `mirror`:
 
   ```json
@@ -55,6 +55,7 @@ No part has a rotated frame. Joint angle 0 is the pose you draw.
   ```
 
   The dinosaur has no motion sensor: give `walk` the option `--no-imu`. Without it `walk` counts on one for two legs, and the sketch does not start without it.
+- Four servos can also drive four legs, one each. A frog like that got WALKS: 0.66 m in 10 s, 100 of 100 worlds. But it turns only 5 degrees a second and cannot step sideways.
 - A two-legged robot with knees needs flat box feet, hip `roll`, and ankles with `pitch` and `roll`: 10 servos, see `robots/biped.json`.
 
 ## After `check`

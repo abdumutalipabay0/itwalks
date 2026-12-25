@@ -22,7 +22,7 @@
 >
 > Nobody has printed or built this cat yet. The size of the servo arms is an estimate: test the fit first. Worth a prototype, not a promise.
 
-With it came [the 3D page](https://abdumutalipabay0.github.io/itwalks/robots/cat/), a video, nine print files, the program for the board and a building guide. We wrote the question. Claude wrote the answer.
+With it came [the 3D page](https://abdumutalipabay0.github.io/itwalks/robots/cat/), a video, nine print files, the program for the board and a building guide: [the whole folder](gallery/cat/folder). We wrote the question. Claude wrote the answer.
 
 ## Install
 
@@ -85,7 +85,6 @@ The first row shows no difference (p = 0.63), and itwalks saved no time. In the 
 
 Install it for the walk: the search for a gait, the exam, the 3D page and the program for the board are ready. The first 16 agents all wrote a search of their own, with the skill or without, and spent 5 to 40 minutes on it.
 We tried ours on their 16 robots. It could not handle three, the other 13 passed; the agents' own walks passed on 14. That was a first look, not a planned test. [All results, bad ones too](validation/).
-<!-- GAP-LOOK-2: the fixed repeat on 32 further bodies is not done (notes-0.2/design-test/OUR-WALKS.md, Look 2). When it is: put its two counts here, in the words its plan allows. The text is true without it. -->
 
 ## You already have a robot
 

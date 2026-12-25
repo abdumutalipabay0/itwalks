@@ -113,7 +113,6 @@ The other three robots passed with their authors' walks. Two of them had mixed s
 
 That was a first look, not a test planned beforehand. It learned in 89 to 405 seconds.
 The repeat has fixed rules and 32 other robots, and everything that itwalks refuses or misreads counts against it.
-<!-- GAP-LOOK-2: result of the repeat (notes-0.2/design-test/OUR-WALKS.md, Look 2): both counts over all 32, p, learning time. Until then the next line stays. -->
 Its result is not in yet.
 
 ## Advice test: 12 questions from robot forums

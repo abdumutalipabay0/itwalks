@@ -25,6 +25,8 @@ Before shipping. Servo 10-pack, boards and charger set: from web listings I foun
 | Schottky diode 1N5817, two 1000 µF 10 V capacitors, female jumper wires, 8 screws M3 x 12, foam tape | $5 |
 | **Sum** | **$70** |
 
+*Added later by the makers of itwalks, not in the sum: a fuse of about 7.5 A with its holder. A short circuit on good NiMH cells can melt the wires.*
+
 You own an AA charger or skip Bluetooth: $6 to $12 less. No alkaline cells: twelve servos draw about 3 A, up to 4.6 A, and alkalines collapse under that. So do cheap NiMH cells.
 
 ## Print
@@ -34,7 +36,7 @@ Give each foot tip a skin of hot glue or silicone. Bare plastic slides on a poli
 
 ## Wire (battery out)
 
-- Battery plus → switch → V+ on the servo board. Battery minus → GND on the servo board.
+- Battery plus → fuse → switch → V+ on the servo board. Battery minus → GND on the servo board.
 - V+ → diode → 5V pin of the Nano, the stripe of the diode towards the Nano. It keeps the Nano alive when the servos pull, and keeps USB from feeding the servos.
 - One capacitor from the Nano's 5V to GND, one from V+ to GND. The stripe goes to GND.
 - Nano A4 → SDA, A5 → SCL, 5V → VCC, GND → GND. V+ and VCC are never joined directly.
