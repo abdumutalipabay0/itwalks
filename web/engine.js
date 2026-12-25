@@ -103,7 +103,8 @@ export const EXAM = {worlds: 100, seconds: 10, friction: [.5, 1.2], mass: .2, st
   few: 40, copies: [.45, .6], ladder: [.9, .8, .7, .6, .5, .4, .3], ladder_worlds: 12,
   bump: .006, loads: [.1, .2, .3, .4, .5, .75, 1], load_worlds: 16, load_check: 48,
   no_grip: .1, grip: 1, slippery: .3, grippy: 1.2, weak: .7, stand_worlds: 16, held: .75, risen: .85, level: .9,
-  sunk: .003}                                                          // m that overlapping parts may sink deeper than drawn
+  sunk: .003,                                                          // m that overlapping parts may sink deeper than drawn
+  clash: .003, turns: 2}                                               // only `exam` and `walk` of itwalks.py use these two so far: parts drawn into each other, a controller that does not turn
 const PI = Math.PI, RAD = PI / 180
 
 // Known servos, all at `volts`. torque: N*m when blocked, what heat and current are counted against. lift: N*m it can move, only where that is less. speed: rad/s

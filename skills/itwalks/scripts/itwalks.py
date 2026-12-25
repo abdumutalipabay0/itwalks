@@ -4723,7 +4723,7 @@ def feeding(robot, supply, amps):
     high = [x for x in u["says"] if "reach the servo" in x and (limit["basis"] != "estimate" or "made for" in x)]       # a little above a limit that we only guess is no news
     warn, unsure = high + (gives_up if sure else []), sup["unsure"] + ([] if sure else [x.replace("They ask for", "Perhaps they ask for") + f" It may also be only {amp(least)} A: measure it." for x in gives_up])
     span = lambda a, b, unit: f"{a:.0f}{unit}" if round(a) == round(b) else f"{a:.0f} to {b:.0f}{unit}"
-    says = f"{volts[0]:.1f} to {volts[1]:.1f} V at {amps:.1f} A on average while it walks: {span(100 * share[0], 100 * share[1], '%')} of the strength ({sup['read']})"
+    says = f"{volts[0]:.1f} to {volts[1]:.1f} V at {round(amps, 2):.1f} A on average while it walks: {span(100 * share[0], 100 * share[1], '%')} of the strength ({sup['read']})"
     return dict(text=text, read=sup["read"], volts=volts, amps=round(amps, 2), strength=share, gives_up=sure, limit=u["limit"], warn=warn, unsure=unsure, says=says), fed
 
 
