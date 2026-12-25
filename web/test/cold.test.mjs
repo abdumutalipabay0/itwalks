@@ -27,7 +27,7 @@ const CHECK = {
       await p.until(() => /did not load/.test(document.querySelector('#news').textContent + document.querySelector('#head').textContent), 20000, 'the message that the physics did not load')
       return
     }
-    const settled = () => p.until(() => lab.A.res && lab.A.state && !document.querySelector('#answer').classList.contains('wait') && !document.querySelector('#answer').classList.contains('none'), 45000, 'an answer')
+    const settled = () => p.until(() => lab.A.res && lab.A.state && !document.querySelector('#answer').classList.contains('wait') && !document.querySelector('#answer').classList.contains('none'), 120000, 'an answer')      // without workers GitHub's computer needs 45 s, a Mac 4
     await settled(); await sleep(LATE); await settled(); await p.js(() => lab.A.done)      // what came late may have asked again
     const {head, supply, power} = await p.js(() => Object.fromEntries(['head', 'supplySays', 'power'].map(id => [id.replace('Says', ''), document.getElementById(id).textContent.replaceAll('\u00a0', ' ')])))
     if (link) { assert.match(head, /spider/); return }
@@ -64,7 +64,7 @@ test('one screen, one number: what a robot that sinks measures while it sags is 
   } finally { await p.close() }
 })
 
-test('cold start', {skip: missing, concurrency: 2, timeout: 300000}, async t => {
+test('cold start', {skip: missing, concurrency: 2, timeout: 600000}, async t => {
   await Promise.all(CASES.map(([page, what, rules, hash = '']) => t.test(`${page}: ${what}`, async t => {
     const p = await chrome.open('web/' + page, {hash, rules})
     try {
