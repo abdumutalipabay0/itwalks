@@ -10,7 +10,11 @@
 
 [![Seven robots walking in simulation, each made from one message](assets/robots.webp)](https://abdumutalipabay0.github.io/itwalks/)
 
-### [Turn them around in 3D](https://abdumutalipabay0.github.io/itwalks/)
+### [Push one around in your browser](https://abdumutalipabay0.github.io/itwalks/robots/dog/index.html#live)
+
+MuJoCo runs in the page, nothing to install: drag the robot, throw balls at it, make the floor slippery. [All seven robots](https://abdumutalipabay0.github.io/itwalks/)
+
+Case R171 in the [survey of frontier models for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group
 
 </div>
 
