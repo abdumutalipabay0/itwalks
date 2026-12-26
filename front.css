@@ -30,7 +30,7 @@ button{font:inherit;font-size:14px;font-weight:600;color:inherit;background:none
 blockquote{margin:14px 0 12px;font-size:21px;line-height:1.38;letter-spacing:-.012em;text-wrap:pretty}blockquote::before{content:"\201c"}blockquote::after{content:"\201d"}
 .facts{font-size:15px;font-variant-numeric:tabular-nums;overflow:hidden}.facts>span{display:flex;flex-wrap:wrap;margin-left:-11px}      /* the line before the first fact of a row is cut off */
 .facts>span>span{white-space:nowrap;padding:0 10px;position:relative}.facts>span>span::before{content:"";position:absolute;left:0;top:.45em;height:.75em;border-left:1px solid var(--dim);opacity:.6}.facts b{color:var(--good);font-weight:600}.facts b.look{color:var(--look)}.facts b.no{color:var(--go)}
-.mind{font-size:15px;color:var(--dim);margin-top:4px;max-width:54ch}
+.mind{display:none}
 .first{position:relative}.first .stage{margin:-24px -20px 0}.first .open{right:20px}
 /* live.js lays the robot's own page over its film. The edges fade as those of the films do. No color-scheme here: a browser asks the frame, not the person, whether the page in it is dark */
 .first iframe{position:absolute;top:-24px;left:-20px;width:calc(100% + 40px);aspect-ratio:4/3;border:0;opacity:0;pointer-events:none;transition:opacity .4s;
