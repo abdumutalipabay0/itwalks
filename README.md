@@ -130,8 +130,6 @@ With legs that lift, the simulation is at most one and a half times too quick; f
 
 And one for [Sesame](examples/sesame), the little robot with a face: in the simulation 12 cm a second, where the walk that it comes with makes 6.6.
 
-**Be the first with a real one.** Do you own a Bittle, an Otto, a Sesame or this spider? Flash the walk, take a tape measure, and [tell us how far it got](https://github.com/abdumutalipabay0/itwalks/issues). The first builds get a place on this page.
-
 ## How it works
 
 A walk is a few waves per joint, so it fits on an Arduino. itwalks tries 10,000 of them, 24,000 for two legs, in [MuJoCo](https://github.com/google-deepmind/mujoco), and keeps the best in worse and worse worlds. Then comes the exam, in 100 worlds that the search has never seen: walk, stand, stop, turn, cross bumps, get up, keep the servos cool. [All rules](validation/EXAM.md)
@@ -145,5 +143,7 @@ It is made for small robots with legs and hobby servos. For wheels, drones, arms
 ## Listed in
 
 The [survey of AI for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group (case R171), the [survey on brain-body co-design](https://github.com/Yuxing-Wang-THU/SurveyBrainBody), [Awesome Quadrupedal Robots](https://github.com/curieuxjy/Awesome_Quadrupedal_Robots), [Awesome MuJoCo](https://github.com/Tadinu/awesome_mujoco), [Awesome Embodied AI](https://github.com/wadeKeith/Awesome-Embodied-AI) and more.
+
+If you build one, we would love to hear how it went: [tell us](https://github.com/abdumutalipabay0/itwalks/issues).
 
 MIT license. [Leung-Kam-Ho/ItWalks](https://github.com/Leung-Kam-Ho/ItWalks) is another, older project of the same name.
