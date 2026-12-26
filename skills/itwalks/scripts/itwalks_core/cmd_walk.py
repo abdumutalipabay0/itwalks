@@ -292,7 +292,8 @@ def cmd_sketch(a):
     was = out / ino_of(r)
     had = was.read_bytes() if was.is_file() else None
     ino, _ = write_sketch(r, gait, out, board, a.phone, a.button)
-    if had not in (None, ino.read_bytes()):          # somebody may have changed it by hand
+    ends = lambda raw: raw.replace(b"\r\n", b"\n")       # Windows writes other line ends than the files that come with us
+    if had is not None and ends(had) != ends(ino.read_bytes()):          # somebody may have changed it by hand
         old = next(p for k in range(1, 1000) if not (p := ino.with_name(f"{ino.name}.old{k if k > 1 else ''}")).exists())
         old.write_bytes(had)
         print(f"There was another program. It is now {old.name}")
