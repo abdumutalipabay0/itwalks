@@ -213,7 +213,7 @@ test('down to the end of the page: every robot walks, nothing is missing', {skip
 for (const [what, o] of SIZES) test(`${what}: the first screen says that it is a simulation, how to get it, and that one can drive the robot`, {skip: missing, timeout: 30000}, async () => {
   const p = await chrome.open('web/index.html', o)
   try {
-    await here(p); assert.ok(await p.js(() => { const b = document.querySelector('#ours b'), r = b.getBoundingClientRect(); return /simulated\. Nobody has built/.test(b.textContent) && r.bottom < innerHeight }))
+    await here(p); assert.ok(await p.js(() => { const b = document.querySelector('#ours b'), r = b.getBoundingClientRect(); return /throw a ball/.test(b.textContent) && /simulation/.test(document.querySelector('#ours').textContent) && r.bottom < innerHeight }))
     const [head, line, says, stage, button] = await p.js(() => ['h1', '#install', '#try', '.first .stage', '.drive .go'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.top, r.bottom] }))
     assert.ok(head[1] <= line[0] && line[1] <= says[0] && says[1] < 640, 'headline, command and what one can do here come first'); assert.ok(button[1] < o.height)
     if (o.mobile) assert.ok(says[1] <= stage[0] + 48, 'and the robot after them')

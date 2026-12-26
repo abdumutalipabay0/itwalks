@@ -383,7 +383,7 @@ def card(robots):
         draw.text((62, 158 + 76 * i), s, font=ImageFont.load_default(68), fill=INK, stroke_width=1, stroke_fill=INK)
     for i, s in enumerate(("Your coding agent draws it,", "itwalks teaches it to walk.")):
         draw.text((64, 346 + 42 * i), s, font=ImageFont.load_default(31), fill=DIM)
-    draw.text((64, 552), "Simulated. Nobody has built one yet.", font=ImageFont.load_default(23), fill=DIM)
+    draw.text((64, 552), "In simulation. Be the first to build one.", font=ImageFont.load_default(23), fill=DIM)
     im.save(ROOT / "web/card.png", optimize=True)
 
 
@@ -404,7 +404,7 @@ def robot_card(name, about):
     draw.text((56, 44), "itwalks", font=ImageFont.load_default(32), fill=RED, stroke_width=1, stroke_fill=RED)
     for i, s in enumerate(rows):
         draw.text((56, 112 + i * size * 1.24), s, font=ImageFont.load_default(size), fill=INK)
-    draw.text((56, 562), "Simulation. Nobody has built it yet.", font=ImageFont.load_default(24), fill=DIM)
+    draw.text((56, 562), "In simulation. Be the first to build it.", font=ImageFont.load_default(24), fill=DIM)
     im.save(MADE / name / "card.jpg", quality=90, subsampling=0, optimize=True)
 
 

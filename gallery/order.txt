@@ -1,7 +1,7 @@
-dog
 cat
 crab
 dino
+dog
 turtle
 spider
 cola
