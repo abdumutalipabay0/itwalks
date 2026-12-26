@@ -35,7 +35,7 @@ function physics() {
   }
   return engine.ready
 }
-const offline = e => { console.warn(e); return 'The physics engine did not load (1.5 MB). Check the connection and try again.' }
+const offline = e => { console.warn(e); return e.name === 'OtherFile' ? e.message + ' Please load the page again later.' : 'The physics engine did not load (1.5 MB). Check the connection and try again.' }
 addEventListener('pointerover', e => { if (e.target.closest?.('#side')) physics().catch(() => {}) }, {passive: true})
 $('side').addEventListener('focusin', () => physics().catch(() => {}))
 
@@ -858,7 +858,7 @@ async function ride({finish = false, exam = false} = {}) {
 function hint() {
   if (!drive) return
   const c = drive.can, moves = c.l || c.b || c.sl
-  $('hint').textContent = steering ? 'It walks forward. Turning and going back come next. Drag the robot to pull it.' : (S.result?.verdict === 'DOES NOT WALK' ? 'Space stops it. ' : moves ? `${c.l ? 'Arrow keys steer' : c.b ? 'The up and down arrows walk' : 'The up arrow walks'}${c.sl ? ', Q and E step sideways' : ''}, space stops. ` : 'It only learned to walk forward; space stops it. ') + 'Drag the robot to pull it.'
+  $('hint').textContent = steering ? 'It walks forward. Turning and going back come next. Drag the robot to pull it.' : (S.result?.verdict === 'DOES NOT WALK' ? 'Space stops it. ' : moves ? `${c.l ? 'Arrow keys steer' : c.b ? 'The up and down arrows walk' : 'The up arrow walks'}${c.sl ? ', Q and E step sideways' : ''}, space stops. ` : 'It only learned to walk forward; space stops it. ') + 'Drag the robot to pull it. Every ball is heavier than the last.'
 }
 function tune(k) { const t = drive.tune(k, +$(k).value), o = $('o' + cap(k)); o.textContent = t; $(k).setAttribute('aria-valuetext', t) }
 for (const k of ['weight', 'grip', 'motor']) { $(k).oninput = () => drive && tune(k); $(k).onpointerup = e => e.target.blur() }
@@ -1127,9 +1127,9 @@ let staged = 0
 /** Put the racers on the track, standing. */
 /** What to know about the winner, under its numbers. */
 function because() {
-  const e = T.entries?.[T.pick], n = e ? servoName(e.servo) : '', weak = e?.result?.copies, near = e ? pulled(T.lanes?.[T.pick]) : null
+  const e = T.entries?.[T.pick], n = e ? servoName(e.servo) : '', lift = e?.result?.must_lift, near = e ? pulled(T.lanes?.[T.pick]) : null
   const lines = [near && `It walks with its feet pulled in from ${near[0]} out to about ${near[1]}. Yours has to stand like that too.`, ...(e?.result?.problems || []).slice(0, 3).map(plain),
-    weak && (weak.works_down_to ? `Cheap or fake ${n} may have as little as ${pct(weak.works_down_to)} of the strength we count, and it still walks here.` : `With cheap or fake ${n} of 45 to 60% of the strength it does not walk. Test one before you buy more.`)]
+    lift?.length && `Needs servos that lift at least ${lift.map(x => `${x.grams} g at ${x.arm} cm`).join(' and ')}: test one first. We count ${lift.map(x => `${x.counted} g`).join(' and ')} for ${n}.`]
   $('raceSays').replaceChildren(...lines.filter(Boolean).map(t => el('span', t)), 'Measured in changed worlds: slippery floors, other weights, weak motors, loose gears.')
 }
 /** On the first page the feet stay where the visitor has them. Where a robot walks the engine may pull them in, and whoever builds it has to know that. -> [as drawn, as it walks] or null */
@@ -1452,7 +1452,10 @@ $('again').onclick = () => { S.sent = false; $('toRace').hidden = true; teach() 
 const file = () => String(S.robot.name || 'robot').normalize('NFKD').replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40).toLowerCase() || 'robot'
 function save(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'text/plain'})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000) }
 $('file').onclick = () => { save(file() + '.json', pretty(S.robot) + '\n'); $('takeSays').textContent = 'Saved. The command line tool reads this file: itwalks walk ' + file() + '.json' }
-$('sketch').onclick = async () => { save(file() + '.ino', await engine.sketch(S.robot, S.gait)); $('takeSays').textContent = 'Saved. Before the first run, hold the robot in the air and check that every joint stands as drawn and turns the right way.' }
+$('sketch').onclick = async () => {
+  try { save(file() + '.ino', await engine.sketch(S.robot, S.gait)) } catch (e) { if (e.name !== 'Problem') throw e; $('takeSays').textContent = cap(e.message) + '.'; return }
+  $('takeSays').textContent = 'Saved. Before the first run, hold the robot in the air and check that every joint stands as drawn and turns the right way.'
+}
 /** The robot goes into the address, so that reloading the page does not lose it. */
 let own_ = ''
 async function address() { try { const h = await toHash(S.robot, S.gait); if (S.mode === 'result') { own_ = h; history.replaceState(null, '', h) } } catch (e) { console.warn(e) } }

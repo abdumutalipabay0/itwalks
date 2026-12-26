@@ -2,7 +2,7 @@
 
 Everything here is simulation. Laptop with an Apple M6 (12 cores), no GPU.
 
-[Seven robots by fresh agents](#seven-robots-by-fresh-agents) · [version 0.2](#our-robots-with-version-02) · [version 0.1](#eight-robots-three-runs-each-version-01) · [48 robots by Claude](#design-test-48-robots-half-of-them-with-itwalks) · [advice](#advice-test-12-questions-from-robot-forums) · [the exam and its rules](EXAM.md)
+[Seven robots by fresh agents](#seven-robots-by-fresh-agents) · [the nearest yes](#the-nearest-yes) · [version 0.2](#our-robots-with-version-02) · [version 0.1](#eight-robots-three-runs-each-version-01) · [48 robots by Claude](#design-test-48-robots-half-of-them-with-itwalks) · [advice](#advice-test-12-questions-from-robot-forums) · [which legs can turn](#which-legs-can-turn) · [the exam and its rules](EXAM.md)
 
 ## Seven robots by fresh agents
 
@@ -25,6 +25,17 @@ So we gave each robot the exam with other seeds, 1 to 3, the dog 1 to 10. On fla
 
 **These are not the numbers that the agents saw.** The exam changed after they had finished ([EXAM.md](EXAM.md), log of changes, number 16), and we gave it to all seven again. The battery now also counts on the bumps: the dinosaur went from 38 to 34 and lost its WALKS.
 With an almost empty battery, servos that perhaps switch off now count as weak, not as off: the dog went from 93 to 99 of 100 worlds, and from 909 to 992 of 1,000. That rule is kinder than the old one, and we have not measured which is right.
+
+## The nearest yes
+
+26 December 2026, before 0.3. When the servos cannot hold a body, `walk` and `check` name the nearest change that would do, by the sum of standing. Does it then walk? We made eight bodies too heavy for their servos (dogs, spiders, a hexapod, the crab and the turtle of the gallery; not the eight with which the reserve was chosen) and ran every command that the tool printed, one search each with 2,000 tries.
+
+| what the tool said | changes | WALKS | WALKS, WITH PROBLEMS | DOES NOT WALK |
+|---|---|---|---|---|
+| it holds | 14 | 14 | 0 | 0 |
+| it holds, "at the edge" | 10 | 3 | 6 | 1 |
+
+All in simulation. How the reserve was found: [EXAM.md](EXAM.md), log of changes, number 25.
 
 ## Our robots with version 0.2
 
@@ -77,6 +88,53 @@ A run counts in walks, not seconds. Alone on the laptop, `walk dog` took 18 s, `
 With several benchmarks side by side, runs took 35 s to 5 min.
 
 `walk` gives a robot that does not walk two longer tries, and one that walks with problems one more try. The benchmark does the same.
+
+## Which legs can turn
+
+26 December 2026. Three robots that agents drew, the cat, the crab and a dog with a lamp, did not learn to turn. We asked whether the body decides that, or the way we teach it. Both do.
+
+**The body.** One drawing, 16 x 7 cm, MG90S, the feet 10 cm or 5.5 cm from the middle. Only the axes of the joints differ, and with 12 servos there are four more. Two walks each, learned from scratch with the first two seeds:
+
+| joints of a leg, hip first | servos | feet | forward, m/s | turns on the spot, deg/s | in a curve | sideways, m/s | verdicts |
+|---|---|---|---|---|---|---|---|
+| pitch, pitch | 8 | 10 | 0.20, 0.21 | 37, 37 (before: 7, 0) | 5, 7 | 0 | WALKS |
+| pitch, pitch | 8 | 5.5 | 0.20, 0.11 | 15, 31 (before: 0, 0) | 0, 4 | 0 | WALKS |
+| yaw, roll | 8 | 10 | 0.14, 0.14 | 53, 41 | 25, 19 | 0.03, 0.08 | WALKS |
+| yaw, roll | 8 | 5.5 | 0.08, 0.08 | 37, 62 | 17, 22 | 0.05, 0.05 | WALKS |
+| roll, pitch | 8 | 10 | 0.11, 0.10 | 67, 54 | 26, 29 | 0.06, 0.07 | WITH PROBLEMS: hot while standing, cannot get up |
+| roll, pitch | 8 | 5.5 | 0.08, 0.07 | 66, 50 | 24, 25 | 0.06, 0.05 | WALKS |
+| roll, pitch, pitch | 12 | 10 | 0.10, 0.09 | 48, 70 | 24, 28 | 0.06, 0.04 | WITH PROBLEMS: hot while standing |
+| roll, pitch, pitch | 12 | 5.5 | 0.13, 0.13 | 89, 62 | 40, 32 | 0.11, 0.08 | WALKS |
+| yaw, roll, roll | 12 | 10 | 0.13, 0.10 | 50, 54 | 17, 22 | 0.03, 0.07 | WITH PROBLEMS: hot while standing |
+| yaw, roll, roll | 12 | 5.5 | 0.09, 0.07 | 40, 38 | 17, 20 | 0, 0.01 | WITH PROBLEMS: legs sink into the trunk |
+
+With 12 servos the wide feet stand 1 to 2 cm closer than drawn, because `walk` pulls them in. So legs whose joints all turn around one sideways axis turn worst, and are the quickest ahead with 8 servos. The robots of the project say the same: turtle (18, 30), spider8 (48, 60), sesame (53, 68), dog (60, 67), spider12 (58, 40),
+hexapod12 (77, 32) and the built-in crab (33, 42) all turned, with the steering of 0.2 already.
+
+**The teaching.** In 0.2 a turn was the walk plus a change that flips in the mirror. On such legs the feet then push against each other and skid, the servos get hot, and standing still scores more. A search with every freedom, for turning only, found 16 and 30 degrees a second for the first walk of the cat and 61 for the lamp dog, with no servo above 40%.
+For the kitchen crab it found 2: that body cannot do it, its feet stand 15 cm apart along its way and 8 cm across it. So since 0.3 such robots learn the step on the spot and the turn together, unless their feet stand much closer together across the way than along it: 0.5 times for four legs, 0.65 times for more.
+A turn that makes the robot fall when commands change is thrown away. The same walks, taught both ways with the same seeds; four walks per robot, seeds 0 to 3:
+
+| robot | turns on the spot, deg/s, before | now | in a curve, now | back, m/s, before | now |
+|---|---|---|---|---|---|
+| the body above, feet 10 cm | 7, 0, 14, 6 | **37, 37, 33, 32** | 5, 7, 6, 2 | 0.17, 0.15, 0.17, 0.18 | 0.14, 0.17, 0.18, 0.17 |
+| the body above, feet 5.5 cm | 0, 0, 0, 0 | **15, 31, 26, 15** | 0, 4, 2, 2 | 0.10, 0.11, 0.04, 0.16 | 0.15, 0.11, 0.10, 0.06 |
+| dog with a lamp | 6, 0, 0, 0 | **32, 0, 33, 18** | 9, 0, 5, 10 | 0.14, 0.17, 0.21, 0.15 | 0.18, 0.14, 0.20, 0.16 |
+| pup, the example of the skill | 0, 0, 0, 6 | **6, 20, 19, 32** | 2, 5, 3, 7 | 0.04, 0.04, 0.07, 0.09 | 0.07, 0.05, 0.04, 0.07 |
+| the body of the cat, new walks | 0, 0, 0, 0 | **9, 14, 13, 0** | 0, 1, 1, 0 | 0.09, 0.07, 0.08, 0.02 | 0.05, 0.09, 0.07, 0.04 |
+| dog8 | 0, 0, 0, 0 | **7, 0, 5, 11** | 1, 0, 1, 0 | 0.14, 0.20, 0.19, 0.09 | 0.06, 0.24, 0.06, 0.11 |
+
+- **21 of 24 walks turn now, 5 did before.** With 8 degrees a second or more: 18, before 1. We developed the search on seeds 0 and 1. On seeds 2 and 3, which only helped to set the rule for throwing a turn away, it is 11 of 12, before 3.
+- The walk ahead is the same one before and after. Going back became slower in 11 walks, by up to 0.13 m/s, and faster in 13, by up to 0.06. The dog, the spider8 and the crab (seeds 0 and 1) steer exactly as before.
+- 1,528 of 1,536 rides with random commands ended upright. In the test with stop, go and turn at least 38 of 40 stayed up.
+- **It takes longer.** Learning to steer took 65 to 206 seconds here, before 35 to 61.
+- **It is partly luck.** Three walks did not learn it, and another number of threads or another `--seed` can change the answer. The walk that the cat of the front page has failed with an earlier version of this search; with this one it learned 9 degrees a second, in one try.
+- **Long bodies turn worse.** The body above with its feet 11 cm apart across the way and 18 cm along it turned 10, 17, 20 and 18 degrees a second (seeds 0 to 3), with 20 cm along it 7, 9 and 0. With 24 cm the search found nothing in two walks, so now it is not tried there. A larger body, 20 cm across and 30 cm along, did not learn it in two walks either.
+- In a curve such robots hardly turn: stop, turn, walk on. The output says so when it is less than 2 degrees a second.
+- **The floor decides.** Such robots turn by slipping. With a friction of 0.5 these 21 walks turned 8 to 48 degrees a second on the spot, with 1.2 only 1 to 41: in the median 40% as fast, and three of them slower than 4. Twelve walks of six robots whose feet can move sideways kept 63 to 99%, in the median 90%.
+  "Drive it" in the 3D page has a softer floor and tight gears. There the 21 turned in the median 1.6 times as fast as the report says, the other twelve 1.1 times.
+
+Repeat it: `python validation/turning.py out.json --seeds 0 1 --robots same/legs-down same/legs-out+narrow dog8 gallery/cat`, and `--floors` for the last point. `turning.json` has all runs. The lamp dog is not in the repository.
 
 ## Design test: 48 robots, half of them with itwalks
 

@@ -468,9 +468,76 @@ class Commands(unittest.TestCase):
             Path(t, "own/controller.py").write_text("mine")
             self.assertEqual(run("walk", xml, "--servo", "MG90S", "-o", f"{t}/own")[0], 2)
             self.assertEqual([x.name for x in Path(t, "own").iterdir()], ["controller.py"])
-            w.not_over(Path(t, "new"), xml)
+            w.not_over(Path(t, "new"), "walk", w.WALKED, xml)
             Path(t, "own/states.npz").write_text("")                                  # a second `walk` into its own folder
-            w.not_over(Path(t, "own"), xml)
+            w.not_over(Path(t, "own"), "walk", w.WALKED, xml)
+            ino = Path(t, "sketch/arduino/dog8/dog8.ino")                               # deeper down too
+            ino.parent.mkdir(parents=True)
+            ino.write_text("mine")
+            code, _, err = run("walk", "dog8", "-o", f"{t}/sketch")
+            self.assertEqual((code, ino.read_text()), (2, "mine"))
+            self.assertIn("there is arduino/dog8/dog8.ino in it", err)
+
+    def test_no_command_writes_over_somebody(self):
+        """result.json, robot.html, robot.png and walk.mp4 of somebody, in the folder or under the name that he gives."""
+        with tempfile.TemporaryDirectory() as t:
+            xml, py = files(t, anyrobot.OWN_CLOCK)
+            own = {n: Path(t, "own", n) for n in ("result.json", "robot.html", "robot.png", "walk.mp4", "walk.gif", "list.json", "page.html", "photo.jpg")}
+            Path(t, "own").mkdir()
+            for n, f in own.items():
+                f.write_text('{"mine": 1}' if n == "result.json" else '[{"servo": "mine"}]' if n == "list.json" else "<title>About itwalks</title>" if n.endswith("html") else "mine")
+            was = {f: f.read_bytes() for f in own.values()}
+            o, exam = f"{t}/own", ("exam", xml, py, "--servo", "MG90S")
+            for args, name in (((*exam, "-o", o), "robot.html, result.json, walk.mp4, walk.gif"), ((*exam, "-o", f"{o}/result.json"), "result.json"), ((*exam, "-o", f"{o}/list.json"), "list.json"),
+                               (("walk", "dog8", "-o", o), "robot.html, result.json, walk.mp4, walk.gif"), (("check", xml, "--servo", "MG90S", "-o", f"{o}/robot.png"), "robot.png"), (("check", "dog8", "-o", f"{o}/photo.jpg"), "photo.jpg"),
+                               (("motors", "dog8", "--servos", "MG90S", "-o", f"{o}/list.json"), "list.json"), (("race", t, "-o", f"{o}/page.html"), "page.html")):
+                with self.subTest(args[0] + " " + args[-1][len(t):]):
+                    with unittest.mock.patch.object(w, "evaluate", side_effect=AssertionError("it began to compute")), unittest.mock.patch.object(w, "practise", side_effect=AssertionError("it began to compute")):
+                        code, _, err = run(*args)
+                    self.assertEqual(code, 2)
+                    self.assertIn(name, err)
+                    self.assertRegex(err, r"Name (a new folder|another file), like -o \S+")                       # the way out
+                    self.assertFalse(Path(err.rsplit(" -o ", 1)[1].strip()).exists())
+                    self.assertEqual({f: f.read_bytes() for f in own.values()}, was)
+            self.assertEqual(len(list(Path(t, "own").iterdir())), len(own))
+            code, _, err = run("race", t, "-o", o)
+            self.assertEqual((code, "that is a folder" in err), (2, True))
+            code, _, err = run("walk", "dog8", "-o", py)
+            self.assertEqual((code, "that is a file" in err), (2, True))
+            self.assertEqual({f: f.read_bytes() for f in own.values()}, was)
+
+    def test_what_itwalks_wrote_it_writes_again(self):
+        with tempfile.TemporaryDirectory() as t:
+            xml, py = files(t, anyrobot.OWN_CLOCK)
+            exam = ("exam", xml, py, "--servo", "MG996R", "--threads", "2", "-o")
+            with small():
+                for _ in range(2):
+                    for out in ("left", "left/result.json", "x.json"):
+                        self.assertIn(run(*exam, f"{t}/{out}")[0], (0, 1), out)
+            self.assertEqual({x.name for x in Path(t, "left").iterdir()} - {"walk.mp4", "walk.gif"}, {"robot.html", "result.json"})
+            film = Path(t, "left/walk.mp4")
+            film.write_text("any film")
+            self.assertTrue(w.ours(film))                                             # a film cannot show whose it is; it lies beside our page
+            Path(t, "left/controller.py").write_text("mine")                          # but what `exam` never writes is not ours because `exam` was here
+            self.assertEqual(run("walk", xml, "--servo", "MG90S", "-o", f"{t}/left")[0], 2)
+            for kind in ("png", "jpg", "webp") * (not w.NO_GRAPHICS):
+                for _ in range(2):
+                    self.assertEqual(run("check", "dog8", "-o", f"{t}/c.{kind}")[0], 0, kind)
+                self.assertTrue(w.ours(Path(t, f"c.{kind}")))
+            rows = Path(t, "m.json")
+            rows.write_text(json.dumps([dict(servo="MG90S", mass=1, speed=1, hottest=.1, walked=99, verdict="WALKS", problems=[])]))
+            self.assertTrue(w.ours(rows))
+            rows.write_text("")                                                       # `mktemp`
+            self.assertTrue(w.ours(rows))
+            for text in ("{", "[]", "[1]", "3", "[" * 100000):
+                rows.write_text(text)
+                self.assertFalse(w.ours(rows), text[:9])
+            w.one_file("/dev/null" if os.path.exists("/dev/null") else "NUL", "motors")
+            gait = Path(t, "walked/gait.json")                                        # minutes of search: `exam` does not take it for numbers of its own
+            gait.parent.mkdir()
+            for n in ("states.npz", "gait.json"):
+                Path(t, "walked", n).write_text('{"freq": 1}')
+            self.assertEqual(run(*exam, str(gait))[0], 2)
 
     def test_no_traceback_and_no_old_film(self):
         with tempfile.TemporaryDirectory() as t:

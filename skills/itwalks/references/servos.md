@@ -18,9 +18,9 @@ they gave 50 to 116% of what their sellers say, the middle one 74%. Most tests a
 <!-- servos.json, written by web/make_servos.py: do not edit here -->
 | Servo | At | Listed, kg cm | We use, kg cm (N m) | Basis | Speed, rad/s | Stall current | Weight |
 |---|---|---|---|---|---|---|---|
-| SG90 | 5 V | 1.8 | 1.3 (0.124) | measured, 2 copies | 8.7 | 0.6 A | 9 g |
+| SG90 | 5 V | 1.8 | 1.3 (0.124) | measured: 0.8 (1 copy), 1.7 (a shop) | 8.7 | 0.6 A | 9 g |
 | ES08MA-II | 4.8 V | 1.5 | 1.5 (0.148) | listed only | 8.7 | estimate | 12 g |
-| MG90S | 5 V | 1.8 | 1.2 (0.118) | measured, 22 copies | 10.5 | 0.7 A | 13.4 g |
+| MG90S | 5 V | 1.8 | 1.2 (0.118) | measured: 0.5 (20 copies from one shop, 2012), 1.2 (1 copy, 1.0 to 1.5 kg cm), 1.7 (a shop) | 10.5 | 0.7 A | 13.4 g |
 | MG92B | 5 V | 3.1 | 3.1 (0.304) | listed only | 8.1 | estimate | 13.8 g |
 | MG90D | 4.8 V | 2.1 | 2.1 (0.206) | listed only | 10.5 | 0.7 A | 13 g |
 | SG92R | 5 V | 2.5 | 2.5 (0.244) | measured, 1 copy | 10.5 | 0.65 A | 9 g |
@@ -37,29 +37,29 @@ they gave 50 to 116% of what their sellers say, the middle one 74%. Most tests a
 | HS-485HB | 6 V | 6.0 | 6.0 (0.588) | listed only | 5.82 | 1.2 A | 45 g |
 | HS-645MG | 6 V | 9.6 | 9.6 (0.941) | listed only | 5.24 | 2.5 A | 55.2 g |
 | HS-5645MG | 6 V | 12.1 | 12.1 (1.187) | listed only | 5.82 | 2.4 A | 60 g |
-| MG995 | 6 V | 11.0 | 9.8 (0.96) | measured, 3 copies | 7 | 2 A | 55 g |
-| MG996R | 6 V | 11.0 | 9.8 (0.96) | measured on a similar one | 7 | 2 A | 55 g |
-| MG946R | 6 V | 13.0 | 9.8 (0.96) | measured on a similar one | 6.2 | 2 A | 55 g |
+| MG995 | 6 V | 11.0 | 9.8 (0.96) | measured: 8.3 (1 copy), 9.8 (1 copy), 10.1 (1 copy) | 7 | 2 A | 55 g |
+| MG996R | 6 V | 11.0 | 9.8 (0.96) | measured on a similar one: 8.3 (1 copy), 9.8 (1 copy), 10.1 (1 copy) | 7 | 2 A | 55 g |
+| MG946R | 6 V | 13.0 | 9.8 (0.96) | measured on a similar one: 8.3 (1 copy), 9.8 (1 copy), 10.1 (1 copy) | 6.2 | 2 A | 55 g |
 | MG958 | 6.6 V | 20.0 | 18.0 (1.77) | measured, 1 copy | 7 | 5 A | 65 g |
 | RDS3115 | 6.8 V | 17.0 | 13.4 (1.31) | our estimate | 7.5 | 2.9 A | 60 g |
-| DS3218 | 6.8 V | 21.5 | 17.0 (1.67) | measured, 2 copies | 7.5 | 3 A | 60 g |
+| DS3218 | 6.8 V | 21.5 | 17.0 (1.67) | measured: 15.4 (1 copy), 18.7 (1 copy) | 7.5 | 3 A | 60 g |
 | DS3218 PRO | 6.8 V | 23.5 | 13.9 (1.36) | our estimate | 10.5 | 3.4 A | 60 g |
 | RDS3218 | 6.8 V | 25.0 | 19.8 (1.94) | our estimate | 6.2 | 2.9 A | 60 g |
 | DS3225 | 6.8 V | 28.0 | 19.9 (1.95) | measured, 1 copy | 7.5 | 3.5 A | 60 g |
 | RDS3225 | 6.8 V | 34.5 | 23.5 (2.3) | our estimate | 6.2 | 3.4 A | 60 g |
 | DS3225SG | 7.4 V | 25.5 | 22.9 (2.25) | measured, 1 copy | 11.6 | 1.6 A, we count 4.1 | 60 g |
 | DS3230 PRO | 6.8 V | 38.0 | 16.7 (1.64) | our estimate | 11.6 | 4.6 A | 60 g |
-| DS3235 | 7.4 V | 35.0 | 22.8 (2.24) | measured, 2 copies | 7.6 | 2.84 A | 60 g |
+| DS3235 | 7.4 V | 35.0 | 22.8 (2.24) | measured: 20.7 (1 copy, type not named), 24.9 (1 copy) | 7.6 | 2.84 A | 60 g |
 | DS3240 | 6.8 V | 45.0 | 31.6 (3.1) | our estimate | 6.2 | 4.6 A | 60 g |
 | DS5160 | 7.4 V | 65.0 | 42.0 (4.12) | our estimate | 7 | 6.4 A | 158 g |
 | DS5180 | 7.4 V | 98.0 | 58.8 (5.77) | our estimate | 5 | 6.4 A | 158 g |
-| PDI-6221MG | 6 V | 20.3 | 12.3 (1.21) | measured, 2 copies | 6.5 | 3.2 A | 62 g |
+| PDI-6221MG | 6 V | 20.3 | 12.3 (1.21) | measured: 11.9 (1 copy), 12.8 (1 copy) | 6.5 | 3.2 A | 62 g |
 | PDI-HV5523MG | 7.4 V | 21.4 | 12.6 (1.24) | our estimate | 6.2 | 3 A | 55.6 g |
 | CLS6336HV | 7.4 V | 35.6 | 29.5 (2.89) | measured on a similar one | 9.5 | estimate | 63 g |
 | LD-20MG | 7 V | 20.0 | 18.9 (1.853) | measured, 1 copy | 5.24 | 2.5 A | 68 g |
 | LD-220MG | 7.4 V | 20.0 | 18.9 (1.853) | measured on a similar one | 6.54 | 2.7 A | 68 g |
 | LD-27MG | 7.4 V | 20.0 | 19.4 (1.9) | measured, 1 copy | 6.5 | 2.7 A | 68 g |
-| LF-20MG | 6.6 V | 20.0 | 21.7 (2.13) | measured, 3 copies | 6.5 | 3.5 A | 60 g |
+| LF-20MG | 6.6 V | 20.0 | 21.7 (2.13) | measured: 21.3 (1 copy), 22.1 (1 LW-20MG) | 6.5 | 3.5 A | 60 g |
 | TD-8120MG | 7.2 V | 22.8 | 22.8 (2.24) | listed only | 7.5 | 3.4 A | 56 g |
 | EZ-Robot HDD | 7.4 V | 19.0 | 19.0 (1.863) | listed only | 4.76 | 3 A | 70 g |
 | STS3215 | 7.4 V | 19.5 | 19.5 (1.91) | listed only | 5.5 | 2.5 A | 55 g |
@@ -76,7 +76,7 @@ they gave 50 to 116% of what their sellers say, the middle one 74%. Most tests a
 | HTS-30HS | 12 V | 30.0 | 30.0 (2.942) | listed only | 10.5 | 3.2 A | 64 g |
 | XL330-M288 | 5 V | 5.3 | 5.3 (0.52) | listed only | 10.8 | 1.47 A | 18 g |
 | XL430-W250 | 12 V | 15.3 | 15.3 (1.5); lifts 9.7 (0.95) | measured on a similar one | 6.4 | 1.4 A | 57.2 g |
-| AX-12A | 12 V | 15.3 | 15.3 (1.5); lifts 7.6 (0.75) | measured, 2 copies | 6.2 | 1.5 A | 54.6 g |
+| AX-12A | 12 V | 15.3 | 15.3 (1.5); lifts 7.6 (0.75) | measured: 6.7 (a shop), 8.5 (a university, AX-12+) | 6.2 | 1.5 A | 54.6 g |
 | AX-18A | 12 V | 18.4 | 18.4 (1.8); lifts 9.7 (0.95) | measured, 1 copy | 10.2 | 2.2 A | 55.9 g |
 | XL-320 | 7.4 V | 4.0 | 4.0 (0.39) | listed only | 11.9 | 1.1 A | 16.7 g |
 | XC330-M288 | 5 V | 9.5 | 9.5 (0.93); lifts 6.9 (0.68) | listed only | 8.5 | 1.8 A, we count 1.9 | 23 g |
@@ -112,7 +112,7 @@ No independent test found. One shop lists 1.6 and 2.0 kg cm, another 1.5 and 1.8
 
 ### MG90S
 
-Three tests disagree: 20 copies from one shop gave 0.5 kg cm, one of a student team about 1.2, a shop's own 1.7. We count the middle one. Many are copies of the real one: test yours before you buy more. The MG90 without S is a little slower; 20 of those gave 1.2 as well.
+Three tests disagree: of 20 copies from one shop in 2012 two thirds lifted 0.5 kg cm and the others less, one of a student team lifted about 1.2, a shop's own 1.7. We count the middle one. Many are copies of the real one: test yours before you buy more. The MG90 without S is a little slower; 20 of those gave 1.2 as well.
 
 - torque, measured, volts: **measured**, [source](https://habr.com/ru/articles/149038/). 20 copies from one shop in 2012, water on a 6 cm arm at 5 V: two thirds lifted 90 ml, 0.54 kg cm, the others less. 20 MG90 without S lifted about 1.2 of their listed 2.2 kg cm.
 - torque, measured: **measured**, [source](https://www.arxterra.com/servo-test/). One of a student team stalled with 148 g and 0.45 A. The arm is 7 cm in one sentence and 10 cm in another: 1.0 to 1.5 kg cm. We count 1.2.
@@ -710,7 +710,8 @@ In a [test by Dewesoft](https://dewesoft.com/blog/servo-motor-comparison-accurac
   different motors under one name.
 - DS3218 and stronger are sold with 180 and with 270 degrees of travel under the same name: check it, and set `US_PER_RAD` in the sketch.
 
-The verdict of itwalks weakens motors to 70% at most. A separate line, "With cheap copies", tries 45 to 60% and does not change the verdict. To know what yours give, use `--servo-test`.
+The verdict of itwalks weakens motors to 70% at most. A separate line, "With cheap copies", tries 45 to 60% and does not change the verdict. The line under the verdict says how much a servo must lift for this
+one robot. To know what yours give, hang a weight on one, then use `--servo-test`.
 
 ## Not in the table
 

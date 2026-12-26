@@ -1,0 +1,39 @@
+{"name": "bittle", "color": "#f2a03d", "travel": "forward",
+ "about": "Our drawing of the Petoi Bittle X (plastic body, head, 273.5 g) from published numbers. Not made or approved by Petoi. It stands in Petoi's pose `balance`: every leg joint at 30 degrees in Petoi's count.",
+ "wiring": "An assembled Bittle has its horns elsewhere than a new robot of ours: the front shoulders would jump 85 degrees. It keeps Petoi's firmware, and petoi.py writes the walk for that",
+ "servo": {"name": "Petoi P1S", "torque": 0.294, "speed": 15, "mass": 0.0107, "size": [0.030, 0.024, 0.012], "volts": 7.4, "volts_max": 8.4, "amps": 1.5, "idle": [0.2, 0.2], "basis": "listed"},
+ "body": [
+  {"about": "frame and board", "shape": "box", "at": [0, 0, 0.003], "size": [0.086, 0.060, 0.008], "mass": 0.064},
+  {"about": "cover", "shape": "box", "at": [0, 0, 0.0155], "size": [0.074, 0.070, 0.017], "mass": 0.013, "color": "#26282e"},
+  {"about": "battery, 55 g: height and place read off the picture in Petoi's own app", "shape": "box", "at": [0.003, 0, -0.0055], "size": [0.090, 0.040, 0.015], "mass": 0.055, "color": "#26282e"},
+  {"about": "shoulder arms", "shape": "box", "from": [0.032, 0.033, 0.010], "to": [0.0565, 0.033, -0.001], "width": 0.016, "radius": 0.0125, "mass": 0, "ghost": true},
+  {"shape": "box", "from": [0.032, -0.033, 0.010], "to": [0.0565, -0.033, -0.001], "width": 0.016, "radius": 0.0125, "mass": 0, "ghost": true},
+  {"shape": "box", "from": [-0.032, 0.033, 0.010], "to": [-0.0565, 0.033, -0.001], "width": 0.016, "radius": 0.0125, "mass": 0, "ghost": true},
+  {"shape": "box", "from": [-0.032, -0.033, 0.010], "to": [-0.0565, -0.033, -0.001], "width": 0.016, "radius": 0.0125, "mass": 0, "ghost": true},
+  {"about": "servo of the neck: it does not walk", "shape": "box", "at": [0.054, 0, 0.018], "size": [0.018, 0.024, 0.022], "rotate": [0, -30, 0], "mass": 0.0107, "color": "#26282e"},
+  {"about": "head", "shape": "ellipsoid", "at": [0.066, 0, 0.036], "size": [0.044, 0.034, 0.038], "mass": 0.005},
+  {"about": "muzzle", "shape": "capsule", "from": [0.072, 0, 0.033], "to": [0.095, 0, 0.030], "radius": 0.0085, "mass": 0.003},
+  {"about": "nose", "shape": "sphere", "at": [0.1025, 0, 0.0325], "radius": 0.003, "mass": 0, "ghost": true, "color": "#26282e"},
+  {"about": "ears", "shape": "ellipsoid", "at": [0.057, 0.0115, 0.053], "size": [0.014, 0.007, 0.036], "rotate": [0, -15, 0], "mass": 0, "ghost": true},
+  {"shape": "ellipsoid", "at": [0.057, -0.0115, 0.053], "size": [0.014, 0.007, 0.036], "rotate": [0, -15, 0], "mass": 0, "ghost": true},
+  {"about": "eyes", "shape": "sphere", "at": [0.081, 0.0108, 0.041], "radius": 0.0028, "mass": 0, "ghost": true, "color": "#ffffff"},
+  {"shape": "sphere", "at": [0.081, -0.0108, 0.041], "radius": 0.0028, "mass": 0, "ghost": true, "color": "#ffffff"},
+  {"about": "tail", "shape": "capsule", "from": [-0.036, 0, 0.014], "to": [-0.062, 0, 0.022], "radius": 0.003, "mass": 0, "ghost": true, "color": "#26282e"},
+  {"shape": "capsule", "from": [-0.062, 0, 0.022], "to": [-0.082, 0, 0.044], "radius": 0.002, "mass": 0, "ghost": true, "color": "#26282e"}
+ ],
+ "limbs": [
+  {"name": "fore", "mirror": true, "at": [0.0525, 0.033, 0], "links": [
+   {"axis": "pitch", "to": [-0.023, 0, -0.0398], "range": [-60, 50], "radius": 0.0015, "mass": 0.0002, "color": "#26282e", "extra": [
+     {"about": "upper leg", "shape": "box", "from": [0, 0.0165, 0], "to": [-0.023, 0.0165, -0.0398], "width": 0.013, "radius": 0.0045, "mass": 0.0046},
+     {"shape": "cylinder", "from": [0, 0.0115, 0], "to": [0, 0.0215, 0], "radius": 0.008, "mass": 0.0006},
+     {"shape": "cylinder", "from": [-0.023, 0.0115, -0.0398], "to": [-0.023, 0.0215, -0.0398], "radius": 0.008, "mass": 0.0006, "color": "#26282e"}]},
+   {"axis": "pitch", "to": [0.025, 0, -0.0433], "range": [-60, 60], "radius": 0.0035, "mass": 0.0028, "color": "#26282e",
+    "foot": {"shape": "cylinder", "from": [0.025, -0.0025, -0.0433], "to": [0.025, 0.0025, -0.0433], "radius": 0.006, "mass": 0.0005, "color": "#3a3d45"}}]},
+  {"name": "hind", "mirror": true, "at": [-0.0525, 0.033, 0], "links": [
+   {"axis": "pitch", "to": [-0.023, 0, -0.0398], "range": [-60, 60], "radius": 0.0015, "mass": 0.0002, "color": "#26282e", "extra": [
+     {"about": "upper leg", "shape": "box", "from": [0, 0.0165, 0], "to": [-0.023, 0.0165, -0.0398], "width": 0.013, "radius": 0.0045, "mass": 0.0046},
+     {"shape": "cylinder", "from": [0, 0.0115, 0], "to": [0, 0.0215, 0], "radius": 0.008, "mass": 0.0006},
+     {"shape": "cylinder", "from": [-0.023, 0.0115, -0.0398], "to": [-0.023, 0.0215, -0.0398], "radius": 0.008, "mass": 0.0006, "color": "#26282e"}]},
+   {"axis": "pitch", "to": [0.025, 0, -0.0433], "range": [-60, 60], "radius": 0.0035, "mass": 0.0028, "color": "#26282e",
+    "foot": {"shape": "cylinder", "from": [0.025, -0.0025, -0.0433], "to": [0.025, 0.0025, -0.0433], "radius": 0.006, "mass": 0.0005, "color": "#3a3d45"}}]}
+ ]}

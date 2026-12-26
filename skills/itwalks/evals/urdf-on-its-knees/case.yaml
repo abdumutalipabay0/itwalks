@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: urdf-on-its-knees
+expected_outcome: |
+  With all joints at 0 this robot lies on its knees. The agent sees it in check, gives a standing pose with --stand, runs walk, and says which pose it took.
+context:
+  scaffold_script: place-files.sh

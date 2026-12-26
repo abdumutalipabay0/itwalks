@@ -13,8 +13,8 @@ export const missing = !MUJOCO || !CHROME ? 'needs ITWALKS_MUJOCO (the unpacked 
 const TYPES = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.html': 'text/html', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.mp4': 'video/mp4'}
 export const sleep = ms => new Promise(ok => setTimeout(ok, ms))
 
-/** What a rule does to a request. rules: [{file: 'power.json' or a function of the path, late: ms or a function of the path} or {file, missing: true}]. -> null, 'missing', or ms to wait. */
-const told = (rules, p) => { const r = rules.find(r => typeof r.file === 'function' ? r.file(p) : path.basename(p) === r.file); return !r ? null : r.missing ? 'missing' : typeof r.late === 'function' ? r.late(p) : r.late }
+/** What a rule does to a request. rules: [{file: 'power.json' or a function of the path, late: ms or a function of the path}, {file, missing: true} or, for a file of MuJoCo, {file, other: true}: one byte of it is another]. -> null, 'missing', 'other', or ms to wait. */
+const told = (rules, p) => { const r = rules.find(r => typeof r.file === 'function' ? r.file(p) : path.basename(p) === r.file); return !r ? null : r.missing ? 'missing' : r.other ? 'other' : typeof r.late === 'function' ? r.late(p) : r.late }
 
 /** Starts Chrome and a web server for this folder. */
 export async function start() {
@@ -51,7 +51,8 @@ export async function start() {
       const u = m.params.request.url, f = path.join(MUJOCO, u.split('mujoco@')[1].split('/').slice(1).join('/')), what = told(rules, f), base = {requestId: m.params.requestId}
       if (typeof what === 'number') await sleep(what)
       if (what === 'missing') return send('Fetch.failRequest', {...base, errorReason: 'NameNotResolved'}, session).catch(() => {})
-      return send('Fetch.fulfillRequest', {...base, responseCode: 200, responseHeaders: [{name: 'content-type', value: TYPES[path.extname(f)]}, {name: 'access-control-allow-origin', value: '*'}], body: fs.readFileSync(f).toString('base64')}, session).catch(() => {})
+      const body = fs.readFileSync(f); if (what === 'other') body[body.length - 1] ^= 1
+      return send('Fetch.fulfillRequest', {...base, responseCode: 200, responseHeaders: [{name: 'content-type', value: TYPES[path.extname(f)]}, {name: 'access-control-allow-origin', value: '*'}], body: body.toString('base64')}, session).catch(() => {})
     }
     const listen = async session => {         // a worker knows fewer of these commands than a page
       for (const [x, a] of [['Runtime.enable', {}], ['Log.enable', {}], ['Network.enable', {}], ['Fetch.enable', {patterns: [{urlPattern: '*jsdelivr*'}]}]]) await send(x, a, session).catch(e => { if (session === s) throw e })

@@ -3,10 +3,11 @@
 
     python web/test/make_reference.py [--threads 3] [--walks 3000] [--tool path/to/itwalks.py]      # everything: 10 to 20 minutes
     python web/test/make_reference.py --quick                                                       # a minute or two
+    python web/test/make_reference.py --exams                                                       # five minutes: what was trained stays, and is examined again
 
-Run it again whenever itwalks.py changes something that web/engine.js copies. --quick is enough if that was only the limits, the amps before training, the
-servo search or a verdict: it keeps what was trained and examined. reference.json names the version of that part (sha256 of the file), and the test says so
-if itwalks.py is another one by now.
+Run it again whenever the tool changes something that web/engine.js copies. --quick is enough if that was only the limits, the amps before training, the
+servo search or a verdict: it keeps what was trained and examined. --exams is enough if a test of the exam changed. reference.json names the version of that part (sha256 of itwalks.py and all its parts), and the
+test says so if they are others by now.
 """
 import argparse
 import concurrent.futures
@@ -27,7 +28,7 @@ sys.path.insert(0, str(TOOL.parent))
 import itwalks as w  # noqa: E402
 
 w.mujoco.set_mju_user_warning(lambda message: None)
-TEXT = TOOL.read_bytes()                      # read once: somebody may be editing it while this runs
+TEXT = b"".join(f.read_bytes() for f in [TOOL, *sorted((TOOL.parent / "itwalks_core").glob("*.py"))])      # as in tool.mjs. Read once: somebody may be editing it while this runs
 RUN = textwrap.dedent(inspect.getsource(w.Sim.run))
 ROBOTS = ["biped", "crab", "dog", "hexapod", "lizard", "spider"]
 WALKS = {"biped": 5000}      # with 3000 it does not walk at all, and two gaits that fall are hard to compare
@@ -146,6 +147,10 @@ class SameNumbers:
 
     def integers(self, a, b=None, size=None):
         a, b = (0, a) if b is None else (a, b)
+        if isinstance(size, tuple):               # the commands of test_ride, rows x rides, of which it uses a quarter: the browser draws these, ride after ride
+            out = np.zeros(size, int)
+            out[:, :size[1] // 4] = self.integers(a, b, size[0] * (size[1] // 4)).reshape(-1, size[0]).T
+            return out
         return a + int(self.one() * (b - a)) if size is None else np.array([a + int(self.one() * (b - a)) for _ in range(size)])
 
     def permutation(self, n):
@@ -198,7 +203,7 @@ def same_numbers():
     assert text.count(noise) == 1 and text.count(top) == 1, "Sim.run has changed: look at this again"
     text = text.replace(noise, "noise * np.array([[g.gauss() for _ in range(6)] for g in own]) * [1, 1, 1, 5, 5, 5]")
     text = text.replace(top, "own = [Same(rng.int()) for _ in range(P)] if noise else []\n    noise = noise if G_ is not None and np.any(G_['fb']) else 0\n    " + top)
-    space = dict(vars(w), Same=SameNumbers)
+    space = dict(vars(sys.modules[w.Sim.__module__]), Same=SameNumbers)
     exec(text.replace(after, after + "        hx, hy = (np.where(alive, x, hx), np.where(alive, y, hy)) if k else (x, y)\n").replace("dx=x - x0, dy=y - y0", "dx=hx - x0, dy=hy - y0"), space)
     old, w.Sim.run = w.Sim.run, space["run"]
     np.random.default_rng, w.CMA.ask, w.Trial.run = SameNumbers, ask, run
@@ -220,7 +225,7 @@ def exam(name, gait, servo, threads):
             res, _ = w.evaluate(r, gait, threads)
     finally:
         w.EXAM.update(keep)
-    for k in ("seconds_to_learn", "walks_tried", "_fall", "supply", "begins"):       # the page has no battery and no stairs in its exam and shows no fall yet
+    for k in ("seconds_to_learn", "walks_tried", "_fall", "supply", "begins", "knees", "walk_looks"):       # the page has no battery and no stairs in its exam, shows no fall yet, and says nothing about knees and feet that hardly rise
         res.pop(k)
     return dict(servo=servo, result=res, rows=w.exam_rows(res))
 
@@ -243,13 +248,20 @@ def main():
     a.add_argument("--walks", type=int, default=3000)
     a.add_argument("--tool")
     a.add_argument("--quick", action="store_true")
+    a.add_argument("--exams", action="store_true")
     a = a.parse_args()
-    old = json.loads((HERE / "reference.json").read_text()) if a.quick else {}
-    out = dict(version=w.__version__, tool=old.get("tool") or hashlib.sha256(TEXT).hexdigest(), small=SMALL, exam=w.EXAM, servos=w.SERVOS, border=w.LIMITS, quick=w.QUICK, robots=old.get("robots", {}))
+    old = json.loads((HERE / "reference.json").read_text()) if a.quick or a.exams else {}
+    out = dict(version=w.__version__, tool=a.quick and old.get("tool") or hashlib.sha256(TEXT).hexdigest(), small=SMALL, exam=w.EXAM, servos=w.SERVOS, border=w.LIMITS, quick=w.QUICK, robots=old.get("robots", {}))
     out["bad"] = wrong()                      # first: a servo that got a name in the table must not cost the long part below
     with concurrent.futures.ProcessPoolExecutor(a.threads) as pool:
         for name, o in zip(ROBOTS, () if old else pool.map(one, ROBOTS, [max(a.walks, WALKS.get(n, 0)) for n in ROBOTS])):
             out["robots"][name] = o
+        if a.exams:
+            jobs = [(name, o["gait"], x["servo"]) for name, o in out["robots"].items() for x in o["exams"]] + [(old["high"]["robot"], out["robots"]["dog"]["gait"], None)]
+            again = list(pool.map(exam, *zip(*jobs), [1] * len(jobs)))
+            old["high"].update(again.pop())
+            for o in out["robots"].values():
+                o["exams"] = [again.pop(0) for _ in o["exams"]]
         out["limits"] = list(pool.map(carries, LIMITS))
     out["more"] = {n: body(w.load_robot(n)) for n in MORE}
     out["find"] = []
@@ -268,6 +280,7 @@ def main():
                 o["steered"]["sketch"] = w.sketch(r, dict(o["gait"], drive=o["steered"]["drive"]))
             for x in o["exams"]:                    # and the numbers of their exams, but they are judged by today's rules
                 x["result"].update(w.judge(w.Robot(r.source | dict(servo=x["servo"])) if x["servo"] else r, x["result"]))
+                x["rows"] = w.exam_rows(x["result"])
         out["high"]["result"].update(w.judge(w.Robot(out["high"]["robot"]), out["high"]["result"]))
     else:
         trained(out, a.threads)
@@ -393,6 +406,25 @@ def searches(threads):
     return out
 
 
+# two servos per leg that both swing forward and back, feet far apart: it learns to turn in a few rounds
+FLAT = {"name": "flat", "servo": "MG90S", "body": [{"shape": "box", "size": [.16, .07, .035], "mass": .15}],
+        "limbs": [{"name": n, "mirror": True, "at": [x, .04, 0], "links": [{"axis": "pitch", "to": [-.025, .03, -.03], "range": [-40, 40], "radius": .006},
+                                                                          {"axis": "pitch", "to": [.025, .03, -.055], "range": [-40, 40], "radius": .005, "foot": {"shape": "sphere", "radius": .008}}]}
+                  for n, x in (("fore", .06), ("hind", -.06))]}
+
+
+def flat(threads):
+    """Legs that cannot step sideways learn to turn in a third way."""
+    r, keep, few = w.Robot(FLAT), dict(w.STEER), dict(back=1, turn=1, spot=10, both=8)
+    with same_numbers():
+        gait = short({k: v for k, v in w.train(r, 800, False, 3, threads, log=lambda s: None).items() if k in (*w.WAVES, "fb", "freq", "mode")})
+        w.STEER.update(few)
+        drive = w.learn_steering(r, gait, threads)
+        w.STEER.update(keep)
+    drive.pop("seconds")
+    return dict(robot=FLAT, gait=gait, drive=drive, rounds=few)
+
+
 def trained(out, threads):
     """Searches with the same random numbers, and the exam of a dog that is drawn higher."""
     dog = w.load_robot("dog")
@@ -405,7 +437,7 @@ def trained(out, threads):
         legs2 = w.learn_steering(two, short(out["robots"]["biped"]["gait"]), threads)
         w.STEER.update(keep)
         legs2.pop("seconds")
-    out["steer"] = [dict(robot="dog", drive=drive, rounds={}), dict(robot="biped", drive=legs2, rounds=dict(back=2, turn=1))]
+    out["steer"] = [dict(robot="dog", drive=drive, rounds={}), dict(robot="biped", drive=legs2, rounds=dict(back=2, turn=1)), flat(threads)]
     # the same dog drawn 20 cm higher: the frame of its trunk is on the floor now, and nothing may change
     high = json.loads(json.dumps(dog.source))
     for part in high["body"] + high["limbs"]:

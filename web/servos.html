@@ -34,7 +34,7 @@ const linked = (x, text) => x?.url ? out(x.url, text) : text
 function row(s, first) {
   const a = amps(s), [tone, tag] = TAG[s.basis], at = `${s.volts} V`, seen = s.measured && sourceOf(s, 'measured')
   const strong = h('td', {class: 'num', 'data-label': 'We count, kg cm'}, h('b', {}, kg(s.lift ?? s.torque)), s.lift && h('small', {}, `${kg(s.torque)} for heat`))
-  const measured = h('td', {class: 'num', 'data-label': 'Measured, kg cm'}, s.measured ? linked(seen, kg(s.measured)) : '-', s.measured && h('small', {}, `${Math.round(s.measured / s.claimed * 100)}% of the listing`), s.measured && h('small', {}, s.copies ? s.copies === 1 ? '1 copy' : `${s.copies} copies` : 'copies not said'))
+  const measured = h('td', {class: 'num', 'data-label': 'Measured, kg cm'}, s.measured ? linked(seen, s.tests ? `${kg(s.tests[0].torque)} to ${kg(s.tests.at(-1).torque)}` : kg(s.measured)) : '-', s.measured && h('small', {}, `${s.tests ? `${s.tests.length} tests, the middle one ` : ''}${Math.round(s.measured / s.claimed * 100)}% of the listing`), s.measured && !s.tests && h('small', {}, s.copies === 1 ? '1 copy' : 'copies not said'))
   const id = 'from-' + s.name, more = h('button', {type: 'button', class: 'srcs', 'aria-expanded': String(open.has(s.name)), 'aria-controls': id, onclick() { open.has(s.name) ? open.delete(s.name) : open.add(s.name); show(); document.getElementById('b-' + s.name)?.focus() }, id: 'b-' + s.name}, open.has(s.name) ? 'Hide sources' : 'All sources')
   const line = h('tr', {class: open.has(s.name) ? 'open' : null},
     h('th', {scope: 'row'}, s.name + ' ', h('span', {class: 'tag ' + tone}, tag), h('small', {}, `At ${at}. ${inKg(s.notes)} `, more)),

@@ -9,7 +9,9 @@ It runs `limits` and the supply check itself, a few seconds, no training. It nam
 **One question at a time.** Run it with what the person already said. Pass on `before` and `dangers`, then the causes, then ask `question.ask`. Put the answer into `question.option` and run it again
 with everything from before. If they cannot tell, add `question.skip`. Stop when `question` is null or a cause is confirmed by its test.
 
-**It asks and weighs, it does not read files.** Before you run it, look at what the person gave you: a sketch, a config, photos. Two cases it knows little about:
+**It asks and weighs, it does not read files.** Before you run it, look at what the person gave you: a sketch, a config, photos. Two cases it knows little about: [there is a sketch](#there-is-a-sketch-read-it-first), and [a leg that does not follow](#a-leg-does-not-follow-or-drags).
+
+Also here: [what goes in](#what-goes-in), [what comes out](#what-comes-out---json), [three examples](#three-examples).
 
 ## There is a sketch: read it first
 

@@ -176,9 +176,10 @@ class Page(Live):
         self.assertEqual(self.state()[0], "w")
 
     def test_stop_goes_before_letters_that_wait(self):
-        self.ask("/k?g&0")                                               # it stands up leg by leg, about a second, and hears nothing meanwhile
+        self.ask("/k?g&0")                                               # it takes some seconds to stand up, and obeys only Servos off meanwhile
         time.sleep(.1)
         n = self.state()[1]
+        self.assertEqual(self.state()[0], "u")
         self.ask(f"/k?wwww&{n}")
         self.ask("/x")
         self.until(lambda: "Standing" in self.ask("/s"))
@@ -198,22 +199,21 @@ class Page(Live):
         time.sleep(.3)
         self.assertEqual(self.state()[0], "s")
 
-    def test_it_is_as_careful_while_it_gets_up_from_the_setup(self):
+    def test_what_is_pressed_while_it_gets_up_does_not_make_it_walk(self):
         def done():
-            self.ask("/k?c&0")
-            self.until(lambda: self.state()[0] == "c")
-            self.ask("/k?x&0")
+            self.ask("/k?o&0")
+            self.ask("/k?g&0")
             time.sleep(.1)
-            self.assertEqual(self.state()[0], "c")                       # it hears nothing until it stands
+            self.assertEqual(self.state()[0], "u")
             return self.state()[1]
         n = done()
         self.ask("/x")
         self.ask(f"/k?w&{n}")                                            # was on its way when STOP came
-        self.until(lambda: self.state()[0] != "c")
+        self.until(lambda: self.state()[0] != "u")
         time.sleep(.2)
         self.assertEqual(self.state()[0], "s")
         self.ask(f"/k?w&{done()}")                                       # a finger on Forward, then the phone is gone
-        self.until(lambda: self.state()[0] != "c")
+        self.until(lambda: self.state()[0] != "u")
         time.sleep(1.7)
         self.assertEqual(self.state()[0], "s")
 
@@ -351,10 +351,21 @@ class Text(Compiled):
             self.assertIn("NOT YET TRIED ON A REAL ESP32", page.read_text(encoding="utf-8"))
             make(t)
             self.assertIn(word, ino.read_text(encoding="utf-8"))          # a second run: the phone still knows it
+            self.assertNotIn(word, page.read_text(encoding="utf-8"))
             make(t, phone=False)
             self.assertFalse(page.exists())
             make(t)
             self.assertNotIn(word, ino.read_text(encoding="utf-8"))       # and every robot has its own
+
+    def test_the_password_stands_in_the_program_and_nowhere_else(self):
+        """What `walk` prints ends up in the log of an agent, in a chat, in a bug report. It says the line, not the word."""
+        with tempfile.TemporaryDirectory() as t:
+            code, out, err = run("walk", "dog8", "--walks", "200", "--once", "--no-steer", "--no-video", "--threads", "2", "--phone", "-o", t)
+            self.assertIn(code, (0, 1), err)
+            ino, line = Path(t, "arduino/dog8/dog8.ino"), re.search(r'opens the WiFi "dog8".* Its password stands in line (\d+) of dog8\.ino\.', out)
+            word = re.search(r'const char WIFI_PASSWORD\[\] = "(.*?)"', ino.read_text(encoding="utf-8").splitlines()[int(line[1]) - 1])[1]
+            self.assertEqual([f.name for f in Path(t).rglob("*") if f.is_file() and word.encode() in f.read_bytes()], ["dog8.ino"])
+            self.assertNotIn(word, out + err)
 
     def test_wires_and_buttons(self):
         r = w.load_robot("spider")

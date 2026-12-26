@@ -3,13 +3,14 @@
 
     python gallery/make.py                       everything again, with the itwalks.py and the viewer.html of this repository
     python gallery/make.py turtle dino           only these; the pictures that show all of them are made again too
-    python gallery/make.py --pages               only the 3D pages and the front page (after a change of viewer.html)
+    python gallery/make.py --pages               only the 3D pages and the front page (after a change of the exam)
+    python gallery/make.py --stored              the same without a new exam: the results that lie in the pages of today, in the viewer.html of today (after a change of viewer.html)
     python gallery/make.py --take NAME robot.xml gait.json     copy a finished robot into gallery/NAME, its meshes packed small
 
 gallery/NAME/ holds robot.json or robot.xml with mesh/, gait.json, and about.json: the message, and what the agent answered. Nothing is learned again.
 The exam runs again; if its verdict is no longer the one in about.json, the script says so and stops, because then the caption is wrong.
 
-It writes web/robots/NAME/: index.html, walk.mp4 and still.webp, both also for a dark page; the list between the two marks in web/index.html,
+It writes web/robots/NAME/: index.html, walk.mp4 and still.webp, both also for a dark page; card.jpg, the picture that a link to it shows; the robots between the marks in web/index.html,
 assets/NAME.webp, assets/robots.webp and web/card.png. Needs mujoco, numpy, pillow and ffmpeg.
 """
 import argparse
@@ -98,13 +99,15 @@ def open_robot(name):
     return about, r, itw.Outside(str(own), r) if own.exists() else json.loads((HERE / name / "gait.json").read_text(encoding="utf-8"))
 
 
-# what a page of the gallery has and a page of `walk` has not: the way back, and the message. In a low window the message makes room for the robot
+SITE, FILES = "https://abdumutalipabay0.github.io/itwalks", "https://github.com/abdumutalipabay0/itwalks/tree/main/gallery"
+# what a page of the gallery has and a page of `walk` has not: the way back, the files of those that we have whole, and the message. In a low window the message makes room for the robot
 ASKED = """<style>#home{display:inline-block;pointer-events:auto;color:var(--dim);font-size:14px;padding:6px 0;margin:-6px 0 6px;text-underline-offset:3px}#home::before{content:"\\2190";display:inline-block;margin-right:6px}#home:hover{color:var(--ink)}
+#files{pointer-events:auto;color:var(--dim);font-size:14px;margin-left:22px;text-underline-offset:3px}#files:hover{color:var(--ink)}
 #asked{margin:0 0 12px;max-width:39ch;line-height:1.42;text-wrap:pretty}@media(max-width:720px){#home{margin-bottom:0}#asked{font-size:14px;margin-bottom:7px;max-width:none}[data-view=build] #asked{display:none}}@media(max-height:720px) and (max-width:720px),(max-height:620px){#asked{display:none}}</style>"""
 
 
-def page(name, about, robot, gait, threads):
-    """The exam and the 3D page. -> states of the walk"""
+def examined(name, about, robot, gait, threads):
+    """The exam and the 3D page as `walk` writes it. -> (states of the walk, the page)"""
     res, states = itw.evaluate(robot, gait, threads, supply=about["power"])
     fall, D = res.pop("_fall", None), res["disturbed"]
     print(f"  {res['verdict']}, {res['distance_10s']:.2f} m in 10 s, {D['walked']} of {D['worlds']} worlds")
@@ -112,15 +115,34 @@ def page(name, about, robot, gait, threads):
         raise SystemExit(f"{name}: about.json says {about['verdict']}, {about['worlds']} of 100. Correct the caption, or find out what changed.")
     with tempfile.TemporaryDirectory() as t:
         left = itw.leave_page(t, robot, states, res, fall, itw.live(robot, gait) if isinstance(gait, dict) else None, video=False)
-        text = Path(left["page"]).read_text(encoding="utf-8")
+        return states, Path(left["page"]).read_text(encoding="utf-8")
+
+
+def stored(name, about):
+    """The 3D page of today with new words and buttons around it. What was measured and simulated is copied as it stands there, nothing is counted again. -> the page"""
+    D = json.loads(re.search(r"^const DATA=(.*);$", (MADE / name / "index.html").read_text(encoding="utf-8"), re.M).group(1))
+    walked, tone = next(v for v, what, _ in D["sheet"]["numbers"] if what == "changed worlds"), {"WALKS": "good", "WALKS, WITH PROBLEMS": "warn", "DOES NOT WALK": "bad"}[about["verdict"]]
+    if (D["sheet"]["tone"], walked) != (tone, f"{about['worlds']} of 100"):
+        raise SystemExit(f"{name}: its page of today says {D['sheet']['verdict']} {walked}, about.json {about['verdict']}, {about['worlds']} of 100. Run the exam: make.py --pages {name}")
+    with tempfile.TemporaryDirectory() as t:
+        itw.write_viewer(Path(t) / "robot.html", D["robots"], D["title"], D["about"], D["size"], D["meshes"], D["ground"], D["sheet"])
+        return (Path(t) / "robot.html").read_text(encoding="utf-8")
+
+
+def page(name, about, text):
+    """What the gallery adds to the page of `walk`: the way back, the files, the message, and what a link to it shows."""
     says = html.escape(about["sentence"], quote=True)
     head = (f'<meta name="description" content="Asked for in one message: {says}"><meta property="og:title" content="{html.escape(about["name"])}, made with itwalks">'
-            f'<meta property="og:description" content="{says}"><meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/card.png">')
+            f'<meta property="og:type" content="website"><meta property="og:url" content="{SITE}/robots/{name}/"><meta property="og:description" content="{says}">'
+            f'<meta property="og:image" content="{SITE}/robots/{name}/card.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+            f'<meta property="og:image:alt" content="{html.escape(about["name"])}, walking in a simulation, and the message it was made from."><meta name="twitter:card" content="summary_large_image">')
     text = text.replace("</title>", "</title>" + head + ASKED, 1)
     a, b = text.index("<h1 id=\"title\">"), text.index("<p id=\"verdict\">")
-    text = f'{text[:a]}<a id="home" href="../../index.html">All robots</a>{text[a:b]}<p id="asked">\u201c{html.escape(about["sentence"])}\u201d</p>{text[b:]}'
+    files = f'<a id="files" href="{FILES}/{name}/folder">Files to build it</a>' if (HERE / name / "folder").exists() else ""
+    if (HERE / name / "controller.py").exists() and '"why":' not in text:      # said when a link asks for #live
+        text = text.replace('"live":null', '"live":null,"why":"This one walks with a program of its own, so it can only be replayed here."', 1)
+    text = f'{text[:a]}<a id="home" href="../../index.html">All robots</a>{files}{text[a:b]}<p id="asked">\u201c{html.escape(about["sentence"])}\u201d</p>{text[b:]}'
     (MADE / name / "index.html").write_text(text, encoding="utf-8")
-    return states
 
 
 def loop(robot, states, freq, seconds=6.0):
@@ -269,25 +291,38 @@ def everybody():
     return [(n, json.loads((HERE / n / "about.json").read_text(encoding="utf-8"))) for n in (HERE / "order.txt").read_text(encoding="utf-8").split()]
 
 
+ARROWS = "".join(f'<button type="button" data-go="{k}" aria-label="{says}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{d}"{more}/></svg></button>' for k, says, d, more in (
+    ("l", "Turn left", "M6.2 7.2A7.5 7.5 0 1 1 5 14.5M5.5 3v5h5", ""), ("f", "Walk forward", "M12 19V5M6 11l6-6 6 6", ""),
+    ("b", "Walk back", "M12 5v14M6 13l6 6 6-6", ""), ("r", "Turn right", "M6.2 7.2A7.5 7.5 0 1 1 5 14.5M5.5 3v5h5", ' transform="matrix(-1 0 0 1 24 0)"')))
+
+
 def front(robots):
-    """The list in web/index.html. The words are those of about.json."""
+    """The robots in web/index.html, the first one beside the headline and live (web/live.js). The words are those of about.json."""
     out = []
     for i, (n, a) in enumerate(robots):
         e = {k: html.escape(str(v)) for k, v in a.items()}
         verdict = {"WALKS": "<b>Walks</b>", "WALKS, WITH PROBLEMS": '<b class="look">Walks, with problems</b>', "DOES NOT WALK": '<b class="no">Does not walk</b>'}[a["verdict"]]
-        out.append(f'''<article{' class="first"' if i == 0 else ""}><a class="stage" href="robots/{n}/index.html" data-film="robots/{n}/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/{n}/still-dark.webp"><img src="robots/{n}/still.webp" width="{W}" height="{H}" alt="{e['name']}, walking in the simulation"{' fetchpriority="high"' if i == 0 else ' loading="lazy"'}></picture><span class="open">Open in 3D</span></a>
+        drives, page = '"live":null' not in (MADE / n / "index.html").read_text(encoding="utf-8"), f"robots/{n}/index.html"
+        to, says = (page, "All its numbers") if i == 0 and drives else (page + "#live", "Drive it") if drives else (page, "Open in 3D")
+        bar = f'''
+<div class="drive" data-robot="{page}"><div><button type="button" class="go">Drive it</button><span class="pad" role="group" aria-label="Steering">{ARROWS}</span><button type="button" class="ball">Throw a ball</button></div>
+<p class="small" role="status">Steer it, pull it, throw balls at it: a physics engine runs in your browser, 1.7 MB.</p></div>''' if i == 0 and drives else ""
+        out.append(f'''<article{' class="first"' if i == 0 else ""}><a class="stage" href="{to}" data-film="robots/{n}/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/{n}/still-dark.webp"><img src="robots/{n}/still.webp" width="{W}" height="{H}" alt="{e['name']}, walking in the simulation"{' fetchpriority="high"' if i == 0 else ' loading="lazy"'}></picture><span class="open">{says}</span></a>{bar}
 <blockquote>{e['sentence']}</blockquote>
 <p class="facts"><span><span>{verdict}, {a['worlds']} of 100 worlds</span> <span>{e['servos']}</span> <span>{e['money']}</span> <span>designed in {a['minutes']} minutes</span></span></p>
 <p class="mind">{e['mind']}</p></article>''')
-    if len(robots) % 2 == 0:                               # with the headline that leaves one place on the floor
+    if len(robots) % 2 == 0:                               # the others stand in pairs, and that leaves one place on the floor
         out.append(f'''<article class="yours"><div class="stage"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/floor-dark.webp"><img src="robots/floor.webp" width="{W}" height="{H}" alt="" loading="lazy"></picture></div>
 <p>This place is free. What should walk here?</p></article>''')
     text = FRONT.read_text(encoding="utf-8")
-    a, b = text.index("<!-- robots -->") + len("<!-- robots -->"), text.index("<!-- /robots -->")
-    FRONT.write_text(text[:a] + "\n" + "\n".join(out) + "\n" + text[b:], encoding="utf-8")
+    for mark, some in (("first", out[:1]), ("robots", out[1:])):
+        a, b = text.index(f"<!-- {mark} -->") + len(f"<!-- {mark} -->"), text.index(f"<!-- /{mark} -->")
+        text = text[:a] + "\n" + "\n".join(some) + "\n" + text[b:]
+    FRONT.write_text(text, encoding="utf-8")
 
 
 INK, DIM = (27, 31, 39), (92, 100, 113)
+RED = (194, 65, 12)
 
 
 def lines(draw, text, font, room):
@@ -343,7 +378,7 @@ def card(robots):
     robot = robot.resize((840, 630), Image.LANCZOS)
     im.paste(robot, (1200 - 800, 0))
     draw = ImageDraw.Draw(im)
-    draw.text((64, 58), "itwalks", font=ImageFont.load_default(34), fill=(194, 65, 12), stroke_width=1, stroke_fill=(194, 65, 12))
+    draw.text((64, 58), "itwalks", font=ImageFont.load_default(34), fill=RED, stroke_width=1, stroke_fill=RED)
     for i, s in enumerate(("Say what robot", "you want.")):
         draw.text((62, 158 + 76 * i), s, font=ImageFont.load_default(68), fill=INK, stroke_width=1, stroke_fill=INK)
     for i, s in enumerate(("Your coding agent draws it,", "itwalks teaches it to walk.")):
@@ -352,11 +387,33 @@ def card(robots):
     im.save(ROOT / "web/card.png", optimize=True)
 
 
+def robot_card(name, about):
+    """The picture that a link to one robot shows: the message, and the robot large."""
+    im, robot = Image.new("RGB", (1200, 630), LIGHT), Image.open(MADE / name / "still.webp").convert("RGB")
+    a = np.asarray(robot).astype(int)
+    y, x = np.nonzero((np.ptp(a, axis=2) > 60) | (a.max(2) < 75))                                     # what is coloured or black is the robot; floor, lines and shadow are grey
+    (l, r), (t, b) = np.percentile(x, (.2, 99.8)), np.percentile(y, (.2, 99.8))
+    k = min(620 / (r - l), 490 / (b - t), 1.4)
+    w, h = round(robot.width * k), round(robot.height * k)
+    X, Y = round(max(1200 - w, 855 - k * (l + r) / 2)), round(min(0, max(630 - h, 305 - k * (t + b) / 2)))
+    soft = Image.fromarray((255 * np.clip((np.arange(w) + X - 330) / 200, 0, 1)[None].repeat(h, 0)).astype(np.uint8))      # the floor fades in behind the words
+    im.paste(robot.resize((w, h), Image.LANCZOS), (X, Y), soft)
+    draw, says, size = ImageDraw.Draw(im), f"\u201c{about['sentence']}\u201d", 46
+    while len(rows := lines(draw, says, ImageFont.load_default(size), 440)) * size * 1.24 > 400:
+        size -= 1
+    draw.text((56, 44), "itwalks", font=ImageFont.load_default(32), fill=RED, stroke_width=1, stroke_fill=RED)
+    for i, s in enumerate(rows):
+        draw.text((56, 112 + i * size * 1.24), s, font=ImageFont.load_default(size), fill=INK)
+    draw.text((56, 562), "Simulation. Nobody has built it yet.", font=ImageFont.load_default(24), fill=DIM)
+    im.save(MADE / name / "card.jpg", quality=90, subsampling=0, optimize=True)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("names", nargs="*")
     p.add_argument("--take", action="store_true", help="NAME robot gait")
     p.add_argument("--pages", action="store_true", help="only the 3D pages and the list")
+    p.add_argument("--stored", action="store_true", help="only the 3D pages and the list, with the results of the last exam")
     p.add_argument("--pictures", action="store_true", help="only the pictures with all of them, from the films made before")
     p.add_argument("--threads", type=int, default=2)
     a = p.parse_args()
@@ -366,16 +423,23 @@ def main():
     names = a.names or [n for n, _ in robots]
     for n in [] if a.pictures else names:
         print(n, flush=True)
+        if a.stored:
+            about = dict(robots)[n]
+            page(n, about, stored(n, about))
+            robot_card(n, about)
+            continue
         about, r, gait = open_robot(n)
         (MADE / n).mkdir(parents=True, exist_ok=True)
-        states = page(n, about, r, gait, a.threads)
+        states, text = examined(n, about, r, gait, a.threads)
+        page(n, about, text)
         if not a.pages:
             films(n, about, r, gait, states, keep)
+        robot_card(n, about)
     front(robots)
-    if not a.pages and all((keep / f"{n}.npz").exists() for n, _ in robots):
+    card(robots)
+    if not (a.pages or a.stored) and all((keep / f"{n}.npz").exists() for n, _ in robots):
         small_films([n for n, _ in robots], keep)
         together(robots, keep)
-        card(robots)
 
 
 if __name__ == "__main__":
