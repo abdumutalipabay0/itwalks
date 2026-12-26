@@ -4,7 +4,7 @@
 
    Rules for every text here: never "it walks"; what comes from our own size says so; a limit is "about"; volts and amps under load are a range, because cells
    and regulators of the same name differ that much; a state has one name, the same in the badge, in the sentence and under the robot. */
-import {Problem, SERVOS, BASIS, servo, moves, findServo, namesIn, servoTest} from './engine.js'
+import {Problem, SERVOS, proof, servo, moves, findServo, namesIn, servoTest} from './engine.js'
 import {START} from './start.js'
 import {legPairs} from './body.js'
 import {strengthAt} from './power.js'
@@ -89,7 +89,7 @@ export function weaker(ref, share) {
 }
 /** "7.9 kg cm, measured on a similar one". Every number shows where it comes from. */
 export function servoLine(ref) {
-  const s = servo(ref), how = ref?.test ? 'your test' : typeof ref === 'string' ? BASIS[s.basis] : s.name === 'My servo' ? 'your test; speed and weight are an estimate' : 'the number you typed; speed and weight are an estimate'
+  const s = servo(ref), how = ref?.test ? 'your test' : typeof ref === 'string' ? proof(s) : s.name === 'My servo' ? 'your test; speed and weight are an estimate' : 'the number you typed; speed and weight are an estimate'
   return `${(moves(s) / KGCM).toFixed(1)} kg cm at ${s.volts ? s.volts + ' V' : 'an unknown voltage'}, ${how}.`
 }
 /** "It lifted 600 g at 10 cm" for the servo that is chosen. */
@@ -193,7 +193,7 @@ export function supplyName(sup) {
 }
 
 /** How it does with this much of the strength left while it stands and while it walks. level: what the engine says about standing, if it was asked.
-    fed_level in itwalks.py is the same sum. */
+    fed_level in limits.py of the tool is the same sum. */
 export function fedLevel(res, stand, walk, level) {
   const carries = (share, what) => share > 0 && holdsAt(res.copies, share, what) * 1.001 >= res.mass
   level ||= !carries(stand) ? 'sinks' : carries(stand, 'race') ? 'race' : 'doubtful'
@@ -263,7 +263,7 @@ export function precedent(r, id) {
 /** On this supply it stands and walking is worth a try, but a poor example of the same supply lets it go down: then the lamp is not green. */
 export const depends = r => !!r.check && r.check.verdict !== 'danger' && r.id === 'race' && RANK[r.worst] < 2
 /** Its legs stand like posts: the servos carry next to nothing, however heavy it gets. Sesame is such a robot. Then the limit of standing says nothing about a payload, and the page shows none. */
-export const posts = r => !!r.max?.holds && r.max.race > .95 * r.max.holds && r.load < .05
+export const posts = r => !!r.max?.holds && !!r.max.race && (r.max.race > .95 * r.max.holds || r.max.holds > 50 * r.mass) && r.load < .05
 /** r: {body, count, servo: name, strength, total, leg (both null: ours), mass, at: leg in use, or how far out the feet stand if `out`, feet, load, max, gets_up, volts: those of the servo table, or null, five: atFive() or null, id, alone, best, worst (from judge()), check, quick, sup: the supply or null}
     least: the shortest legs that lift this body. -> {id: key of STATE, badge, head, more, brief, ours}. brief: the reason in a few words, for the line under the robot.
     Two limits, never one: what holds standing still is far more than what can walk, and a single number would be read as "fine". */
