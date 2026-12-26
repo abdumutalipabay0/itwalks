@@ -3,7 +3,9 @@
 `limits` puts the robot on its servos in the simulation and makes it heavier until its legs give way. Nothing learns. So it answers "will these servos hold it?".
 It does not answer "will it walk?". Only `walk` with its exam does.
 
-Read this when a key is unclear, before you put numbers from `limits` into a text of your own, or when somebody asks how sure it is.
+For a quick question read [how to ask](#how-to-ask), [the sum by hand](#the-sum-by-hand-by_hand) and [how to pass it on](#how-to-pass-it-on), then answer in a few sentences: no design, no page, unless they ask for one.
+The rest is for a doubt: [and then `walk`?](#and-then-walk), [the keys of `--json`](#the-answer-key-by-key---json), [where the border comes from](#where-the-border-worth-a-try-comes-from), [how exact it is](#how-exact-is-holds),
+[robots that people built](#compared-with-robots-that-people-built), [what it does not know](#what-it-does-not-know), [amps](#amps).
 
 ## How to ask
 

@@ -16,7 +16,7 @@ test('one source: engine.js and the copy for the page say what servos.json says'
   assert.deepEqual(servos.map(s => s.name), Object.keys(SERVOS))
   for (const s of servos) {
     const t = SERVOS[s.name]
-    assert.deepEqual([t.torque, t.lift, t.speed, t.mass, t.volts, t.amps ?? null, t.idle, t.rated, t.basis, t.copies, t.class, t.also, t.bus], [s.torque, s.lift, s.speed, s.mass, s.volts, s.stall_amps, s.idle, s.rated, s.basis, s.copies, s.class, s.also, s.bus], s.name)
+    assert.deepEqual([t.torque, t.lift, t.speed, t.mass, t.volts, t.amps ?? null, t.idle, t.rated, t.basis, t.copies, t.tests, t.class, t.also, t.bus], [s.torque, s.lift, s.speed, s.mass, s.volts, s.stall_amps, s.idle, s.rated, s.basis, s.copies, s.tests?.map(x => [x.torque, x.who]), s.class, s.also, s.bus], s.name)
     t.size.forEach((v, i) => near(v * 1000, s.size[i], 1e-6))
   }
 })

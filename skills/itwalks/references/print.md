@@ -2,6 +2,10 @@
 
 You draw the parts. No CAD program here? **Do not write a geometry kernel of your own**: `scripts/solid.py` has solids, servo pockets, horn seats, closed STL files, weights, clashes and pictures, and needs only numpy.
 For wood or craft sticks give a drawing instead: every length, every hole, and where each servo sits.
+For a laser cutter there is no ready example: `prism(points, lo, hi)` makes a plate from an outline, and you write the same points, in mm, into an SVG. Cut a test piece first, because the beam burns away a little. It cannot sink a bed for the horn:
+lay the limb flat on it, its inner face at `m.top` instead of `m.low`, with the holes that `m.seat()` makes: for the round metal horn of a large servo one of 8.4 for the middle screw and four of 3.6 on a circle of 14, for a plastic arm one of 5.5 and three of 1.2, at 7, 9.5 and 12 from the shaft.
+
+Contents: [servo sizes](#servo-sizes-in-mm), [drawing](#drawing), [the same parts in robot.xml](#the-same-parts-in-robotxml), [do the parts meet?](#do-the-parts-meet), [the test piece](#the-test-piece-before-anything-else), [another skill draws](#another-skill-draws)
 
 ```python
 import sys; sys.path.insert(0, "/path/to/skills/itwalks/scripts")
@@ -10,11 +14,11 @@ m = s.servo("MG90S")                                          # reads the table 
 plate = s.box((-24, -10, -4), (13, 10, 0), round=1) - m.pocket()
 plate.save("print/plate.stl", down="-z")                      # prints size, grams, open edges, loose pieces, what hangs over, what is not flat below
 m.test_piece().save("print/TEST_FIRST.stl")
-s.picture("look.png", plate, m.body, m.horn())                # then look at it
-# run: python parts.py       or: uv run --with numpy parts.py
+s.picture("look.png", plate, m.body, m.horn())                # then look at it. A whole robot: `check robot.xml` draws four views in a second, this needs some 20 s for one
+# run: python parts.py       or: uv run --with numpy==2.4.6 parts.py
 ```
 
-**Copy from [examples/pup/parts.py](../examples/pup/parts.py)**: a dog with 8 MG90S in under 120 lines, print files, clash check and `robot.xml` from the same numbers; in the simulation it walks, but it did not learn to turn or to step sideways.
+**Copy from [examples/pup/parts.py](../examples/pup/parts.py)**: a dog with 8 MG90S in under 120 lines, print files, clash check and `robot.xml` from the same numbers; in the simulation it walks and turns slowly (6 to 32 degrees a second in four runs), but cannot step sideways: [which legs can turn](robot-json.md#which-legs-can-turn).
 Hand `parts.py` over with the STL files, so that the person can type in what they measured. Put `solid.py`, `servos.json` and this page next to it: then it needs no path, and yours does not go out with it.
 
 | | |
@@ -59,10 +63,12 @@ Large servos take the round metal horn with 25 teeth. It is not in the bag: put 
 - **Draw every servo in the middle of its travel**, the pose in which the horns go on. With 25 teeth a horn fits only every 14 degrees; the setup of the sketch trims the rest.
 - Gap between the print and what goes into it: 0.3 on every side. An M3 screw gets a hole of 3.6, its nut a bed of 6.1 across the flats, a small screw from the servo bag 1.6.
 - The side that lies on the bed: cut it flat last, after `blend()`, which swells a flat face by up to a quarter of its k.
+- What `save` prints is a to-do list. `0 mm2 on the bed`: another `down`, or cut a flat side. `LOOSE PIECES`: a cut left a crumb, move the cut. `hang over`: that part needs supports, tell the person which ones do.
+- Two colors: cut one solid in two, `head & lower` and `head - lower`. That gives two files, two colors in `robot.xml`, and one line of glue.
 - Plates 3.5 to 4 thick for small servos, 5 for large ones, no wall under 0.8.
 - The cable leaves at the short side next to the shaft, low on the case. `pocket()` has a notch so that it can pass a plate; where a wall stands there, take `m.cable()` away too.
 - **Can it be put together?** A horn goes on from above: the limb needs 4 mm of free way along the shaft. A limb held on both sides of the servo cannot get there: screw its second arm on afterwards.
-- A straight way for the screwdriver to the middle screw of every horn, with the servo in its place.
+- A straight way for the screwdriver to the middle screw of every horn, with the servo in its place. A head or tail screwed on from inside the body needs a hole for the screwdriver in the opposite wall, or a glued joint.
 - Feet: round, with rubber or TPU. The simulation counts on that grip.
 - `H` of the small servos includes the gear tower; the box ends about 5 lower (our estimate).
 - Weight: small parts are nearly all wall, 0.8 to 1.2 g per cm3 of volume, not the 0.4 of a filled block. `grams()` counts 0.9 mm of solid PLA skin and 15% infill; for four walls `grams(skin=1.8)`.

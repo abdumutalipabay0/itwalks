@@ -7,14 +7,15 @@ import math
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "skills/itwalks/scripts"))
-import itwalks as w  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tool import w  # noqa: E402
 
 mujoco = w.mujoco             # the tool loads it: on a Linux without a screen it first says how to draw
 
@@ -168,6 +169,27 @@ class ServoRows(unittest.TestCase):
             self.assertTrue(any(words in q for q in asks + [q for _, q in check.questions(rows, TABLE)]), change)
         rows, _ = check.from_form(check.form(text(dict(said, servo="=cmd()\nx", lifts="1,200"))), "")
         self.assertEqual((rows[0]["servo"], rows[0]["value"]), ("cmd() x", "12.1"))
+
+
+class Gallery(unittest.TestCase):
+    def test_the_pages_of_the_robots_stand_in_the_viewer_of_today(self):
+        """make.py --stored must change no result, and a changed viewer.html must reach the website."""
+        own = sys.modules["itwalks"]
+        try:
+            g = load("gallery/make.py")
+        finally:
+            sys.modules["itwalks"] = own
+        made = g.MADE
+        with tempfile.TemporaryDirectory() as t:
+            g.MADE = Path(t)
+            for n, about in g.everybody():
+                now = (made / n / "index.html").read_text(encoding="utf-8")
+                (g.MADE / n).mkdir()
+                (g.MADE / n / "index.html").write_text(now, encoding="utf-8")
+                g.page(n, about, g.stored(n, about))
+                self.assertTrue((g.MADE / n / "index.html").read_text(encoding="utf-8") == now, f"{n}: run python gallery/make.py --stored")
+                with self.assertRaises(SystemExit):                  # a caption that is no longer true
+                    g.stored(n, dict(about, worlds=about["worlds"] - 1))
 
 
 if __name__ == "__main__":

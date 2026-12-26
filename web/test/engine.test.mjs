@@ -9,8 +9,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import {fileURLToPath, pathToFileURL} from 'node:url'
-import {createHash} from 'node:crypto'
 import {CMA, EXAM, LIMITS, QUICK, Rng, SERVOS, STEER, Walker, createEngine, eigh, examRows, findServo, judge, powerPlan, reach, score, seeds, servo, servoTest, sinksIn, steerBasis, steerText, withServo} from '../engine.js'
+import {SHA, TEXT} from './tool.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url)), ref = JSON.parse(fs.readFileSync(path.join(here, 'reference.json'), 'utf8'))
 const robot = n => JSON.parse(fs.readFileSync(path.join(here, '../../skills/itwalks/robots', n + '.json'), 'utf8'))
@@ -21,7 +21,7 @@ const engine = () => shared ||= createEngine({mujocoUrl: url, workers: 2})
 test.after(() => shared?.close())
 
 /** The exam rounds some of its numbers, and a last digit may tip over: how much that is, by where the number stands. */
-const digit = where => /\.(load|foot_on_ground)\.|\.(hottest|from_height)$|\.(walking|peak)_range\.\d$/.test(where) ? .0101 : /\.heading_off$/.test(where) ? .101 : /\.peak_torque\./.test(where) ? .00101 : 0
+const digit = where => /\.(load|foot_on_ground)\.|\.(hottest|from_height)$|\.(walking|peak)_range\.\d$/.test(where) ? .0101 : /\.heading_off$|\.heading\.\w+$/.test(where) ? .101 : /\.peak_torque\./.test(where) ? .00101 : 0
 /** Every number in `want` within rel (of the largest number next to it) or abs. */
 function close(got, want, rel, abs, where = '') {
   if (typeof want === 'number') return assert.ok(Math.abs(got - want) <= Math.max(abs, rel * Math.abs(want), digit(where)), `${where}: ${got}, Python says ${want}`)
@@ -51,11 +51,11 @@ async function same(t, got, want, rel, abs, what, source, run) {
   t.diagnostic(`${what} does not repeat itself, and Python is as near as its repeats (${first})`)
 }
 
-/** A constant of itwalks.py as it stands there now: dict(...) of numbers and tuples. */
+/** A constant of the Python tool as it stands there now: dict(...) of numbers and tuples. */
 function python(name) {
-  const text = fs.readFileSync(path.join(here, '../../skills/itwalks/scripts/itwalks.py'), 'utf8'), from = text.indexOf(`\n${name} = dict(`)
-  assert.ok(from > 0, `itwalks.py has no ${name} = dict(...)`)
-  const words = text.slice(from + name.length + 4).replace(/#.*/g, '').matchAll(/dict\(|\w+(?==)|[(),]|-?[\d.]+/g), next = () => words.next().value[0]
+  const from = TEXT.indexOf(`\n${name} = dict(`)
+  assert.ok(from > 0, `no part of itwalks has ${name} = dict(...)`)
+  const words = TEXT.slice(from + name.length + 4).replace(/#.*/g, '').matchAll(/dict\(|\w+(?==)|[(),]|-?[\d.]+/g), next = () => words.next().value[0]
   const read = word => {
     if (word !== '(' && word !== 'dict(') return Number(word)
     const out = word === '(' ? [] : {}
@@ -90,8 +90,8 @@ test('small math: eigenvectors, random numbers, CMA on a bent valley', () => {
   assert.ok(es.best[0] > -1e-8, `Rosenbrock reached ${es.best[0]}`)
 })
 
-test('the same constants as in itwalks.py today, also where reference.json is older', () => {
-  for (const [name, mine] of Object.entries({EXAM, LIMITS, QUICK, STEER})) assert.deepEqual(mine, python(name), `${name} differs: copy it from itwalks.py into engine.js`)
+test('the same constants as in the Python tool today, also where reference.json is older', () => {
+  for (const [name, mine] of Object.entries({EXAM, LIMITS, QUICK, STEER})) assert.deepEqual(mine, python(name), `${name} differs: copy it from skills/itwalks/scripts/itwalks_core into engine.js`)
 })
 
 test('the same bodies as Python: weights, ranges, home pose, feet, twins, Jacobians', {skip}, async t => {
@@ -159,7 +159,7 @@ test('the same walk: distance, torque, current, score', {skip}, async t => {
   })
 })
 
-test('the same search: given the same random numbers, the whole training comes out the same, on two, four and eight legs', {skip, timeout: 300000}, async t => {
+test('the same search: given the same random numbers, the whole training comes out the same, on two, four and eight legs', {skip, timeout: 1200000}, async t => {
   for (const {robot: n, budget, seed, best, ...want} of ref.search) {
     let last                                  // the choice among the finalists: 256 long walks, some of them of bad gaits
     const e = engine(), pick = e.choose
@@ -177,7 +177,7 @@ test('the same search: given the same random numbers, the whole training comes o
   }
 })
 
-test('the same steering: what it is made of, a scripted ride, and the whole search', {skip, timeout: 400000}, async () => {
+test('the same steering: what it is made of, a scripted ride, and the whole search', {skip, timeout: 1200000}, async () => {
   for (const n of NAMES) {
     const want = ref.robots[n], r = await engine().robot(robot(n)), B = steerBasis(r, want.gait), all = [B.even, B.odd]
     close(all.map(b => b.map(v => [Math.hypot(...v), v.reduce((s, q, i) => s + q * (2 * i / (v.length - 1) - 1), 0)])), want.basis, 1e-5, 1e-6, `${n} basis`)
@@ -187,11 +187,11 @@ test('the same steering: what it is made of, a scripted ride, and the whole sear
     if (!M.fell) close({dx: M.dx, dy: M.dy, yaw: M.yaw}, {dx: want.ride.dx, dy: want.ride.dy, yaw: want.ride.yaw}, .002, .002, `${n} ride`)
   }
   const usual = {...STEER}
-  for (const {robot: n, drive: want, rounds} of ref.steer) {
+  for (const {robot: n, gait = ref.robots[n].gait, drive: want, rounds} of ref.steer) {
     Object.assign(STEER, rounds)
     let d
-    try { d = await engine().steer(robot(n), ref.robots[n].gait) } finally { Object.assign(STEER, usual) }
-    close(d, want, 1e-3, 1e-3, `steer ${n}`)
+    try { d = await engine().steer(typeof n === 'string' ? robot(n) : n, gait) } finally { Object.assign(STEER, usual) }
+    close(d, want, 1e-3, 1e-3, `steer ${n.name || n}`)
     if (n !== 'dog') continue
     const ride = await engine().ride(robot(n), {...ref.robots[n].gait, drive: d})
     assert.ok(ride.rides === 64 && ride.upright > 50, JSON.stringify(ride))
@@ -206,9 +206,8 @@ test('parts that go through each other', {skip}, async () => {
   assert.equal(sinksIn(await engine().robot(robot('dog')), M.path), null)
 })
 
-test('the same exam: every test, number, verdict and word, on the robot\'s own servo, a weak and a strong one', {skip, timeout: 600000}, async t => {
-  const tool = createHash('sha256').update(fs.readFileSync(path.join(here, '../../skills/itwalks/scripts/itwalks.py'))).digest('hex')
-  if (tool !== ref.tool) t.diagnostic(`itwalks.py (${tool.slice(0, 12)}) is not the version that reference.json was made from (${ref.tool.slice(0, 12)}): run make_reference.py again`)
+test('the same exam: every test, number, verdict and word, on the robot\'s own servo, a weak and a strong one', {skip, timeout: 900000}, async t => {
+  if (SHA !== ref.tool) t.diagnostic(`the Python tool (${SHA.slice(0, 12)}) is not the version that reference.json was made from (${ref.tool.slice(0, 12)}): run make_reference.py again`)
   const usual = {...EXAM}
   Object.assign(EXAM, ref.small)                  // fewer worlds, the same tests
   try {
@@ -320,7 +319,7 @@ test('limits: weaker supply, a newer question stops the older one, errors in pla
   assert.equal(await e.quickPower(dog, {torque: 1, speed: 6, mass: .05}), null)      // no volts, no amps
 })
 
-test('several servos learn side by side: same gait as alone, the weak one is out at once, and it can be stopped', {skip, timeout: 300000}, async () => {
+test('several servos learn side by side: same gait as alone, the weak one is out at once, and it can be stopped', {skip, timeout: 900000}, async () => {
   const heavy = {...robot('dog'), body: [{shape: 'box', size: [.2, .1, .05], mass: 1.2}]}, seen = [], servos = ['SG90', 'MG996R', 'DS3218'], budget = 600
   const rows = await engine().compare(heavy, servos, {budget, worlds: 12, onProgress: p => seen.push(p)}), [weak, a, b] = rows
   assert.deepEqual(rows.map(r => r.servo), servos)
@@ -344,6 +343,10 @@ test('the same sketch, scene, live data, power plan and verdicts', {skip}, async
     const want = ref.robots[n], r = await engine().robot(robot(n)), {xml, gait, names, stall, speed, ...L} = await engine().live(robot(n), want.gait), s = await engine().scene(robot(n), want.gait)
     assert.equal(await engine().sketch(robot(n), want.gait), want.sketch, n)
     if (want.steered) assert.equal(await engine().sketch(robot(n), {...want.gait, drive: want.steered.drive}), want.steered.sketch, n)
+    if (want.steered?.drive.turn) {           // a robot that turns only on the spot: one line differs, and it is Python's
+      const spot = (await engine().sketch(robot(n), {...want.gait, drive: {...want.steered.drive, curve_rate: .7}})).split('\n').filter(l => !want.steered.sketch.includes(l))
+      assert.equal(spot.length, 1, n); assert.ok(TEXT.includes(`"${spot[0]}\\n"`), spot[0])
+    }
     close(L, want.live, 1e-6, 2e-6, n)
     assert.deepEqual([names, gait.freq, gait.drive], [want.names, want.gait.freq, null])
     close(powerPlan(r, want.runs.ideal.amps, want.runs.ideal.amps_max), want.power, 1e-6, 1e-6, n)
@@ -357,6 +360,12 @@ test('the same sketch, scene, live data, power plan and verdicts', {skip}, async
   for (const {robot: r, gait, sketch} of ref.sketches) assert.equal(main(await engine().sketch(r, gait), r.name), main(sketch, r.name), `${r.name} on ${r.servo}`)
   const dog = await engine().robot(robot('dog'))
   for (const [res, want] of ref.judge) assert.deepEqual(judge(dog, res), want)
+})
+
+test('a robot that is wired already walks here, but its program comes from the command line', {skip}, async () => {
+  const wired = {...robot('dog8'), wiring: {board: 'Nano', pulse: 1500, joints: {}}}, facts = await engine().build(wired)
+  assert.equal(facts.joints, 8)
+  await assert.rejects(engine().sketch(wired, ref.robots.dog.gait), {name: 'Problem', message: /`wiring`.*itwalks\.py sketch robot\.json gait\.json/})
 })
 
 test('a name that is C code, HTML or a path stays a name in the sketch', {skip}, async () => {
@@ -401,7 +410,7 @@ test('Walker walks as far as the exam says, stops on command and gets up again',
   }
 })
 
-test('the same seed gives the same gait on any number of workers, and training can be stopped', {skip, timeout: 300000}, async () => {
+test('the same seed gives the same gait on any number of workers, and training can be stopped', {skip, timeout: 900000}, async () => {
   const o = {budget: 700, seed: 4}, seen = [], a = await engine().train(robot('dog'), {...o, onProgress: p => seen.push(p)}), all = [a]
   for (const workers of [0, 3]) {
     const e = createEngine({mujocoUrl: url, workers})

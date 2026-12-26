@@ -1,0 +1,35 @@
+# So that one line runs it: uvx --from git+https://github.com/abdumutalipabay0/itwalks itwalks walk crab
+# The skill does not need this file. The version and the packages stand in skills/itwalks/scripts/itwalks.py too; tests/test_package.py compares them.
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "itwalks"
+version = "0.3.0"
+description = "Teaches small legged robots with hobby servos to walk in simulation, examines them, and writes a 3D page, a video and the program for the board"
+requires-python = ">=3.11"
+dependencies = ["mujoco>=4.0.0,<5", "numpy>=1.26,<3", "pillow>=10,<14"]
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.urls]
+Homepage = "https://abdumutalipabay0.github.io/itwalks/"
+Repository = "https://github.com/abdumutalipabay0/itwalks"
+
+[project.scripts]
+itwalks = "itwalks_skill.scripts.itwalks:main"
+
+# The skill folder as it is: the script looks for itwalks_core/, robots/, references/, viewer.html and phone.h beside itself. What .gitignore names stays out.
+[tool.hatch.build.targets.wheel]
+only-include = ["skills/itwalks"]
+sources = { "skills/itwalks" = "itwalks_skill" }
+
+[tool.hatch.build.targets.sdist]
+only-include = ["skills/itwalks"]
+
+# Without this `uv run --with numpy parts.py`, typed anywhere in a clone, first tries to install this project, and stops
+[tool.uv]
+managed = false
+# uvx keeps what it built from a folder until one of these changes. By itself it looks at pyproject.toml alone, and then runs yesterday's script
+cache-keys = [{ file = "pyproject.toml" }, { file = "skills/itwalks/**/*" }]

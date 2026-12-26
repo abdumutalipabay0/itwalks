@@ -11,7 +11,7 @@
     m.test_piece().save("print/TEST_FIRST.stl")
     s.picture("look.png", plate, m.body, limb, m.horn())            # look at it, always
 
-Run it:  python parts.py      or      uv run --with numpy parts.py
+Run it:  python parts.py      or      uv run --with numpy==2.4.6 parts.py
 A solid is a function that gives the distance to its surface, negative inside, so everything mixes: a + b, a - b, a & b (what both share), a.blend(b, 4) (a soft joint).
 A whole robot with 8 servos, print files and robot.xml from one script: ../examples/pup/parts.py
 """

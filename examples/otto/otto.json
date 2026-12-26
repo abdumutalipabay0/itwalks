@@ -1,0 +1,21 @@
+{"name":"otto","about":"Our drawing of the Otto DIY robot (4 servos, printed parts of version 9), from published numbers. Not made or approved by Otto DIY. ottodiy.com","servo":"SG90","color":"#2fa8b5",
+ "wiring":{"about":"The pins of the Otto library. Which way each servo turns we do not know: the setup finds it","board":"Nano","pulse":1500,
+           "joints":{"hip0_L":{"pin":2},"foot0_L":{"pin":4},"hip0_R":{"pin":3},"foot0_R":{"pin":5}}},
+ "body":[{"shape":"box","at":[0,0,0.0195],"size":[0.069,0.069,0.039],"mass":0.039,"about":"printed body"},
+         {"shape":"box","at":[0,0,0.054],"size":[0.0644,0.0676,0.030],"mass":0.025,"color":"#f4f4f0","about":"printed head"},
+         {"shape":"box","at":[0,0,0.0305],"size":[0.062,0.058,0.015],"mass":0.094,"ghost":true,"about":"4 AA alkaline cells; how high they lie is our guess"},
+         {"shape":"box","at":[0,0,0.052],"size":[0.055,0.055,0.012],"mass":0.040,"ghost":true,"about":"Nano, shield, distance sensor, buzzer, battery holder, wires: estimate"},
+         {"shape":"cylinder","at":[0.034,0.0135,0.0537],"rotate":[0,90,0],"radius":0.0082,"length":0.012,"mass":0,"ghost":true,"color":"#c9ccd1","about":"distance sensor, the eyes"},
+         {"shape":"cylinder","at":[0.034,-0.0135,0.0537],"rotate":[0,90,0],"radius":0.0082,"length":0.012,"mass":0,"ghost":true,"color":"#c9ccd1"},
+         {"shape":"cylinder","at":[0.0345,0.0135,0.0537],"rotate":[0,90,0],"radius":0.0062,"length":0.0122,"mass":0,"ghost":true,"color":"#2b2d42"},
+         {"shape":"cylinder","at":[0.0345,-0.0135,0.0537],"rotate":[0,90,0],"radius":0.0062,"length":0.0122,"mass":0,"ghost":true,"color":"#2b2d42"}],
+ "limbs":[
+  {"name":"hip","mirror":true,"at":[0,0.0255,0],"links":[
+    {"axis":"yaw","to":[0,0,-0.0325],"range":[-45,45],"radius":0.005,"mass":0,"color":"#f4f4f0",
+     "extra":[{"shape":"box","at":[0.0015,0,-0.022],"size":[0.038,0.017,0.042],"mass":0.0089,"color":"#f4f4f0","about":"printed leg; the ankle servo sits in it"}]}]},
+  {"name":"foot","mirror":true,"on":"hip0","at":[0,0,-0.0325],"links":[
+    {"axis":"roll","range":[-55,55],
+     "extra":[{"shape":"box","at":[0.0226,0,-0.002],"size":[0.0032,0.021,0.023],"mass":0.00185},
+              {"shape":"box","at":[-0.0226,0,-0.002],"size":[0.0032,0.021,0.023],"mass":0.00185}],
+     "foot":{"shape":"box","at":[0,0.0105,-0.0155],"size":[0.064,0.042,0.004],"mass":0.013}}]}
+ ]}

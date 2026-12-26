@@ -6,12 +6,13 @@
 import {TR, mul, sub, dot, cross, at, plus, clip, wrap, rotT, pose, poses, shape, flatShape} from './scene.js'
 
 export const TICK = .02
+const HEAVIER = 1.25, MOST = 3
 const G9 = 9.81, WAVES = ['off', 'sin', 'cos', 'sin2', 'cos2'], ORANGE = [.89, .34, .18]
 
 export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
   const m = mj.MjModel.from_xml_string(L.xml), d = new mj.MjData(m), spare = new mj.MjData(m)
   const nu = L.lo.length, nq = L.qpos.length, nb = look.nb + L.balls.length, nsub = Math.max(1, Math.round(TICK / m.opt.timestep)), home = L.qadr.map(a => L.qpos[a]), root = L.root
-  const balls = L.balls.map(b => { const j = m.body_jntadr[b]; return {b, q: m.jnt_qposadr[j], v: m.jnt_dofadr[j], end: 0} }), isBall = new Set(L.balls), feet = look.feet.map(f => f.b)
+  const balls = L.balls.map(b => { const j = m.body_jntadr[b]; return {b, q: m.jnt_qposadr[j], v: m.jnt_dofadr[j], end: 0, k: 1, kg: 0, hit: false} }), isBall = new Set(L.balls), feet = look.feet.map(f => f.b)
   let g, D, fb, can
   const setGait = x => { g = x; D = g.drive && g.drive.waves; fb = g.fb.some(r => r.some(v => v)) ? g.fb : null; can = {f: true, b: !!D && g.drive.back > 0, l: !!D && g.drive.turn > 0, sl: !!D && g.drive.side > 0}; can.r = can.l; can.sr = can.sl }
   setGait(L.gait)
@@ -21,7 +22,7 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
   let q, v, c, f, xp, xq, xi, xm, xf
   const views = () => { q = d.qpos; v = d.qvel; c = d.ctrl; f = d.actuator_force; xp = d.xpos; xq = d.xquat; xi = d.xipos; xm = d.xmat; xf = d.xfrc_applied }, sure = () => { if (!q.length) views() }
   views()
-  let P = [null, null], now = null, acc = 0, k = 0, all = 0, stick = [1, 0, 0, 1], ref = 0, yaw = 0, face = 0, bad = 0, down = 0, walked = 0, mark = null, trail = [], faces = [], ampSum = 0, ampN = 0, peak = 0, extra = 0, slab = null, pull = null, hover = null, calm = 0, thrown = 0, load = 0
+  let P = [null, null], now = null, acc = 0, k = 0, all = 0, stick = [1, 0, 0, 1], ref = 0, yaw = 0, face = 0, bad = 0, down = 0, walked = 0, mark = null, trail = [], faces = [], ampSum = 0, ampN = 0, peak = 0, extra = 0, slab = null, pull = null, hover = null, calm = 0, thrown = 0, air = 0, hits = 0, by = null, won = 0, top = 0, light = 0, load = 0
   const full = L.full || L.stall              // heat and current are counted against this
   const heat = new Float64Array(nu), held = new Map(), on = feet.map(() => new Uint8Array(80)), mBall = scene.vao(shape(2, [L.ball])), mBox = scene.vao(shape(6, [1, 1, 1]))
   const arrow = scene.vao(flatShape([[-.6, 1], [-.6, .45], [.6, 0], [.6, 0], [-.6, .45], [0, 0], [-.6, -1], [.6, 0], [-.6, -.45], [.6, 0], [0, 0], [-.6, -.45]]))
@@ -38,6 +39,7 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
     mj.mj_forward(m, d); P = [read(), read()]
     k = bad = down = walked = peak = ampSum = ampN = 0; heat.fill(0); trail = []; faces = []; pull = null; ref = yaw = face = turn
     for (const b of balls) b.end = 0
+    thrown = hits = won = 0; by = null
     stick = cruise || held.size ? [1, 0, 0, 1] : [0, 0, 0, 0]; mark = [q[L.fq], q[L.fq + 1]]
   }
   function want() {
@@ -55,6 +57,16 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
     pull.F = F; pull.max = 1.6 * kg * G9
     for (let i = 0; i < 3; i++) { xf[pull.b * 6 + i] = X[i]; xf[pull.b * 6 + 3 + i] = T[i] }
   }
+  // the game: within one try every ball weighs a quarter more than the last, until one knocks the robot over, or until the ball weighs three times the robot: a flat one only slides. by: the last ball that hit it, and when
+  const grams = kg => kg < .0995 ? Math.round(kg * 1000) + ' g' : kg < .995 ? Math.round(kg * 100) * 10 + ' g' : kg.toFixed(1) + ' kg'
+  function touch(y, z) {
+    const b = balls.find(b => b.b === y || b.b === z)
+    if (!b || b.hit || !y || !z || isBall.has(y + z - b.b)) return
+    b.hit = true; hits++; by = {kg: b.kg, at: all}
+    if (b.kg > MOST * L.mass && !won) { won = all + 100; top = b.kg }
+  }
+  const stood = n => `It stood ${n} ball${n > 1 ? 's' : ''}.`
+  const fell = t => by && all - by.at < 150 ? (hits < 2 ? `The first ball that hit it weighed ${grams(by.kg)} and knocked it over.` : `${stood(hits - 1)} The next one weighed ${grams(by.kg)} and knocked it over.`) : `Fell after ${(t - .3).toFixed(1)} s and ${walked.toFixed(2)} m.`
   function tick() {
     sure()
     const t = k * TICK, w = want()
@@ -86,7 +98,7 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
     for (const o of on) o[i] = 0
     if (feet.length) {
       const C = d.contact, n = C.size()
-      for (let j = 0; j < n; j++) { const x = C.get(j), y = bodyOf[x.geom1], z = bodyOf[x.geom2]; x.delete(); if (y && z) continue; feet.forEach((b, h) => { if (b === y + z) on[h][i] = 1 }) }
+      for (let j = 0; j < n; j++) { const x = C.get(j), y = bodyOf[x.geom1], z = bodyOf[x.geom2]; x.delete(); touch(y, z); if (y && z) continue; feet.forEach((b, h) => { if (b === y + z) on[h][i] = 1 }) }
       C.delete()                              // a copy each time: without delete it leaks
     }
     sure()
@@ -96,10 +108,11 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
     yaw = S[2]; trail.push([x, y]); if (trail.length > 51) trail.shift()
     if (k % 25 === 0) { walked += Math.hypot(x - mark[0], y - mark[1]); mark = [x, y] }
     const up = Math.cos(S[0]) * Math.cos(S[1]), z = q[L.fq + 2], ok = up > .5 && z > .45 * L.height && (z < 2.2 * L.height + .05 || all < calm)
-    if (pull) calm = all + 50
+    if (pull) { calm = all + 50; by = null }
     if (up > .9 && !down) { faces.push(yaw); if (faces.length > 30) faces.shift(); face = faces[0] }
+    if (won && all >= won && !bad && !down) { ui.say(`${stood(hits)} The last one weighed ${grams(top)}, more than ${MOST} times the robot. The robot wins.`, 7000); thrown = hits = won = 0; by = null }
     if (ok || pull) bad = 0
-    else if (!down && ++bad > 15) { down = all + 100; ui.say(`Fell after ${(t - .3).toFixed(1)} s and ${walked.toFixed(2)} m. Getting up…`, 2400) }
+    else if (!down && ++bad > 15) { down = all + 100; ui.say(fell(t) + ' Putting it back on its feet.', by ? 6000 : 3000) }
     if (down && all >= down) stand([x, y], face)
     if (all % 10 === 0) paint()
   }
@@ -116,11 +129,10 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
   const WHAT = {b: 'walk back', l: 'turn', r: 'turn', sl: 'step sideways', sr: 'step sideways'}
 
   stand(); now = pose(P[1], nb)
-  // the wider it stands for its height, the heavier the ball: a push it feels, not one that knocks it over
+  // the wider it stands for its height, the heavier the first ball: a push it feels, not one that knocks it over
   {
     const X = look.feet.map(h => h.at[0]), Y = look.feet.map(h => h.at[1]), w = X.length ? Math.min(Math.max(...X) - Math.min(...X), Math.max(...Y) - Math.min(...Y)) / 2 / L.height : 0, k_ = clip(8 * w - 2, 1, 6)
-    for (const b of L.balls) { m.body_mass[b] *= k_; for (let i = 0; i < 3; i++) m.body_inertia[3 * b + i] *= k_ }
-    mj.mj_setConst(m, spare); views()
+    light = m.body_mass[L.balls[0]] * k_
   }
   // a plate for the extra weight: where the back is highest, as wide as fits
   {
@@ -158,7 +170,7 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
       now = pose(P[0], nb, P[1], clip(acc / TICK, 0, 1))
       if (scene.view && pull) { const e = scene.view.eye, r = scene.ray(pull.x, pull.y), p = pull.p, n = scene.view.z, to = plus(e, r, dot(sub(p, e), n) / dot(r, n)); to[2] = Math.max(to[2], .01); pull.to = to }
       const M = now[root], s = .09 * look.size, C = Math.cos(yaw), Z = Math.sin(yaw), r = .78 * look.size, things = [{flat: true, m: arrow, c: stick[3] > .5 && stick[0] > .5 ? ORANGE : [.55, .6, .67], M: new Float32Array([C * s, Z * s, 0, 0, -Z * s, C * s, 0, 0, 0, 0, 1, 0, M[12] + C * r, M[13] + Z * r, .0012, 1])}]
-      for (const b of balls) if (b.end) things.push({M: now[b.b], m: mBall, c: ORANGE})
+      for (const b of balls) if (b.end) things.push({M: mul(now[b.b], new Float32Array([b.k, 0, 0, 0, 0, b.k, 0, 0, 0, 0, b.k, 0, 0, 0, 0, 1])), m: mBall, c: ORANGE})
       if (slab && extra) things.push({M: mul(M, slab(extra)), m: mBox, c: [.33, .37, .43]})
       return {actors: [{parts: look.parts, M: now}], things, aim: [M[12], M[13], clip(M[14], .5 * L.height, 1.6 * L.height) * .75], follow: pull ? 1.2 : 6}
     },
@@ -179,11 +191,20 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
     drop(e) { if (!pull || pull.id !== e.pointerId) return false; sure(); xf.fill(0); pull = null; return true },
     get holding() { return !!pull },
     hovering() { if (!hover) return null; const h = !!S.pick(...hover); hover = null; return h },
-    throwBall(from = Math.random() * 2 * Math.PI) {      // from any side, at the trunk, about as fast as a child would for its size
+    throwBall(from) {                         // at the trunk, about as fast as a child would for its size. The sides, too, are the same for everybody
       sure()
-      const b = balls[thrown++ % balls.length], V = 2.6 * Math.sqrt(G9 * L.height), far = 2.2 * look.size + 3 * L.ball, T = far / V, X = q[L.fq], Y = q[L.fq + 1], Z = q[L.fq + 2], x = X + far * Math.cos(from), y = Y + far * Math.sin(from), z = Math.max(Z + .25 * look.size, 2 * L.ball)
-      q.set([x, y, z, 1, 0, 0, 0], b.q); v.set([(X - x) / T + v[L.fv], (Y - y) / T + v[L.fv + 1], (Z - z) / T + G9 * T / 2, 0, 0, 0], b.v); b.end = all + 300
-      for (const A of P) A.set([x, y, z, 1, 0, 0, 0], b.b * 7)
+      if (down || won || all < air) return
+      const n = thrown++, b = balls[n % balls.length], i = b.b, kg = light * HEAVIER ** n, r = Math.cbrt(kg / 5030), g = m.body_geomadr[i]
+      if (from == null) from = yaw + .9 + 2.4 * n
+      // solid rubber, 1.2 g in a cubic centimetre: one sees what it weighs
+      m.body_mass[i] = kg; m.body_inertia.fill(.4 * kg * r * r, 3 * i, 3 * i + 3); m.geom_size[3 * g] = m.geom_rbound[g] = r; m.geom_aabb.fill(r, 6 * g + 3, 6 * g + 6); m.bvh_aabb.fill(r, 6 * m.body_bvhadr[i] + 3, 6 * m.body_bvhadr[i] + 6)
+      mj.mj_setConst(m, spare); views()
+      Object.assign(b, {kg, k: r / L.ball, hit: false, end: all + 300})
+      const V = 2.6 * Math.sqrt(G9 * L.height), far = 2.2 * look.size + 3 * r, T = far / V, X = q[L.fq], Y = q[L.fq + 1], Z = q[L.fq + 2], x = X + far * Math.cos(from), y = Y + far * Math.sin(from), z = Math.max(Z + .25 * look.size, 2 * r)
+      air = all + T / TICK                    // one in the air at a time: who holds Enter throws thirty in a second, and the three balls would be taken away before they arrive, a heavier one each time
+      q.set([x, y, z, 1, 0, 0, 0], b.q); v.set([(X - x) / T + v[L.fv], (Y - y) / T + v[L.fv + 1], (Z - z) / T + G9 * T / 2, 0, 0, 0], b.v)
+      for (const A of P) A.set([x, y, z, 1, 0, 0, 0], i * 7)
+      ui.say(`Ball ${n + 1}, ${grams(kg)}`, 1200)
     },
     /** weight: 0..100 % of its own on its back; grip: friction; motor: % of full strength. Returns the words for the label. */
     tune(name, x) {

@@ -8,3 +8,4 @@ MUJOCO_LOG.TXT
 skills/itwalks/examples/*/*
 !skills/itwalks/examples/*/parts.py
 !skills/itwalks/examples/*/*.webp
+skills/itwalks/evals/results/

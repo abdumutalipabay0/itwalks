@@ -20,9 +20,16 @@ let chrome
 test.before(async () => { if (!missing) chrome = await start() })
 test.after(() => chrome?.stop())
 
+// a file of the physics that is not the one we know: it does not run, and the page says so
+CASES.push(...['mujoco.js', 'mujoco.wasm'].map(f => ['lab.html', `${f} is another one`, [{file: f, other: true}]]))
+
 /** What the page must show at the end, by page and by what was taken away. Texts, not states: that is what somebody reads. */
 const CHECK = {
-  async 'lab.html'(p, gone, link) {
+  async 'lab.html'(p, gone, link, other) {
+    if (other) {
+      await p.until(() => /not the file we know/.test(document.querySelector('#head').textContent), 20000, 'that this is not our file, where the answer would stand')
+      return
+    }
     if (gone === 'mujoco.js' || gone === 'mujoco.wasm') {
       await p.until(() => /did not load/.test(document.querySelector('#news').textContent + document.querySelector('#head').textContent), 20000, 'the message that the physics did not load')
       return
@@ -70,7 +77,7 @@ test('cold start', {skip: missing, concurrency: 2, timeout: 600000}, async t => 
     try {
       if (!hash) await VISITOR[page](p)
       const gone = rules[0]?.missing && rules[0].file
-      await CHECK[page](p, gone, hash)
+      await CHECK[page](p, gone, hash, rules[0]?.other)
       await sleep(400)                        // what comes late may still fail
       assert.deepEqual(p.errors, [], 'errors in the console')
       if (rules[0]?.file && typeof rules[0].file === 'string') assert.ok(p.asked.includes(rules[0].file) || /^mujoco/.test(rules[0].file), `the page never asked for ${rules[0].file}: is this case still right?`)

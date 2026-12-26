@@ -14,8 +14,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "skills/itwalks/scripts"))
-import itwalks as w  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tool import w  # noqa: E402
 
 mujoco = w.mujoco             # the tool loads it: on a Linux without a screen it first says how to draw
 
@@ -81,7 +81,11 @@ class Words(unittest.TestCase):
         v, says, how = w.figures(result(supply=dict(text="4 AA NiMH", volts=[2.5, 5.2], amps=2.9, strength=[.4, 1], says="")))[3]
         self.assertEqual((v, says, how), ("2.5 to 5.2 V", "bad to good 4 AA NiMH, at 2.9 A", "hot"))
         way = w.figures(result(supply=dict(text="4 AA NiMH", volts=[2.5, 5.2], amps=2.9, strength=[.4, 1], says="")))[0]
-        self.assertEqual(way[:2], ["0.98 m", "in 10 seconds, typical with this battery"])                  # not what it does in the ideal world at full volts
+        self.assertEqual(way[:2], ["1.23 m", "in 10 s; with faults 0.98 m"])     # what the page plays and the verdict says, and beside it what is left with this battery
+        self.assertIn(": 1.23 m in 10 s (typically 0.98 m with all faults)", w.headline(result(fell=False)))
+        same = result(fell=False)
+        same["disturbed"]["median_distance"] = 1.21                                                        # nothing to say about two centimeters
+        self.assertEqual((w.figures(same)[0][:2], "typically" in w.headline(same)), (["1.23 m", "in 10 seconds"], False))
 
     def test_a_folder_name_becomes_a_name(self):
         self.assertEqual([w.shown(x) for x in ("shoebox-walker", "my_robot  2", "", "R2")], ["Shoebox walker", "My robot 2", "Robot", "R2"])
@@ -176,7 +180,10 @@ class Page(unittest.TestCase):
         self.assertLess(len(text), 400_000)
         D = data(left["page"])
         self.assertEqual(len(D["meshes"]), 1)                # four legs, one shape
-        self.assertIn("Nobody has built this one yet", D["sheet"]["note"])
+        self.assertIn("Nothing here was measured on a real robot", D["sheet"]["note"])               # somebody's file: he may have built it long ago
+        self.assertIn("Nobody has built this one yet", w.unbuilt(w.load_robot("dog8")))
+        for exists in ("sesame", "spotmicro"):                                                       # our drawings of robots that stand on many tables
+            self.assertIn("not been tried on a real robot", w.unbuilt(w.load_robot(exists)))
         self.assertEqual(D["sheet"]["open"], "walk")
         self.assertEqual(len(D["sheet"]["build"]["joints"]), r.nu)
         json.dumps(D, allow_nan=False)
@@ -337,7 +344,7 @@ class Browser(unittest.TestCase):
     def test_beside_a_fall_stands_how_far_it_really_gets(self):
         first = "document.querySelector('#numbers div').textContent"
         (a, _, b), = self.look(dict(file=self.short, steps=[first, "document.querySelector('#views [data-v=walk]').click()", first]))
-        self.assertEqual((a, b), ("in 10 seconds, typically0.12 m", "in 10 seconds1.23 m"))
+        self.assertEqual((a, b), ("in 10 seconds, typically0.12 m", "in 10 s; with faults 0.12 m1.23 m"))
 
     def test_the_numbers_of_many_servos_do_not_cover_each_other(self):
         """18 servos on a phone."""
@@ -345,6 +352,17 @@ class Browser(unittest.TestCase):
         for (_, (n, d)) in self.look(*(dict(file=self.many, width=a, height=b, mobile=a < 900, hash="#build", steps=["itwalks.seek(5)", near]) for a, b in ((390, 844), (1280, 800)))):
             self.assertEqual(n, 18)
             self.assertGreater(d, 23)
+
+    def test_who_asks_for_live_hears_why_not(self):
+        """A robot with a program of its own, or with shapes that the browser cannot simulate, has nothing to drive. The link said nothing before."""
+        said = "document.querySelector('#say.on')?.textContent"
+        (a,), (b,) = self.look(dict(file=self.good, hash="#live", steps=[said]), dict(file=self.good, steps=[said]))
+        self.assertEqual((a, b), ("This one can only be replayed here, not driven.", None))
+
+    def test_a_narrow_screen_keeps_the_link_to_the_project(self):
+        link = "(()=>{const a=document.querySelector('#note a'),r=a.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)==a&&a.parentElement.innerText})()"
+        for (a,) in self.look(*(dict(file=f, width=w_, height=h, mobile=True, steps=[link]) for f in (self.good, self.bad) for w_, h in ((390, 844), (360, 640)))):
+            self.assertEqual(a.strip(), "Made with itwalks")
 
     def test_light_and_dark(self):
         (light,), (dark,) = self.look(dict(file=self.good, steps=[INK]), dict(file=self.good, dark=True, steps=[INK]))

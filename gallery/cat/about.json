@@ -8,7 +8,7 @@
  "servos": "8 MG90S",
  "money": "47 euros plus servos",
  "minutes": 18,
- "mind": "It cannot turn. With weak copies of the servo it walked in only 24 of 40 worlds. The prices are its agent's guess.",
+ "mind": "It turns slowly and only on the spot: 10 degrees a second, less on a carpet. With weak copies of the servo it walked in 30 of 40 worlds. The prices are its agent's guess.",
  "from": 145,
  "mid": 0.62,
  "far": 1.75

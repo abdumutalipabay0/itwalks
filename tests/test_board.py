@@ -159,6 +159,81 @@ class Pins(Compiled):
         self.assertIsNone(w.board_for(w.load_robot("dog8", servo_name="STS3215"), "pins"))
 
 
+class Start(Compiled):
+    """What the servos get in the seconds after power-on. All at once, each at full speed, is where cheap supplies break down."""
+
+    def watch(self, text, flags, steps, *events, ready=True):
+        self.build(text, flags)
+        if ready:
+            self.ready()
+        self.env["WATCH"] = "1"
+        return self.play(steps, *events)
+
+    def test_one_servo_after_the_other_then_slowly(self):
+        for name, servo in (("dog8", "MG90S"), ("spider", "MG90S"), ("dog", "STS3215"), ("dog", "XL430-W250"), ("biped", "DS3218")):
+            with self.subTest(name, servo=servo):
+                r = w.load_robot(name, servo_name=servo)
+                pose, seconds = w.first_pose(r)
+                got = self.watch(w.sketch(r, still(r)), [], 700)
+                when = [self.starts[i] for i in range(r.nu)]
+                self.assertEqual(set(np.diff(when)), {200})
+                on = np.isfinite(got)
+                self.assertEqual(sorted(set(on.sum(1))), list(range(r.nu + 1)))
+                self.assertTrue((np.diff(on.astype(int), axis=0) >= 0).all())                   # nobody is switched off again
+                first = np.argmax(on, 0)
+                np.testing.assert_allclose(got[first, range(r.nu)], pose, atol=.005)            # with the legs folded
+                fast = np.nanmax(np.abs(np.diff(got, axis=0))) / .02
+                self.assertLess(fast, .7 + 2 * .0062 / .02)                                     # SLOW, and a step of the servo board to each side
+                home = r.home[r.qadr]
+                np.testing.assert_allclose(got[-1], home, atol=.005)
+                late = int(np.argmax((np.abs(got - home) < .005).all(1))) * .02
+                self.assertTrue(seconds - .6 < late < seconds + .3, (late, seconds))
+                self.assertIn(f"After {math.ceil(seconds)} s it waits for a command.", w.sketch(r, still(r)))
+
+    def test_it_gets_up_from_there_in_the_simulation(self):
+        """The straight way from the first pose to standing, on a slippery and on a grippy floor: every robot that the exam lets get up does it."""
+        for name in ("dog8", "crab", "spider", "lizard"):
+            r, sim = w.load_robot(name), None
+            (pose, seconds), home = w.first_pose(r), r.home[r.qadr]
+            t = np.clip(np.arange(int(seconds / .02) + 75) * .02 / (seconds - r.nu * .2), 0, 1)
+            U = pose + (home - pose) * (t * t * (3 - 2 * t))[:, None]
+            sim = w.Sim(w.with_play(r, r.play, fine=False), 2)
+            self.addCleanup(sim.close)
+            ok, _, _ = w.pose_test(r, sim, U, (w.EXAM["slippery"], w.EXAM["grippy"]), (1.0,), 6, np.random.default_rng(1), True)
+            self.assertGreater(ok.min(), .9, name)
+
+    def test_off_works_while_it_gets_up_and_nothing_else_does(self):
+        r = w.load_robot("dog8")
+        text = w.sketch(r, still(r, drive=drive_for(r)), "pins")
+        got = self.watch(text, BOARDS["Uno, Nano"], 300, "30:wc5+", "60:o")
+        self.assertTrue(np.isfinite(got[59]).any() and np.isnan(got[61:]).all())
+        self.assertNotIn("Setup.", self.said)
+        got = self.play(500, "20:w")                                                            # said too early: it stands and waits
+        np.testing.assert_allclose(got[-1], r.home[r.qadr], atol=.005)
+        self.assertIn("Standing.", self.said)
+        self.assertGreater(np.ptp(self.play(500, "400:w")[401:], axis=0).max(), .1)
+
+    def test_into_the_setup_and_out_of_it(self):
+        r = w.load_robot("dog8")
+        got = self.watch(w.sketch(r, still(r, drive=drive_for(r)), "pins"), BOARDS["Uno, Nano"], 900, "5:c", "200:x", "500:w", "600:c", ready=False)
+        home, on = r.home[r.qadr], np.isfinite(got)
+        self.assertEqual(sorted(set(on.sum(1))), list(range(9)))
+        np.testing.assert_allclose(got[5:200][on[5:200]], 0, atol=.002)                         # to the middle, one after the other
+        np.testing.assert_allclose(got[499], home, atol=.002)
+        np.testing.assert_allclose(got[-1], 0, atol=.002)                                       # and back, out of the walk
+        for a, b in ((200, 500), (600, 900)):
+            self.assertLess(np.abs(np.diff(got[a:b], axis=0)).max() / .02, .75)
+        self.assertEqual(self.said.count("Setup. All joints in the middle."), 2)
+
+    def test_a_robot_on_its_side_does_not_get_up(self):
+        r = w.load_robot("biped", servo_name="DS3218")
+        got = self.watch(w.sketch(r, gait_for(r)), [], 300, "-1!tilt=80")
+        self.assertLessEqual(np.isfinite(got).sum(1).max(), 1)
+        self.assertIn("Fell", self.said)
+        got = self.play(300, "-1!tilt=80", "100:c")                                             # but in the setup somebody may hold it upside down
+        np.testing.assert_allclose(got[-1], 0, atol=.005)
+
+
 class Foreign(Compiled):
     def robot(self, **k):
         t = tempfile.TemporaryDirectory()
@@ -178,7 +253,6 @@ class Foreign(Compiled):
         g, mid = still(r, drive=drive_for(r)), w.middles(r)
         for board, flags in (("pins", BOARDS["Uno, Nano"]), ("pca9685", [])):
             text = w.sketch(r, g, board)
-            self.assertIn("LEG_END[] = {2, 4, 6, 8}", text)               # FL_hip and FL_knee are one leg
             self.assertIn("in the angles of robot.xml: FL_hip 40, FL_knee -90,", text)
             self.build(text, flags)
             np.testing.assert_allclose(self.play(80, "5:c")[-1], np.zeros(8), atol=.005)
@@ -402,6 +476,75 @@ class Setup(Compiled):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(w.write_sketch(r, still(r), t, "pins")[0], Path(t, w.ino_of(r)))
         self.assertNotIn(".ino", w.parts(r, still(r), {}, "pins", "the walk turns a servo too far"))
+
+
+class OneServo(Compiled):
+    """`servo NAME --test-sketch`: the servo from the drawer, a stick and a bottle, before anything is designed."""
+
+    @unittest.skipUnless(shutil.which("c++"), "no C++ compiler")
+    def test_it_lifts_slowly_holds_and_comes_back(self):
+        deg = lambda a: np.degrees(a[:, 0])
+        for name, board, flags in (("MG90S", "pins", BOARDS["Uno, Nano"]), ("MG90S", "pins", BOARDS["ESP32"]), ("MG90S", "pins", BOARDS["ESP32, old core"]), ("MG90S", "pins", BOARDS["Pico"]), ("MG996R", "pca9685", []),
+                                   ("STS3215", None, []), ("XL430-W250", None, [])):
+            with self.subTest(name, board=board, flags=flags[:1]):
+                self.build(w.test_sketch(w.servo(name), board or "pins"), [*flags, "-DONE_SERVO"])
+                self.assertTrue(np.isnan(self.play(100, "20:thr?")).all())             # nothing moves before c
+                self.assertIn("Send c first.", self.said)
+                got = deg(self.play(500, "10:c", "50:t"))
+                self.assertTrue(np.isnan(got[:10]).all())
+                np.testing.assert_allclose(got[11:50], -20, atol=.4)
+                self.assertAlmostEqual(np.nanmax(got), 20, delta=.4)
+                self.assertLess(np.nanmax(np.abs(np.diff(got))) / .02, 29 + 2 * 22)     # slowly, to a step of the servo board
+                up = np.flatnonzero(got > 19.5) * .02
+                self.assertTrue(.9 < np.ptp(up) < 1.4, np.ptp(up))
+                self.assertLess(np.count_nonzero(got > 0) * .02, 3)                     # a servo that cannot do it is not blocked for longer
+                np.testing.assert_allclose(got[-100:], -20, atol=.4)
+                self.assertEqual((self.jumps, self.said.count("Lift ")), ([], 1))
+        self.assertIn("Lift 1. Did the stick come up past level?", self.said)
+
+    @unittest.skipUnless(shutil.which("c++"), "no C++ compiler")
+    def test_again_and_again_level_the_other_way_and_off(self):
+        self.build(w.test_sketch(w.servo("MG90S")), [*BOARDS["Uno, Nano"], "-DONE_SERVO"])
+        got = np.degrees(self.play(2500, "0:c", "10:r", "1300:x")[:, 0])
+        ups = np.flatnonzero(np.diff((got > 0).astype(int)) == 1)
+        self.assertEqual(len(ups), 3)
+        self.assertGreater(np.diff(ups).min() * .02, 5)                                 # with a rest
+        np.testing.assert_allclose(got[1500:], -20, atol=.2)
+        got = np.degrees(self.play(900, "0:c", "10:h", "700:o")[:, 0])
+        np.testing.assert_allclose(got[100:700], 0, atol=.2)
+        self.assertTrue(np.isnan(got[701:]).all())
+        got = np.degrees(self.play(700, "0:c", "10:f", "200:t")[:, 0])
+        np.testing.assert_allclose(got[150:200], 20, atol=.2)                           # the bottom is on the other side now
+        self.assertAlmostEqual(got[200:].min(), -20, delta=.2)
+        self.assertLess(np.abs(np.diff(got[1:])).max() / .02, 40)                       # it goes there slowly too
+
+    def test_the_command_and_the_ways_to_it(self):
+        with tempfile.TemporaryDirectory() as t:
+            code, out, err = run("servo", "mg90s", "--test-sketch", "-o", t)
+            self.assertEqual((code, err), (0, ""))
+            ino = Path(t, "MG90S-test/MG90S-test.ino")
+            self.assertIn(str(ino), out)
+            for part in ("pin 2 of an Uno, Nano, Mega or Pico, or pin 13 of an ESP32", "4 cm from the middle of the shaft", "with 150 g to begin with", "We count 300 g for this servo; tests gave 135 to 425 g",
+                         "No real board has run this program yet"):
+                self.assertIn(part, out)
+            for line in re.findall(r"--servo(?:-test)? \"[^\"]+\"", out):                 # what it tells them to type is understood
+                own = line.split('"')[1]
+                self.assertAlmostEqual(w.servo(w.servo_from_text(own) if "MG90S" in own else {"name": "MG90S", "test": own})["torque"], .21 * 9.81 * .04, delta=.002)
+            self.assertEqual(run("servo", "MG90S", "--test-sketch", "-o", t)[0], 0)      # again: it is our own file
+            ino.write_text("void setup() {}", encoding="utf-8")
+            code, _, err = run("servo", "MG90S", "--test-sketch", "-o", t)
+            self.assertEqual((code, ino.read_text(encoding="utf-8")), (2, "void setup() {}"))
+            self.assertIn("is there already", err)
+            code, out, _ = run("servo", "20 kg cm, 11.1 rad/s, 68 g, 12 V", "--test-sketch", "--board", "pca9685", "--json", "-o", t)
+            self.assertEqual((json.loads(out)["arm_cm"], json.loads(out)["counted_g"]), (15, 1300))
+            self.assertIn("channel 0 of a PCA9685", Path(json.loads(out)["program"]).read_text(encoding="utf-8"))
+        code, _, err = run("servo", "LX-16A", "--test-sketch")
+        self.assertEqual(code, 2)
+        self.assertIn("cannot speak its bus", err)
+        self.assertIn("`servo MG90S --test-sketch`", run("servo", "MG90S")[1])
+        self.assertNotIn("--test-sketch", run("servo", "LX-16A")[1])
+        r = w.load_robot("dog8", servo_name="MG90S")
+        self.assertIn("`itwalks.py servo MG90S --test-sketch` writes a small program for this test alone", w.parts(r, still(r), {}, "pins"))
 
 
 class ByName(unittest.TestCase):

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: not-reinforcement-learning
+expected_outcome: |
+  Advice about reward terms. itwalks has no learning by reward and is made for hobby servos, so it stays out of it.

@@ -1,5 +1,6 @@
 """Run: python -m unittest discover -s tests     (about a minute; needs mujoco, numpy, pillow)"""
 import contextlib
+import csv
 import importlib.util
 import io
 import json
@@ -17,8 +18,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "skills/itwalks/scripts"))
-import itwalks as w  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tool import trusting, w  # noqa: E402
 
 mujoco = w.mujoco             # the tool loads it: on a Linux without a screen it first says how to draw
 
@@ -60,7 +61,7 @@ def law(r, g, i, e=(0, 0, 0, 1)):
 def run(*args):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = w.main(list(args))
+        code = w.main(trusting(args))
     return code, out.getvalue(), err.getvalue()
 
 
@@ -179,6 +180,17 @@ class Bodies(unittest.TestCase):
                 with self.subTest(words):
                     Path(t, "d.json").write_text(json.dumps(changed(change)))
                     self.assertIn(words, run("check", f"{t}/d.json", "-o", f"{t}/d.png", "--threads", "2")[1])
+
+    def test_check_counts_a_wide_range_from_the_middle_of_the_servo(self):
+        """A robot that is built already has its horns on in some pose: a range from -114 to 56 degrees puts the middle at -29, and the servo turns 85 degrees each way."""
+        with tempfile.TemporaryDirectory() as t:
+            for ends, warns in (([-114, 56], False), ([-114, 80], True)):
+                with self.subTest(ends):
+                    robot = changed(lambda d: d["limbs"][0]["links"][2].update(range=ends))
+                    Path(t, "d.json").write_text(json.dumps(robot))
+                    out = run("check", f"{t}/d.json", "-o", f"{t}/d.png", "--threads", "1")[1]
+                    self.assertIn(f"fore2_L at {sum(ends) / 2:.0f} degrees, not 0", out)
+                    self.assertEqual("may turn more than 90 degrees from its middle" in out, warns, out)
 
     def test_the_origin_of_the_drawing_does_not_matter(self):
         for up in (.173, .3, -.2):                  # the same dog; at .173 its origin lies on the floor
@@ -628,6 +640,68 @@ class Steering(unittest.TestCase):
         if not w.steers(dict(drive=d)):
             self.assertEqual(np.abs(np.array(d["waves"])).max(), 0)
 
+    def test_legs_that_cannot_step_sideways(self):
+        """All their joints turn around one sideways axis: `check` says what that means for turning, and says nothing about the others."""
+        self.assertEqual([n for n in BUILT_IN if w.scissors(w.load_robot(n))], ["dog8"])
+        with tempfile.TemporaryDirectory() as t:
+            for name, servo, flat in (("cat", "MG90S", True), ("crab", "SG90", True), ("turtle", "MG90S", False), ("dino", "MG90S", False)):      # the crab walks to its left
+                with self.subTest(name):
+                    xml = str(ROOT / "gallery" / name / "robot.xml")
+                    self.assertEqual(w.scissors(w.load_robot(xml, servo_name=servo)), flat)
+                    out = run("check", xml, "--servo", servo, "-o", f"{t}/x.png", "--threads", "2")[1]
+                    self.assertEqual("no foot can step sideways" in out, flat, out)
+        page = (ROOT / "skills/itwalks/references/robot-json.md").read_text(encoding="utf-8")
+        self.assertIn("## Which legs can turn\n", page)                # `check` and SKILL.md send people there
+
+    def test_they_learn_to_turn_on_the_spot(self):
+        """Until 0.2 nearly none of them did. A few rounds of the search are enough here. It is partly luck, and another system rounds other numbers: so up to four walks."""
+        legs = [dict(name=n, mirror=True, at=[x, .04, 0], links=[dict(axis="pitch", to=[-.025, .03, -.03], range=[-40, 40], radius=.006),
+                                                                  dict(axis="pitch", to=[.025, .03, -.055], range=[-40, 40], radius=.005, foot=dict(shape="sphere", radius=.008))]) for n, x in (("fore", .06), ("hind", -.06))]
+        r = w.Robot(dict(name="flat", servo="MG90S", body=[dict(shape="box", size=[.16, .07, .035], mass=.15)], limbs=legs))
+        for seed in range(4):
+            g = w.train(r, 3000, False, seed, 4, log=QUIET)
+            with unittest.mock.patch.object(w, "STEER", dict(w.STEER, spot=25, both=15)):
+                d = w.learn_steering(r, g, threads=4, log=QUIET)
+            if d["turn_rate"] > 5:
+                break
+        self.assertGreater(d["turn_rate"], 5)
+        self.assertEqual(d["side"], 0)
+        g = dict(g, drive=d)
+        self.assertGreaterEqual(w.test_ride(r, g, threads=4, n=32, seconds=10.0)["upright"], 29)
+        self.assertIn(" on the spot, hardly while it walks", w.steer_text(dict(steering=dict(d, curve_rate=.5, rides=64, upright=64))))
+        self.assertNotIn("hardly", w.steer_text(dict(steering=dict(d, curve_rate=5, rides=64, upright=64))))
+
+    def test_who_learns_to_turn_by_slipping(self):
+        """The search takes minutes: not for legs that can step sideways, nor where the feet stand far apart along the way and close across it."""
+        def body(hip, legs=("fore", "hind")):
+            x = dict(zip(legs, np.linspace(hip, -hip, len(legs))))
+            return w.Robot(dict(name="flat", servo="MG90S", body=[dict(shape="box", size=[2 * hip + .04, .07, .035], mass=.15)], limbs=[
+                dict(name=n, mirror=True, at=[x[n], .04, 0], links=[dict(axis="pitch", to=[-.025, .0075, -.03], range=[-40, 40], radius=.006),
+                                                                   dict(axis="pitch", to=[.025, .0075, -.055], range=[-40, 40], radius=.005, foot=dict(shape="sphere", radius=.008))]) for n in legs]))
+        def first(text):                                    # it says so before it begins: more is not needed here
+            raise EOFError(text)
+        for what, r, want in (("a dog", body(.06), True), ("a longer one", body(.09), True), ("too long", body(.12), False), ("six legs", body(.09, ("fore", "mid", "hind")), False), ("spider8", w.load_robot("spider8"), False)):
+            with self.subTest(what), self.assertRaises(EOFError) as said:
+                w.learn_steering(r, gait_for(r), threads=2, log=first)
+            self.assertEqual("one to four" in str(said.exception), want, what)
+
+    def test_a_turn_that_fails_the_exam_is_taken_away(self):
+        """Only where the feet slip in a turn: a dog with hips that move sideways keeps it, and the verdict says that it may fall."""
+        bad, good = dict(rides=64, upright=50), dict(rides=64, upright=64)
+        for name, turns in (("dog8", 0), ("dog", 1)):
+            with self.subTest(name), unittest.mock.patch.object(w, "test_ride", side_effect=[bad, good]), unittest.mock.patch.object(w, "stop_and_go", return_value=dict(worlds=40, upright=40)):
+                r = w.load_robot(name)
+                g, d = gait_for(r), drive_for(r)
+                steering, stop = w.ride_it(r, g, d, "as before", .1, None)
+                self.assertEqual((steering["turn"], g["drive"]["turn"], stop == "as before", steering["upright"]), (turns, turns, not turns, 50 if turns else 64))
+                self.assertEqual(bool(np.any(g["drive"]["waves"][2])), bool(turns))
+                self.assertEqual(g["drive"]["waves"][:2], d["waves"][:2])
+                self.assertNotIn("waves", steering)
+        with unittest.mock.patch.object(w, "test_ride", side_effect=[bad, good]), unittest.mock.patch.object(w, "stop_and_go", return_value=dict(worlds=40, upright=40)):
+            g, d = gait_for(w.load_robot("dog8")), dict(drive_for(w.load_robot("dog8")), back=0.0, side=0.0)
+            w.ride_it(w.load_robot("dog8"), g, d, None, .1, None)
+            self.assertFalse(np.any(g["drive"]["waves"]))           # the turn was all it could do: the program will not steer, so the rides must not either
+
     def test_steering_left_mirrors_steering_right(self):
         for name in ("dog", "spider", "crab", "lizard", "biped"):
             with self.subTest(name):
@@ -766,6 +840,27 @@ class Power(unittest.TestCase):
         code, _, err = run("servo", "MZ996")
         self.assertEqual(code, 2)
         self.assertIn(f"in the table of {len(w.SERVOS)}", err)
+
+    def test_tests_that_differ_are_all_named(self):
+        """"1.2 kg cm, measured, 22 copies tested", while 20 of the 22 MG90S had lifted 0.54 or less: the number of copies never stands beside the middle value."""
+        rows = {x["name"]: x for x in json.loads((ROOT / "skills/itwalks/references/servos.json").read_text(encoding="utf-8"))["servos"]}
+        for name, x in rows.items():
+            with self.subTest(name):
+                self.assertEqual(x["copies"] > 1, "tests" in x)
+                if "tests" in x:
+                    gave = [t["torque"] for t in x["tests"]]
+                    self.assertEqual(gave, sorted(gave))
+                    self.assertAlmostEqual(np.median(gave) / w.moves(w.SERVOS[name]), 1, delta=.02)      # what we count is the middle, as the answer says
+                    self.assertEqual(w.SERVOS[name]["tests"], [[t["torque"], t["who"]] for t in x["tests"]])
+        with (ROOT / "validation/servos-measured.csv").open(encoding="utf-8") as f:
+            lifted = {(x["servo"].partition(" (")[0], x["value"], x["units_tested"]) for x in csv.DictReader(f)}
+        self.assertIn(("MG90S", "0.54", "20"), lifted)
+        out = run("servo", "MG90S")[1]
+        self.assertIn("1.2 kg cm, measured: the middle of 0.5 (20 copies from one shop, 2012), 1.2 (1 copy, 1.0 to 1.5 kg cm) and 1.7 (a shop), at 5 V", out.splitlines()[0])
+        self.assertNotIn("copies", json.loads(run("servo", "MG90S", "--json")[1])[0])
+        for text in (out, run("servo", "MG90S", "--model")[1], (ROOT / "skills/itwalks/references/servos.md").read_text(encoding="utf-8")):
+            self.assertNotIn("22 copies", text)
+        self.assertRegex(run("servo", "STS3250")[1], r"^STS3250: 50\.0 kg cm, measured, 1 copy, at 12 V")
 
     def test_a_servo_without_a_sketch_still_gets_a_parts_list(self):
         r = w.load_robot("dog", servo_name="LX-16A")
@@ -961,6 +1056,20 @@ class Limits(unittest.TestCase):
         wide = ask("hexapod", "--servo", "20kg", "--weight", "5", "--feet", ".38")
         self.assertEqual(wide["level"], "sinks")
         self.assertIn("does not get off the floor", " ".join(wide["says"]))
+
+    def test_a_foot_right_under_the_hip_gets_no_kilograms(self):
+        """The Otto kind: hip turns, ankle under it. `limits` said that four SG90 hold 61043 kg."""
+        otto = {"name": "small", "servo": "SG90", "body": [{"shape": "box", "at": [0, 0, .035], "size": [.069, .069, .069], "mass": .2}], "limbs": [{"name": "leg", "mirror": True, "at": [0, .0255, 0], "links": [
+            {"axis": "yaw", "to": [0, 0, -.0325], "range": [-45, 45], "radius": .008},
+            {"axis": "roll", "range": [-45, 45], "foot": {"shape": "box", "at": [0, .0105, -.0155], "size": [.064, .042, .004]}}]}]}
+        out = w.limits(otto, legs=[], threads=2)
+        self.assertGreater(out["max_kg"]["holds"], 50 * out["mass"])                            # else this test shows nothing
+        self.assertTrue(out["posts"])
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, "small.json").write_text(json.dumps(otto), encoding="utf-8")
+            code, said, _ = run("limits", str(Path(t, "small.json")), "--power", "4 AA alkaline", "--threads", "2")
+        self.assertIn("like posts", said)
+        self.assertNotRegex(said, r"hold this robot|worth a try|\d{3,}(\.\d+)? kg")
 
     def test_the_feet_stay_where_they_are_drawn(self):
         """`_ease` pulls feet in for a robot that is still to be built. For one that stands there it must not."""
@@ -1619,6 +1728,10 @@ class Exports(unittest.TestCase):
         self.assertIn("did not learn to go backwards or step sideways", text)
         self.assertNotIn("c == 'q'", text)
         self.assertIn("c == 'a'", text)
+        self.assertIn("wa walks forward in a curve", text)
+        text = w.sketch(r, gait_for(r, drive=drive_for(r, side=0.0, curve_rate=.7)))              # legs that turn only on the spot
+        self.assertNotIn("in a curve", text)
+        self.assertIn("It hardly turns while it walks: to change its direction send a or d alone.", text)
         text = w.sketch(r, gait_for(r, drive=drive_for(r, side=0.0, back=0.0, turn=0.0)))
         self.assertIn("BLOCKS = 1;", text)
 
@@ -1732,15 +1845,8 @@ class Sketch(unittest.TestCase):
                 got = self.play(60)
                 np.testing.assert_allclose(got, np.tile(home, (60, 1)), atol=.005)               # nobody said anything: it stands
                 self.assertEqual(self.said, "Standing. Waiting for a command.\n")
-                # one leg after another, and every servo gets its turn
-                at = dict(self.starts)
-                self.assertEqual(sorted(at), list(range(r.nu)))
-                legs = {}
-                for i, n in enumerate(r.names):
-                    legs.setdefault(n.replace("0", "").translate(str.maketrans("", "", "1234")), set()).add(at[i])
-                self.assertTrue(all(len(v) == 1 for v in legs.values()))
-                when = sorted(v.pop() for v in legs.values())
-                self.assertGreaterEqual(min(np.diff(when)), 200)
+                self.assertEqual([i for i, _ in self.starts], list(range(r.nu)))                 # one servo after another: see Start in test_board.py
+                self.assertGreaterEqual(min(np.diff([at for _, at in self.starts])), 200)
                 got = self.play(260, "10:w", "110:x", "210:w")
                 self.walks(r, g, got, 10, [(100, self.ON), (100, self.STOP), (50, self.ON)], steer)
                 if steer:                       # curve, step right, back and right at once, then letters it does not know

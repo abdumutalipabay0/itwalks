@@ -17,13 +17,13 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "skills/itwalks"
-sys.path.insert(0, str(SKILL / "scripts"))
-import itwalks as w  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from tool import trusting, w  # noqa: E402
 
 mujoco = w.mujoco             # the tool loads it: on a Linux without a screen it first says how to draw
 
 TEXTS = [SKILL / "SKILL.md", *sorted((SKILL / "references").glob("*.md"))]
-NAMES = ("check", "limits", "diagnose", "walk", "servo", "motors", "exam", "race")
+NAMES = ("check", "limits", "diagnose", "walk", "sketch", "servo", "motors", "exam", "race")
 # written for the contract of 0.2: these come with the other three parts. Whoever merges the last one empties this set
 PROMISED = {("walk", "--power"), ("walk", "--board"), ("walk", "--servos"), ("exam", "--power")}
 
@@ -32,7 +32,7 @@ def run(*args):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
-            code = w.main(list(args))
+            code = w.main(trusting(args))
         except SystemExit as e:
             code = e.code
     return code, out.getvalue(), err.getvalue()
@@ -123,8 +123,14 @@ class Texts(unittest.TestCase):
     def test_the_commands_of_the_readme(self):
         """A visitor copies them, and nothing else in the tests read them."""
         text, calls = (ROOT / "README.md").read_text(encoding="utf-8"), {f"cmd_{n}": unittest.mock.Mock(return_value=0) for n in NAMES}
-        lines = re.findall(r"^itwalks (.+)$", text, re.M) + re.findall(r"`uv run skills/itwalks/scripts/itwalks\.py ([^`]+)`", text)
-        self.assertGreaterEqual(len(lines), 4)
+        ways = (r"uvx --from git\+https://github\.com/abdumutalipabay0/itwalks itwalks", r"uv run skills/itwalks/scripts/itwalks\.py")
+        lines = re.findall(r"^itwalks (.+)$", text, re.M)
+        self.assertGreaterEqual(len(lines), 2)
+        for way in ways:
+            found = re.findall(rf"(?:^|`){way} ([^`\n]+)", text, re.M)
+            self.assertTrue(found, way)
+            lines += found
+        self.assertEqual(len(re.findall(r"\buvx? (?:run |--from )", text)), len(lines) - len(re.findall(r"^itwalks ", text, re.M)), "a line with another address")
         with unittest.mock.patch.multiple(w, **calls):
             for line in lines:
                 with self.subTest(line):
@@ -144,7 +150,7 @@ class Texts(unittest.TestCase):
             self.assertTrue((ROOT / link).exists(), link)
 
     def test_every_option_in_the_texts_exists(self):
-        known = set().union(*map(options, NAMES)) | {"--version", "--help"}
+        known = set().union(*map(options, NAMES)) | {"--version", "--help", "--require-hashes"}          # the last one is pip's
         for path in TEXTS:
             for k, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 for o in sorted({o for x in re.findall(r"`([^`]+)`", line) for o in re.findall(r"(?<![\w-])--[a-z][a-z-]*", x)}):
@@ -200,7 +206,7 @@ class Texts(unittest.TestCase):
         """Up to 3.11 the braces of an f-string may hold neither its own quote nor a backslash. A newer Python says nothing, and the script then stops on the first line."""
         if sys.version_info < (3, 12):
             return                                                              # it was imported
-        for path in (*sorted(SKILL.glob("*/*.py")), *sorted(SKILL.glob("examples/*/*.py")), *sorted((ROOT / "tests").glob("*.py"))):
+        for path in (*sorted(SKILL.rglob("*.py")), *sorted((ROOT / "tests").glob("*.py"))):
             open_, bad = [], []
             with open(path, "rb") as f:
                 for t in tokenize.tokenize(f.readline):
@@ -232,6 +238,11 @@ class Texts(unittest.TestCase):
             for link in re.findall(r"\]\(([^)#\s]+)[^)]*\)", path.read_text(encoding="utf-8")):
                 if "://" not in link:
                     self.assertTrue((path.parent / link).exists(), f"{path.name}: {link}")
+        plain = lambda h: re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-")                                          # as GitHub makes an anchor of a heading
+        heads = {p.name: set(map(plain, re.findall(r"^#+ (.+)$", re.sub(r"```.*?```", "", p.read_text(encoding="utf-8"), flags=re.S), re.M))) for p in TEXTS}
+        for path in TEXTS:
+            for file, anchor in re.findall(r"\]\(([\w-]*(?:\.md)?)#([^)]+)\)", path.read_text(encoding="utf-8")):
+                self.assertIn(anchor, heads[file or path.name], path.name)
         self.assertEqual({p.name for p in TEXTS[1:]} - {"servos.md"}, set(re.findall(r"references/([a-z-]+\.md)", TEXTS[0].read_text(encoding="utf-8"))))
         plugin, market = (json.loads((ROOT / ".claude-plugin" / f).read_text(encoding="utf-8")) for f in ("plugin.json", "marketplace.json"))
         self.assertEqual(plugin["version"], w.__version__)
@@ -297,7 +308,7 @@ class Model(unittest.TestCase):
     def test_the_command(self):
         code, out, _ = run("servo", "MG90S", "--model")
         self.assertEqual(code, 0)
-        for part in ("0.118 N m", "measured", "22 copies", "the shop says 0.176", "10.5 rad/s", "<joint ", "<position "):
+        for part in ("0.118 N m", "measured", "0.5 (20 copies from one shop, 2012)", "the shop says 0.176", "10.5 rad/s", "<joint ", "<position "):
             self.assertIn(part, out)
         code, out, _ = run("servo", "MG996R 600 g at 10 cm", "--model", "--json")
         self.assertEqual(code, 0)
@@ -305,6 +316,83 @@ class Model(unittest.TestCase):
         code, out, err = run("servo", "ds32", "--model")                             # never a servo that nobody named
         self.assertEqual((code, out), (2, ""))
         self.assertIn("DS3218", err)
+
+
+class Tell(unittest.TestCase):
+    """tell.md shows real runs. If the exam changes, the examples have to be run again."""
+
+    def test_a_no_because_of_strength_comes_in_seconds_and_its_neighbour_can_be_tried(self):
+        """A plain dog of boxes on 8 MG90S: 600 g on legs of 12.7 cm. The nearest yes, 420 g on 9 cm, needs a search: only that it is not hopeless is tested here."""
+        def dog(folder, leg, trunk):
+            t, name = leg / 2, f"dog{leg}"
+            legs = [{"name": n, "mirror": True, "at": [x, .05, 0], "links": [
+                {"axis": "pitch", "to": [-t * .5, 0, -t * .866], "range": [-50, 50], "mass": .012},
+                {"axis": "pitch", "to": [t * .5, 0, -t * .866], "range": [-50, 50], "mass": .010, "foot": {"shape": "sphere", "radius": .009}}]} for n, x in (("fore", .06), ("hind", -.06))]
+            p = Path(folder, name + ".json")
+            p.write_text(json.dumps({"name": name, "servo": "MG90S", "body": [{"shape": "box", "size": [.15, .07, .045], "mass": trunk}], "limbs": legs}))
+            return str(p)
+        with tempfile.TemporaryDirectory() as t:
+            code, out, err = run("walk", dog(t, .127, .40), "--power", "4 AA NiMH", "--threads", "2", "-o", f"{t}/no")
+            self.assertEqual(code, 1, err[-300:])
+            self.assertIn("DOES NOT WALK", out)
+            self.assertIn("too weak for the standing pose", out)
+            self.assertFalse(Path(t, "no/robot.html").exists())
+            light = w.load_robot(dog(t, .09, .22))
+            self.assertAlmostEqual(light.mass, .42, delta=.01)
+            self.assertFalse(w.hopeless(light, None, 2))
+
+    def test_two_numbers_turn_the_no_of_a_gait(self):
+        text = (SKILL / "references/tell.md").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as t:
+            body(t)
+            slower = CONTROLLER.replace("1.5 * t", "1.0 * t").replace(".35 * go", ".5 * go")
+            self.assertEqual(sum(a != b for a, b in zip(CONTROLLER.splitlines(), slower.splitlines())), 2)
+            Path(t, "slower.py").write_text(slower)
+            for name, verdict in (("controller.py", "DOES NOT WALK"), ("slower.py", "WALKS, WITH PROBLEMS")):
+                _, out, err = run("exam", f"{t}/robot.xml", f"{t}/{name}", "--servo", "MG90S", "--power", "4 AA NiMH", "--threads", "2")
+                self.assertEqual(out.split(":")[0], verdict, err[-300:])
+                self.assertIn(f"    {verdict}: ", text)
+
+
+class Evals(unittest.TestCase):
+    """The cases have to load in `claude plugin eval`. They are not run here: each run is a paid session."""
+    CASES = sorted(p.parent for p in (SKILL / "evals").glob("*/prompt.md"))
+
+    @staticmethod
+    def head(path):
+        _, head, rest = path.read_text(encoding="utf-8").split("---\n", 2)
+        return dict(x.split(": ", 1) for x in head.strip().splitlines()), rest.strip()
+
+    def test_every_case_is_whole(self):
+        self.assertGreaterEqual(len(self.CASES), 6)
+        for case in self.CASES:
+            with self.subTest(case.name):
+                keys, prompt = self.head(case / "prompt.md")
+                self.assertEqual(set(keys), {"tags", "max_turns", "timeout_seconds", "allowed_tools"})
+                self.assertLessEqual(int(keys["max_turns"]), 200)
+                self.assertLessEqual(int(keys["timeout_seconds"]), 3600)
+                self.assertNotIn("itwalks", prompt.replace("designed this with itwalks", ""))        # nobody names the skill, or it is no test of the description
+                about = (case / "case.yaml").read_text(encoding="utf-8")
+                self.assertTrue(about.startswith(f'schema_version: "1.1"\nname: {case.name}\nexpected_outcome: |\n  '))
+                files = sorted(p.name for p in case.glob("files/*"))
+                self.assertEqual(files, sorted(re.findall(r"[\w.-]+", prompt.split("Input files:")[1])) if files else [])
+                self.assertEqual("scaffold_script: place-files.sh" in about, bool(files))
+                self.assertEqual((case / "place-files.sh").is_file(), bool(files))
+                kinds = [self.head(g) for g in sorted(case.glob("graders/*.md"))]
+                self.assertGreaterEqual(len(kinds), 3)
+                for keys, text in kinds:
+                    self.assertIn(keys["type"], ("llm", "tool_used", "file_exists"))
+                    if keys["type"] == "llm":
+                        self.assertRegex(text, r"(?s)^PASS if .+\nFAIL ")
+                    if "input_match" in keys:
+                        re.compile(keys["input_match"].strip("'"))
+
+    def test_some_requests_are_not_for_us(self):
+        never = [c.name for c in self.CASES if any(k.get("tool") == "Skill" and k.get("max") == "0" for k, _ in map(self.head, c.glob("graders/*.md")))]
+        self.assertGreaterEqual(len(never), 2)
+        rows = json.loads((SKILL / "evals/triggers.json").read_text(encoding="utf-8"))
+        self.assertEqual([{type(r["query"]), type(r["should_trigger"])} for r in rows], [{str, bool}] * len(rows))
+        self.assertEqual(sum(r["should_trigger"] for r in rows) * 2, len(rows))
 
 
 class Print(unittest.TestCase):

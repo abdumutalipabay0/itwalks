@@ -156,7 +156,7 @@ class Phone : public Print {
     state = mode;
     volts = volts > 0 ? volts + 0.02f * (v - volts) : v;
   }
-  int available() { return halt_ ? 0 : Serial.available() + (in != out) + off; }      // it may have waited in standUp() while STOP came
+  int available() { return halt_ ? 0 : Serial.available() + (in != out) + off; }      // it may have been busy while STOP came
   int read() {
     if (off) { off = false; return 'o'; }
     if (in == out) return Serial.read();
@@ -214,7 +214,7 @@ form{display:flex;gap:10px}input{flex:1;min-width:0;font:inherit;color:inherit;b
 <form id=send class=wide><input id=text aria-label="Number of a servo, or letters" placeholder="Number of a servo, or letters" autocapitalize=off autocomplete=off autocorrect=off spellcheck=false><button>Send</button></form></div>
 <button id=stop>STOP</button>
 <script>
-const $=i=>document.getElementById(i),held=new Set(),WORDS={o:'Servos are off',s:'Stands and waits',w:'Walks',c:'Setup: feet in the air',b:'Battery low: charge it'};
+const $=i=>document.getElementById(i),held=new Set(),WORDS={o:'Servos are off',s:'Stands and waits',w:'Walks',u:'Gets up slowly',c:'Setup: feet in the air',b:'Battery low: charge it'};
 // stops: how often the robot was stopped, as it says itself; null while a stop of ours is on its way. mine: that number when the finger went down.
 let stops=null,mine=null,num=0,newest=0,from=0,ending=0;
 const SAYS=[['send c for setup, or g to get up','press Set up, or Stand up'],['g: get up, c: setup','Press Stand up or Set up.'],['Send f.','Press Reverse.'],['send g.','press Stand up.'],['c: setup','Press Set up.']];      // the sketch talks to somebody with a keyboard

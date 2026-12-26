@@ -170,7 +170,7 @@ class Battery(unittest.TestCase):
         self.assertGreater(good["strength"][0], .8)
         self.assertEqual(set(few) & {"text", "volts", "amps", "strength", "says"}, {"text", "volts", "amps", "strength", "says"})
         self.assertRegex(much["says"], r"[\d.]+ to [\d.]+ V at 3\.5 A")
-        self.assertIn("reach the servo", " ".join(w.feeding(r, "5 AA NiMH", 1.0)[0]["warn"]))              # a little above its limit
+        self.assertIn("when full is over the 6 V limit", " ".join(w.feeding(r, "5 AA NiMH", 1.0)[0]["warn"]))              # a little above its limit
 
     def test_no_alarm_that_rests_on_the_upper_end_of_a_guess(self):
         """Plain r8, the best robot of the round: 18 MG996R may ask for 9.4 A or for 7.6, nobody knows, and its regulator gives about 8.5."""
@@ -365,7 +365,7 @@ class Weights(unittest.TestCase):
             self.assertEqual((code, out), (2, ""))
             self.assertIn("8 servos alone weigh 0.44 kg", err)
 
-    def test_package_paths_say_what_to_do(self):
+    def test_shapes_that_are_not_there_say_what_to_do(self):
         with tempfile.TemporaryDirectory() as t:
             path = Path(base.urdf(t))
             path.write_text(path.read_text().replace('<box size=".2 .1 .05"/>', '<mesh filename="package://my_dog/meshes/trunk.stl"/>'))
@@ -373,8 +373,7 @@ class Weights(unittest.TestCase):
             code, _, err = run("exam", str(path), f"{t}/act.py", "--servo", "SG90")
             self.assertEqual(code, 2)
             self.assertIn("package://my_dog/", err)
-            self.assertIn("trunk.stl", err)
-            self.assertIn("sed -E", err)
+            self.assertIn("trunk.stl. Copy it into the folder of this file", err)               # until 0.2 it asked for a change of the paths too: they do not matter any more
 
     def test_the_limits_of_a_urdf_are_limits(self):
         with tempfile.TemporaryDirectory() as t:

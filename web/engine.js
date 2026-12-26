@@ -1,9 +1,9 @@
 /* itwalks in the browser: robot.json in, a walking gait out. No server, no build step.  (MIT)
 
-   A port of skills/itwalks/scripts/itwalks.py (flat floor, robot.json only). When you change one, change the other: web/test compares them.
+   A port of the Python tool in skills/itwalks/scripts (flat floor, robot.json only). When you change one, change the other: web/test compares them.
 
    import {createEngine, Walker} from './engine.js'
-   const engine = createEngine({mujocoUrl, workers, workerUrl})        // all optional; workers: 0 = everything in this thread
+   const engine = createEngine({mujocoUrl, workers, workerUrl})        // all optional; mujocoUrl: a copy of the same version; workers: 0 = everything in this thread
    await engine.ready                                                  // MuJoCo is loaded (1.5 MB); engine.mj is the module, for Walker
 
    await engine.build(robot)                 -> what `check` tells, plus {geoms, bodies, live} to draw it standing. Throws Problem (plain message).
@@ -55,7 +55,7 @@
    await engine.shortlist(robot, {most: 8, signal})      // which servos to try first, of the many in the table -> {servos: [name], below: name | null}
      servos: those that people really use (`seen` in SERVOS; three times for the kind the robot has, because a bus servo needs another board) and that hold this robot
      without overheating while it only stands, at most `most`, from weak to strong.
-     below: the best known one that does not, weaker than all of them, to show where the limit is. The same list as `motors` in itwalks.py.
+     below: the best known one that does not, weaker than all of them, to show where the limit is. The same list as `short_list` in limits.py of the tool.
 
    await engine.compare(robot, [servo, ...], {budget, seed, imu, start, fMax, maxLoad, worlds: 100, shove: false, spare: false, signal, onProgress})
      The same body on several servos (default: the short list). Each learns its own gait, all at the same time; a servo that cannot hold the robot is out
@@ -76,12 +76,14 @@
    const w = new Walker(engine.mj, live); w.step([forward, side, turn, go]); w.qpos, w.xpos, w.xquat     // 20 ms per step; w.delete() at the end
 
    The training is a part of its own: the sections `gait` and `search` below, Engine.train and Engine.practise. Everything else only needs a gait
-   {freq, off, sin, cos, sin2, cos2, fb, mode} and, for steering, CMA. So a new way to learn in itwalks.py changes nothing outside of them.
+   {freq, off, sin, cos, sin2, cos2, fb, mode} and, for steering, CMA. So a new way to learn in the Python tool changes nothing outside of them.
 
    The same seed gives the same gait on any number of workers: all random numbers are drawn here or from a seed that travels with each walk. */
 
-export const VERSION = '0.2.0'
+export const VERSION = '0.3.0'
 export const MUJOCO_JS = 'https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.2.0/mujoco.js'
+/** SHA-256 of its two files. viewer.html has the same two. They are those of the package whose checksum stands in the npm registry. */
+export const MUJOCO_SHA = {js: 'FWisJBLkEaBaD3adzO/X3q1L+vUDRr0E1lSWWp1NqhQ=', wasm: 'Zpt5eNrLW5WOncrPX9S4mZNTgSIXneyBjb7or9Q29Eo='}
 export const CTRL_DT = .02                    // the controller runs at 50 Hz, like a hobby servo
 const WAVES = ['off', 'sin', 'cos', 'sin2', 'cos2'], NW = 5, NS = 6, W = NW + NS      // per joint: 5 wave numbers, then 6 posture gains
 const ODD = [-1, 1, -1, -1, 1, -1]            // sign of each signal seen in a left-right mirror
@@ -94,17 +96,19 @@ const IDLE = {pwm: [.14, .36], bus: [.06, .14]}      // share of its stall curre
 export const HOLD = {pwm: [.3, 1], bus: [.15, .7], rest: .01}
 const PRINTED = 600                           // kg/m3: a 3D-printed part, walls and infill, not solid plastic
 const AHEAD = [1, 0, 0, 1]                    // the stick: forward, side, turn, go
-/** The exam. The same numbers as EXAM in itwalks.py; the search never sees these worlds. */
+/** The exam. The same numbers as EXAM in rules.py of the tool; the search never sees these worlds. */
 export const EXAM = {worlds: 100, seconds: 10, friction: [.5, 1.2], mass: .2, strength: [.7, 1], stiff: [5, 10], delay: 3, noise: .01, tilt: .03,
   nudge: .2, nudge_time: [4, 7], nudge_lasts: .1,                      // m/s, s, s
   clean: .9, half: .5,                                                 // share of worlds: below `clean` a problem, below `half` it does not walk
   warm: .36, hot: .5,                                                  // average torque / stall torque: above `warm` a problem, above `hot` it does not walk
   slow: [.02, .1], still: [.01, .05],                                  // m/s and body lengths/s: a problem, does not walk
-  few: 40, copies: [.45, .6], ladder: [.9, .8, .7, .6, .5, .4, .3], ladder_worlds: 12,
+  few: 40, copies: [.45, .6], ladder: [.9, .8, .7, .6, .5, .4, .3], ladder_worlds: 20,
   bump: .006, loads: [.1, .2, .3, .4, .5, .75, 1], load_worlds: 16, load_check: 48,
   no_grip: .1, grip: 1, slippery: .3, grippy: 1.2, weak: .7, stand_worlds: 16, held: .75, risen: .85, level: .9,
   sunk: .003,                                                          // m that overlapping parts may sink deeper than drawn
-  clash: .003, turns: 2}                                               // only `exam` and `walk` of itwalks.py use these two so far: parts drawn into each other, a controller that does not turn
+  knee: .5, kneel: .1,                                                 // a leg on its knee, and how much of the time it may be: only `exam` and `walk` of itwalks.py ask that so far
+  low: .003, lean: 8,                                                  // a foot that hardly rises (m) and a trunk that leans (degrees): named in the report of itwalks.py, never judged, and not here
+  clash: .003, turns: 2, warmed: .77}                                  // only `exam` and `walk` of itwalks.py use these three so far: parts drawn into each other, a controller that does not turn, warm servos on a battery
 const PI = Math.PI, RAD = PI / 180
 
 // Known servos, all at `volts`. torque: N*m when blocked, what heat and current are counted against. lift: N*m it can move, only where that is less. speed: rad/s
@@ -115,9 +119,9 @@ const PI = Math.PI, RAD = PI / 180
 // seen: how many question threads and README files of walking robots name it
 // servos.json, written by web/make_servos.py: do not edit here
 export const SERVOS = {
-  "SG90": {torque: 0.124, speed: 8.7, mass: 0.009, size: [0.023, 0.012, 0.029], volts: 5, volts_max: 6, amps: 0.6, idle: [0.09, 0.25], class: "9g", basis: "measured", copies: 2, seen: 106, also: ["SG90 9g", "9g servo", "SG90s"]},
+  "SG90": {torque: 0.124, speed: 8.7, mass: 0.009, size: [0.023, 0.012, 0.029], volts: 5, volts_max: 6, amps: 0.6, idle: [0.09, 0.25], tests: [[0.08, "1 copy"], [0.167, "a shop"]], class: "9g", basis: "measured", copies: 2, seen: 106, also: ["SG90 9g", "9g servo", "SG90s"]},
   "ES08MA-II": {torque: 0.148, speed: 8.7, mass: 0.012, size: [0.023, 0.0115, 0.024], volts: 4.8, volts_max: 6, at: [[4.8, 0.148], [6, 0.178]], class: "9g", basis: "listed", copies: 0, seen: 2, also: ["ES08MA", "ES08MAII", "ES08MA 2"]},
-  "MG90S": {torque: 0.118, speed: 10.5, mass: 0.0134, size: [0.023, 0.012, 0.029], volts: 5, volts_max: 6, amps: 0.7, idle: [0.1, 0.25], class: "9g", basis: "measured", copies: 22, seen: 89, also: ["MG90 S", "MG90"]},
+  "MG90S": {torque: 0.118, speed: 10.5, mass: 0.0134, size: [0.023, 0.012, 0.029], volts: 5, volts_max: 6, amps: 0.7, idle: [0.1, 0.25], tests: [[0.053, "20 copies from one shop, 2012"], [0.118, "1 copy, 1.0 to 1.5 kg cm"], [0.167, "a shop"]], class: "9g", basis: "measured", copies: 22, seen: 89, also: ["MG90 S", "MG90"]},
   "MG92B": {torque: 0.304, speed: 8.1, mass: 0.0138, size: [0.023, 0.012, 0.031], volts: 5, volts_max: 6.6, at: [[5, 0.304], [6, 0.343]], class: "9g", basis: "listed", copies: 0, seen: 11, also: []},
   "MG90D": {torque: 0.206, speed: 10.5, mass: 0.013, size: [0.0228, 0.0122, 0.0285], volts: 4.8, volts_max: 6.6, amps: 0.7, idle: [0.12, 0.25], at: [[4.8, 0.206], [6.6, 0.235]], class: "9g", basis: "listed", copies: 0, seen: 6, also: ["TowerPro MG90D"]},
   "SG92R": {torque: 0.244, speed: 10.5, mass: 0.009, size: [0.023, 0.0122, 0.027], volts: 5, volts_max: 6, amps: 0.65, class: "9g", basis: "measured", copies: 1, seen: 3, also: ["TowerPro SG92R", "SG92"]},
@@ -134,29 +138,29 @@ export const SERVOS = {
   "HS-485HB": {torque: 0.588, speed: 5.82, mass: 0.045, size: [0.0398, 0.0198, 0.038], volts: 6, volts_max: 6, amps: 1.2, idle: [0.15, 0.2], at: [[4.8, 0.471], [6, 0.588]], class: "standard", basis: "listed", copies: 0, seen: 0, also: ["HS485HB", "HS-485", "HS485", "Hitec 485", "HS-488HB"]},
   "HS-645MG": {torque: 0.941, speed: 5.24, mass: 0.0552, size: [0.0406, 0.0198, 0.0378], volts: 6, volts_max: 6, amps: 2.5, idle: [0.11, 0.45], at: [[4.8, 0.755], [6, 0.941]], class: "standard", basis: "listed", copies: 0, seen: 5, also: ["HS645MG", "HS-645", "HS645", "Hitec 645", "HS 645 MG", "HS-648MG"]},
   "HS-5645MG": {torque: 1.187, speed: 5.82, mass: 0.06, size: [0.0406, 0.0198, 0.0378], volts: 6, volts_max: 6, amps: 2.4, idle: [0.35, 0.45], at: [[4.8, 1.01], [6, 1.187]], class: "standard", basis: "listed", copies: 0, seen: 2, also: ["HS5645MG", "HS-5645", "HS5645", "Hitec 5645"]},
-  "MG995": {torque: 0.96, speed: 7.0, mass: 0.055, size: [0.041, 0.02, 0.043], volts: 6, volts_max: 6.6, amps: 2.0, idle: [0.17, 0.4], at: [[5, 0.776], [6, 0.96], [7.2, 1.06]], class: "standard", basis: "measured", copies: 3, seen: 24, also: ["MG995R", "MG 995"]},
-  "MG996R": {torque: 0.96, speed: 7.0, mass: 0.055, size: [0.041, 0.02, 0.043], volts: 6, volts_max: 6.6, amps: 2.0, idle: [0.17, 0.4], at: [[5, 0.776], [6, 0.96], [7.2, 1.06]], class: "standard", basis: "similar", copies: 3, seen: 93, also: ["MG996", "MG 996 R", "MG966R"]},
-  "MG946R": {torque: 0.96, speed: 6.2, mass: 0.055, size: [0.0407, 0.0197, 0.0429], volts: 6, volts_max: 6.6, amps: 2.0, idle: [0.17, 0.4], at: [[5, 0.776], [6, 0.96], [7.2, 1.06]], class: "standard", basis: "similar", copies: 3, seen: 2, also: ["MG946", "MG 946 R", "TowerPro MG946R"]},
+  "MG995": {torque: 0.96, speed: 7.0, mass: 0.055, size: [0.041, 0.02, 0.043], volts: 6, volts_max: 6.6, amps: 2.0, idle: [0.17, 0.4], at: [[5, 0.776], [6, 0.96], [7.2, 1.06]], tests: [[0.814, "1 copy"], [0.961, "1 copy"], [0.99, "1 copy"]], class: "standard", basis: "measured", copies: 3, seen: 24, also: ["MG995R", "MG 995"]},
+  "MG996R": {torque: 0.96, speed: 7.0, mass: 0.055, size: [0.041, 0.02, 0.043], volts: 6, volts_max: 6.6, amps: 2.0, idle: [0.17, 0.4], at: [[5, 0.776], [6, 0.96], [7.2, 1.06]], tests: [[0.814, "1 copy"], [0.961, "1 copy"], [0.99, "1 copy"]], class: "standard", basis: "similar", copies: 3, seen: 93, also: ["MG996", "MG 996 R", "MG966R"]},
+  "MG946R": {torque: 0.96, speed: 6.2, mass: 0.055, size: [0.0407, 0.0197, 0.0429], volts: 6, volts_max: 6.6, amps: 2.0, idle: [0.17, 0.4], at: [[5, 0.776], [6, 0.96], [7.2, 1.06]], tests: [[0.814, "1 copy"], [0.961, "1 copy"], [0.99, "1 copy"]], class: "standard", basis: "similar", copies: 3, seen: 2, also: ["MG946", "MG 946 R", "TowerPro MG946R"]},
   "MG958": {torque: 1.77, speed: 7.0, mass: 0.065, size: [0.0402, 0.0201, 0.0368], volts: 6.6, volts_max: 6.6, amps: 5.0, class: "standard", basis: "measured", copies: 1, seen: 1, also: ["MG 958", "TowerPro MG958"]},
   "RDS3115": {torque: 1.31, speed: 7.5, mass: 0.06, size: [0.04, 0.02, 0.04], volts: 6.8, volts_max: 6.8, amps: 2.9, class: "standard", basis: "estimate", copies: 0, seen: 2, also: ["RDS3115MG", "RDS3115 MG", "DS3115", "DS3115MG"]},
-  "DS3218": {torque: 1.67, speed: 7.5, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 3.0, at: [[5, 1.19], [6, 1.3], [6.8, 1.67]], class: "standard", basis: "measured", copies: 2, seen: 16, also: ["DS3218MG", "ANNIMOS 20KG", "Miuzei 20KG"]},
+  "DS3218": {torque: 1.67, speed: 7.5, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 3.0, at: [[5, 1.19], [6, 1.3], [6.8, 1.67]], tests: [[1.51, "1 copy"], [1.834, "1 copy"]], class: "standard", basis: "measured", copies: 2, seen: 16, also: ["DS3218MG", "ANNIMOS 20KG", "Miuzei 20KG"]},
   "DS3218 PRO": {torque: 1.36, speed: 10.5, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 3.4, class: "standard", basis: "estimate", copies: 0, seen: 1, also: ["DS3218PRO", "DS3218PRO-180", "DS3218PRO-270", "DS3218MG PRO"]},
   "RDS3218": {torque: 1.94, speed: 6.2, mass: 0.06, size: [0.04, 0.02, 0.04], volts: 6.8, volts_max: 6.8, amps: 2.9, class: "standard", basis: "estimate", copies: 0, seen: 2, also: ["RDS3218MG", "RDS3218 MG", "RDS3120", "RDS3120MG"]},
   "DS3225": {torque: 1.95, speed: 7.5, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 3.5, at: [[5, 1.58], [6, 1.89], [6.8, 1.95]], class: "standard", basis: "measured", copies: 1, seen: 11, also: ["DS3225MG"]},
   "RDS3225": {torque: 2.3, speed: 6.2, mass: 0.06, size: [0.04, 0.02, 0.04], volts: 6.8, volts_max: 6.8, amps: 3.4, class: "standard", basis: "estimate", copies: 0, seen: 2, also: ["RDS3225MG", "DS3230", "DS3230MG"]},
   "DS3225SG": {torque: 2.25, speed: 11.6, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 7.4, volts_max: 7.4, amps: 1.6, at: [[6, 2.18], [7.4, 2.25]], class: "standard", basis: "measured", copies: 1, seen: 0, also: ["DS3225 SG", "DS3225 coreless"]},
   "DS3230 PRO": {torque: 1.64, speed: 11.6, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 4.6, class: "standard", basis: "estimate", copies: 0, seen: 1, also: ["DS3230PRO", "DS3230PRO-180", "DS3230PRO-270", "DS3230MG PRO"]},
-  "DS3235": {torque: 2.24, speed: 7.6, mass: 0.06, size: [0.04, 0.02, 0.0385], volts: 7.4, volts_max: 7.4, amps: 2.84, idle: [0.25, 0.25], at: [[6, 2.05], [7.4, 2.24]], class: "standard", basis: "measured", copies: 2, seen: 6, also: ["DS3235SG", "DS3235-270", "L-DS3235", "DS3235 coreless", "ZOSKAY 35KG"]},
+  "DS3235": {torque: 2.24, speed: 7.6, mass: 0.06, size: [0.04, 0.02, 0.0385], volts: 7.4, volts_max: 7.4, amps: 2.84, idle: [0.25, 0.25], at: [[6, 2.05], [7.4, 2.24]], tests: [[2.03, "1 copy, type not named"], [2.442, "1 copy"]], class: "standard", basis: "measured", copies: 2, seen: 6, also: ["DS3235SG", "DS3235-270", "L-DS3235", "DS3235 coreless", "ZOSKAY 35KG"]},
   "DS3240": {torque: 3.1, speed: 6.2, mass: 0.06, size: [0.04, 0.02, 0.0405], volts: 6.8, volts_max: 6.8, amps: 4.6, class: "standard", basis: "estimate", copies: 0, seen: 3, also: ["DS3240MG"]},
   "DS5160": {torque: 4.12, speed: 7.0, mass: 0.158, size: [0.065, 0.03, 0.048], volts: 7.4, volts_max: 8.4, amps: 6.4, class: "large", basis: "estimate", copies: 0, seen: 2, also: ["RDS5160", "DS5160MG", "RDS5160MG"]},
   "DS5180": {torque: 5.77, speed: 5.0, mass: 0.158, size: [0.065, 0.03, 0.048], volts: 7.4, volts_max: 8.4, amps: 6.4, class: "large", basis: "estimate", copies: 0, seen: 2, also: ["DS5180MG", "DS5180SSG", "RDS5180"]},
-  "PDI-6221MG": {torque: 1.21, speed: 6.5, mass: 0.062, size: [0.0405, 0.0202, 0.038], volts: 6, volts_max: 6, amps: 3.2, class: "standard", basis: "measured", copies: 2, seen: 1, also: ["JX PDI-6221MG", "PDI6221", "JX6221", "JX 6221MG", "6221MG"]},
+  "PDI-6221MG": {torque: 1.21, speed: 6.5, mass: 0.062, size: [0.0405, 0.0202, 0.038], volts: 6, volts_max: 6, amps: 3.2, tests: [[1.167, "1 copy"], [1.255, "1 copy"]], class: "standard", basis: "measured", copies: 2, seen: 1, also: ["JX PDI-6221MG", "PDI6221", "JX6221", "JX 6221MG", "6221MG"]},
   "PDI-HV5523MG": {torque: 1.24, speed: 6.2, mass: 0.0556, size: [0.0405, 0.0202, 0.038], volts: 7.4, volts_max: 8.4, amps: 3.0, class: "standard", basis: "estimate", copies: 0, seen: 17, also: ["HV5523MG", "HV5523", "JX PDI-HV5523MG", "JX HV5523MG", "PDI-HV6223MG", "HV6223MG", "JX PDI-HV6223MG"]},
   "CLS6336HV": {torque: 2.89, speed: 9.5, mass: 0.063, size: [0.0405, 0.0202, 0.04], volts: 7.4, volts_max: 8.4, at: [[6.6, 2.26], [7.4, 2.89]], class: "standard", basis: "similar", copies: 1, seen: 11, also: ["CLS6336", "JX CLS6336HV", "JX CLS6336", "PDI-CLS6336HV"]},
   "LD-20MG": {torque: 1.853, speed: 5.24, mass: 0.068, size: [0.04, 0.02, 0.0405], volts: 7, volts_max: 7.4, amps: 2.5, idle: [0.1, 0.1], class: "standard", basis: "measured", copies: 1, seen: 0, also: ["LD20MG", "LD 20MG", "LewanSoul LD-20MG", "HPS-2018", "HPS-2018MG", "HPS2018"]},
   "LD-220MG": {torque: 1.853, speed: 6.54, mass: 0.068, size: [0.04, 0.02, 0.0405], volts: 7.4, volts_max: 8.4, amps: 2.7, idle: [0.1, 0.1], class: "standard", basis: "similar", copies: 1, seen: 1, also: ["LD220MG", "LD-220", "Hiwonder LD-220MG"]},
   "LD-27MG": {torque: 1.9, speed: 6.5, mass: 0.068, size: [0.04, 0.02, 0.0405], volts: 7.4, volts_max: 7.4, amps: 2.7, idle: [0.1, 0.1], at: [[6, 1.72], [6.6, 1.775], [7.4, 1.9]], class: "standard", basis: "measured", copies: 1, seen: 0, also: ["LD27MG", "LD-27", "HPS-2027MG", "HPS-2027"]},
-  "LF-20MG": {torque: 2.13, speed: 6.5, mass: 0.06, size: [0.0407, 0.0205, 0.0395], volts: 6.6, volts_max: 6.6, amps: 3.5, at: [[6, 1.975], [6.6, 2.13]], class: "standard", basis: "measured", copies: 3, seen: 0, also: ["Power HD LF-20MG", "LF20MG", "LW-20MG", "Power HD LW-20MG", "LW20MG"]},
+  "LF-20MG": {torque: 2.13, speed: 6.5, mass: 0.06, size: [0.0407, 0.0205, 0.0395], volts: 6.6, volts_max: 6.6, amps: 3.5, at: [[6, 1.975], [6.6, 2.13]], tests: [[2.089, "1 copy"], [2.167, "1 LW-20MG"]], class: "standard", basis: "measured", copies: 3, seen: 0, also: ["Power HD LF-20MG", "LF20MG", "LW-20MG", "Power HD LW-20MG", "LW20MG"]},
   "TD-8120MG": {torque: 2.24, speed: 7.5, mass: 0.056, size: [0.04, 0.0205, 0.0405], volts: 7.2, volts_max: 7.2, amps: 3.4, idle: [0.21, 0.26], class: "standard", basis: "listed", copies: 0, seen: 1, also: ["TD8120MG", "TD-8120", "TD8120", "8120MG", "Diymore 8120MG", "TianKongRC TD-8120MG"]},
   "EZ-Robot HDD": {torque: 1.863, speed: 4.76, mass: 0.07, size: [0.045, 0.02, 0.035], volts: 7.4, volts_max: 8.4, amps: 3.0, class: "standard", basis: "listed", copies: 0, seen: 1, also: ["EZ-Robot servo", "EZ-Robot Heavy Duty Servo", "HDD servo"]},
   "STS3215": {bus: "feetech", torque: 1.91, speed: 5.5, mass: 0.055, size: [0.0452, 0.0247, 0.035], volts: 7.4, volts_max: 7.4, amps: 2.5, idle: [0.15, 0.15], rated: 0.26, at: [[6, 1.618], [7.4, 1.91]], class: "bus 45x25", basis: "listed", copies: 0, seen: 30, also: ["STS3215-7.4V", "ST3215-7.4V", "ST3215 7.4V", "STS3215-C001", "ST-3215-C001"]},
@@ -173,7 +177,7 @@ export const SERVOS = {
   "HTS-30HS": {bus: "hiwonder", torque: 2.942, speed: 10.5, mass: 0.064, size: [0.04, 0.02, 0.0405], volts: 12, volts_max: 12.6, amps: 3.2, idle: [0.1, 0.1], rated: 0.33, class: "bus 40x20", basis: "listed", copies: 0, seen: 1, also: ["Hiwonder HTS-30HS"]},
   "XL330-M288": {bus: "dynamixel", torque: 0.52, speed: 10.8, mass: 0.018, size: [0.02, 0.034, 0.026], volts: 5, volts_max: 6, amps: 1.47, at: [[5, 0.52], [6, 0.6]], class: "bus XL330", basis: "listed", copies: 0, seen: 26, also: ["XL330", "XL330-M288-T"]},
   "XL430-W250": {bus: "dynamixel", torque: 1.5, lift: 0.95, speed: 6.4, mass: 0.0572, size: [0.0285, 0.0465, 0.034], volts: 12, volts_max: 12, amps: 1.4, idle: [0.15, 0.22], holds: 1.4, class: "bus XL430", basis: "similar", copies: 1, seen: 5, also: ["XL430", "XL430-W250-T", "2XL430", "2XL430-W250"]},
-  "AX-12A": {bus: "dynamixel1", torque: 1.5, lift: 0.75, speed: 6.2, mass: 0.0546, size: [0.032, 0.05, 0.04], volts: 12, volts_max: 12, amps: 1.5, rated: 0.2, holds: 1.82, class: "bus AX", basis: "measured", copies: 2, seen: 18, also: ["AX-12", "AX-12+", "Dynamixel AX-12"]},
+  "AX-12A": {bus: "dynamixel1", torque: 1.5, lift: 0.75, speed: 6.2, mass: 0.0546, size: [0.032, 0.05, 0.04], volts: 12, volts_max: 12, amps: 1.5, rated: 0.2, holds: 1.82, tests: [[0.66, "a shop"], [0.834, "a university, AX-12+"]], class: "bus AX", basis: "measured", copies: 2, seen: 18, also: ["AX-12", "AX-12+", "Dynamixel AX-12"]},
   "AX-18A": {bus: "dynamixel1", torque: 1.8, lift: 0.95, speed: 10.2, mass: 0.0559, size: [0.032, 0.05, 0.04], volts: 12, volts_max: 12, amps: 2.2, rated: 0.2, holds: 2.55, class: "bus AX", basis: "measured", copies: 1, seen: 4, also: ["AX-18", "AX-18F", "Dynamixel AX-18"]},
   "XL-320": {bus: "xl320", torque: 0.39, speed: 11.9, mass: 0.0167, size: [0.024, 0.036, 0.027], volts: 7.4, volts_max: 8.4, amps: 1.1, idle: [0.18, 0.18], rated: 0.2, class: "bus XL-320", basis: "listed", copies: 0, seen: 6, also: ["Dynamixel XL-320"]},
   "XC330-M288": {bus: "dynamixel", torque: 0.93, lift: 0.68, speed: 8.5, mass: 0.023, size: [0.02, 0.034, 0.026], volts: 5, volts_max: 6, amps: 1.8, idle: [0.23, 0.34], class: "bus XL330", basis: "listed", copies: 0, seen: 3, also: ["XC330", "XC330-M288-T", "Dynamixel XC330"]},
@@ -205,6 +209,8 @@ const range = n => Array.from({length: n}, (_, i) => i)
 const zeros = (n, m) => m === undefined ? new Float64Array(n) : range(n).map(() => new Float64Array(m))
 const wrap = a => { a = (a + PI) % (2 * PI); return (a < 0 ? a + 2 * PI : a) - PI }
 const median = a => { const s = [...a].sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2 }
+/** numpy's percentile: straight lines between the sorted values. q: 0..1 */
+const quantile = (a, q) => { const s = [...a].sort((x, y) => x - y), k = q * (s.length - 1), i = Math.floor(k); return s[i] + (k - i) * ((s[i + 1] ?? s[i]) - s[i]) }
 const ptp = a => max(a) - min(a)
 const argmax = a => { let k = 0; for (let i = 1; i < a.length; i++) if (a[i] > a[k]) k = i; return k }
 const order = a => range(a.length).sort((i, j) => a[i] - a[j] || i - j)          // stable, like numpy's
@@ -415,6 +421,12 @@ const LIFTED = '([0-9.]+)\\s*(g|kg|oz|lb)\\s*(?:at|@|x)\\s*([0-9.]+)\\s*(mm|cm|m
 const FILLER = ['servo', 'servos', 'kit', 'digital', 'analog', 'motor', 'motors', 'metal', 'gear', 'x', 'pcs']      // words around a name that say nothing about it
 const STRENGTH = /(?:^|[^a-z0-9_.])([0-9]+(?:\.[0-9]+)?)\s*(kg|n[\s*.-]*cm|n[\s*.-]*m|oz)/
 export const BASIS = {measured: 'measured', similar: 'measured on a similar one', estimate: "our estimate, nobody's test found", listed: "listed only, nobody's test found", yours: 'your number'}
+/** Where the strength of a servo of our table comes from. Tests that differ are all named: "22 copies" beside the middle one would be wrong where 20 of them lifted less than half of it. */
+export function proof(s) {
+  const says = BASIS[s.basis], one = (s.tests || []).map(([t, who]) => `${fixed(t / KG_CM, 1)} (${who})`)
+  if (!one.length || s.basis !== 'measured' && s.basis !== 'similar') return says + (s.basis === 'measured' && s.copies === 1 ? ', 1 copy' : '')
+  return `${says}: the middle of ${one.slice(0, -1).join(', ')} and ${one.at(-1)}`
+}
 /** A match of LIFTED -> N*m, or null if it is no number. */
 function liftedBy(m) {
   const t = m ? 9.81 * Number(m[1]) * {g: .001, kg: 1, oz: .02835, lb: .4536}[m[2]] * Number(m[3]) * {mm: .001, cm: .01, m: 1, in: .0254}[m[4]] : NaN
@@ -433,7 +445,7 @@ function like(torque, own) {
 export function findServo(text) {
   text = String(text).toLowerCase().replaceAll(',', '.')
   const test = new RegExp(LIFTED).exec(text), kg = torque => `${fixed(torque / KG_CM, 1)} kg cm`, words = (test ? text.replace(test[0], () => ' ') : text).match(/[a-z0-9]+/g) || [], names = spellings()
-  const hit = (name, why) => ({name, servo: name, why, says: `${kg(moves(SERVOS[name]))}, ${BASIS[SERVOS[name].basis]}`})
+  const hit = (name, why) => ({name, servo: name, why, says: `${kg(moves(SERVOS[name]))}, ${proof(SERVOS[name])}`})
   const keys = words.flatMap((_, i) => [1, 2, 3, 4].filter(n => i + n <= words.length).map(n => words.slice(i, i + n).join(''))).filter(k => names.has(k)), key = keys.reduce((a, b) => b.length > a.length ? b : a, '')
   if (key && test) { const name = names.get(key); return [{name, servo: {name, test: test[0]}, why: 'test', says: servoTest(test[0], servo(name))[1]}] }
   const partsOf = key => Object.keys(SERVOS).filter(n => [...names].some(([k, x]) => x === n && k.includes(key)))
@@ -542,7 +554,7 @@ function addShape(body, s, where, color, flip = 1) {
 /** robot.json -> a tree of bodies. Every part is written in the robot's own frame, in its standing pose: x forward, y left, z up. */
 export function buildTree(robot) {
   if (!isObject(robot)) throw new Problem('a robot is a JSON object with `body` and `limbs`')
-  const known = ['about', 'body', 'color', 'limbs', 'name', 'servo', 'travel'], odd = Object.keys(robot).filter(k => !known.includes(k)).sort()
+  const known = ['about', 'body', 'color', 'limbs', 'name', 'servo', 'travel', 'wiring'], odd = Object.keys(robot).filter(k => !known.includes(k)).sort()
   if (odd.length) throw new Problem(`unknown key(s) ${repr(odd)}; a robot has ${repr(known)}`)
   if (!robot.body || !robot.limbs || !robot.body.length || !robot.limbs.length) throw new Problem('a robot needs `body` (list of shapes) and `limbs` (list)')
   const color = rgba(robot.color, [.93, .45, .22]), dflt = get(robot, 'servo', 'MG996R'), way = get(robot, 'travel', 'forward')
@@ -747,7 +759,7 @@ export class Robot {
     this.closer = this.poses()                // from here the feet may be pulled in: that depends on the weight
     const s = this.stands()
     this.home = s.home.slice(); this.eased = s.eased; this.pose(this.home)
-    this.height = d.xpos[5] + this.lift; this.leans = d.subtree_com[4] - this.home[1]; this.baseY = d.xpos[4]
+    this.height = d.xpos[5] + this.lift; this.com0 = Array.from(d.subtree_com.subarray(3, 6)); this.leans = this.com0[1] - this.home[1]; this.baseY = d.xpos[4]
     const gx = a => this.solid.map(g => d.geom_xpos[3 * g + a])
     this.size = Math.max(ptp(gx(0)), ptp(gx(1)), max(this.solid.map(g => d.geom_xpos[3 * g + 2] + m.geom_rbound[g])), .05)
     this.mass = m.body_subtreemass[1]
@@ -992,7 +1004,8 @@ export class Runner {
       m.hfield_data.set(h.map(v => (v - a) / (b - a)))
     }
     // the worlds change these; keep what the model says
-    const base = {friction: m.geom_friction.slice(), mass: m.body_mass.slice(), inertia: m.body_inertia.slice(), ipos: m.body_ipos.slice(), force: m.actuator_forcerange.slice(), gain: m.actuator_gainprm.slice(), bias: m.actuator_biasprm.slice()}
+    const base = {friction: m.geom_friction.slice(), mass: m.body_mass.slice(), inertia: m.body_inertia.slice(), ipos: m.body_ipos.slice(), force: m.actuator_forcerange.slice(), gain: m.actuator_gainprm.slice(), bias: m.actuator_biasprm.slice(),
+      rotor: m.dof_armature.slice(), rub: m.dof_frictionloss.slice(), damp: m.dof_damping.slice()}
     const v = {...src, m, d, base, nsub: Math.max(1, Math.round(CTRL_DT / m.opt.timestep)), world: null}
     this.ready.set(key, v)
     return v
@@ -1004,6 +1017,7 @@ export class Runner {
     const {m, base: b} = v, fr = m.geom_friction, mass = m.body_mass, I = m.body_inertia
     v.world = w
     fr.set(b.friction); mass.set(b.mass); I.set(b.inertia); m.body_ipos.set(b.ipos); m.actuator_forcerange.set(b.force); m.actuator_gainprm.set(b.gain); m.actuator_biasprm.set(b.bias)
+    m.dof_armature.set(b.rotor); m.dof_frictionloss.set(b.rub); m.dof_damping.set(b.damp)
     if (v.heavy) { this.mj.mj_setConst(m, v.d); v.heavy = false }
     if (!w) return
     for (let g = 0; g < fr.length; g += 3) fr[g] = w.friction
@@ -1015,6 +1029,8 @@ export class Runner {
       mass[1] = old + kg
     }
     const F = m.actuator_forcerange, G = m.actuator_gainprm, B = m.actuator_biasprm, ng = G.length / m.nu, nb = B.length / m.nu
+    // servos that are smaller by this share, as a servo test would build them: with their strength (it is in w.motor) their rotor, their friction and what slows them down shrink too
+    if (w.small) for (const j of v.dadr) { m.dof_armature[j] *= w.small; m.dof_frictionloss[j] *= w.small; m.dof_damping[j] *= w.small }
     for (let i = 0; i < m.nu; i++) { const s = w.motor[i], k = s * (w.stiff || 1); F[2 * i] *= s; F[2 * i + 1] *= s; G[ng * i] *= k; B[nb * i + 1] *= k }
   }
 
@@ -1378,19 +1394,31 @@ const stop = signal => { if (signal?.aborted) throw signal.reason ?? new DOMExce
 
 const inNode = typeof process === 'object' && !!process.versions?.node && typeof document === 'undefined'
 
-/** Load MuJoCo's own browser build. Give the compiled wasm along to save every worker the download and the compiling. */
-export async function loadMujoco(url = MUJOCO_JS, wasm) {
+/** Load MuJoCo's own browser build, both parts as `getMujoco` gives them. Without the compiled wasm it looks for that beside a file on the disk. */
+export async function loadMujoco(url, wasm) {
   const load = (await import(/* @vite-ignore */ url)).default, quiet = {print() {}, printErr() {}}      // wild gaits make the physics explode; nobody needs a warning about each
   if (!wasm) return load(quiet)
   return new Promise((ok, no) => load({...quiet, instantiateWasm(imports, done) { WebAssembly.instantiate(wasm, imports).then(i => done(i, wasm), no); return {} }}).then(ok, no))
 }
-async function compileWasm(url) {
+/** Has it this SHA-256? A page from plain http has no crypto.subtle: there fetch compares, by `integrity`. */
+const known = async (bytes, sha) => globalThis.crypto?.subtle ? btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))) === sha
+  : fetch(URL.createObjectURL(new Blob([bytes])), {integrity: 'sha256-' + sha}).then(() => true, () => false)
+/** Both files of MuJoCo, compared before anything in them runs. -> [address, compiled wasm]. The address leads to the bytes that were compared, not once more to the CDN; the workers take it too. */
+async function getMujoco(url) {
   const at = new URL('mujoco.wasm', url).href
-  if (at.startsWith('file:')) return WebAssembly.compile(await (await import('node:fs/promises')).readFile(new URL(at)))
-  const r = await fetch(at)
-  if (!r.ok) throw new Error(`could not download MuJoCo (${r.status})`)
-  // compiled while it is still arriving, if the server calls it by its name, as the CDN does
-  return /^application\/wasm/.test(r.headers.get('content-type') || '') && WebAssembly.compileStreaming ? WebAssembly.compileStreaming(r) : WebAssembly.compile(await r.arrayBuffer())
+  if (at.startsWith('file:')) return [url, await WebAssembly.compile(await (await import('node:fs/promises')).readFile(new URL(at)))]      // Node, from the disk
+  const get = async (from, sha, early, again) => {
+    const r = await fetch(from, again && {cache: 'reload'})
+    if (!r.ok) throw new Error(`could not download MuJoCo (${r.status})`)
+    // compiled while it is still arriving, if the server calls it by its name, as the CDN does. Compiled is not run
+    const code = early && /^application\/wasm/.test(r.headers.get('content-type') || '') && WebAssembly.compileStreaming ? WebAssembly.compileStreaming(r.clone()) : null
+    code?.catch(() => {})
+    const bytes = await r.arrayBuffer()
+    if (!await known(bytes, sha)) if (!again) return get(from, sha, early, true); else throw Object.assign(new Error('The physics engine that came is not the file we know, so it was not started.'), {name: 'OtherFile'})
+    return early ? code ?? WebAssembly.compile(bytes) : bytes
+  }
+  const [js, wasm] = await Promise.all([get(url, MUJOCO_SHA.js), get(at, MUJOCO_SHA.wasm, true)])
+  return [URL.createObjectURL(new Blob([js], {type: 'text/javascript'})), wasm]
 }
 
 /** Hands walks out to workers and collects what they return, in order. Without workers it does them here, in short turns, so the page stays alive. */
@@ -1506,7 +1534,7 @@ class Engine {
       try { return await Engine.prototype[k].apply(this, a) } finally { if (!--this.jobs) for (const r of this.old.splice(0)) r.delete() }
     }
     this.ready = (async () => {
-      const url = new URL(mujocoUrl, globalThis.location?.href ?? import.meta.url).href, wasm = await compileWasm(url)
+      const [url, wasm] = await getMujoco(new URL(mujocoUrl, globalThis.location?.href ?? import.meta.url).href)
       this.mj = await loadMujoco(url, wasm)
       this.pool = new Pool({url, wasm, mj: this.mj, workers, workerUrl})
       await this.pool.start()
@@ -1602,6 +1630,7 @@ class Engine {
     if (M.fell) notes.push('It cannot even stand: it tips over or folds in 2 s. Put the feet under and around the body.')
     if (!r.symmetric) notes.push('Not left-right symmetric, so the search is harder. Use "mirror": true for paired limbs if that was not on purpose.')
     if (r.feet.length < 2) notes.push('Fewer than two feet reach the ground as drawn. Check the lowest points of the legs.')
+    if (scissors(r)) notes.push('All leg joints turn around the same sideways axis, so no foot can step sideways: such robots turn slowly or not at all. In our tests those with one joint per leg that turns the hip or moves the foot sideways all learned it.')
     if (load[k] > HOT) notes.push(`Just standing, ${r.names[k]} already holds ${percent(load[k])} of its stall torque. Stronger servo, shorter legs or less weight.`)
     notes.push(...stance(r))
     if (r.excludes.length) notes.push('Parts that overlap as drawn (fine at a joint): ' + r.excludes.slice(0, 6).map(p => p.join('+')).join(', '))
@@ -1703,6 +1732,7 @@ class Engine {
     const out = {distance_10s: M.distance, speed, fell: M.fell, drift: M.side, heading_off: round(M.yaw / RAD, 1), foot_on_ground: Array.from(M.down, v => round(v, 2)), trunk_drags: M.drag, slip: M.slip, power_w: M.power}
     out.peak_torque = named(Array.from(M.torque_max, v => round(v, 3))); out.fine_physics = {distance: F.distance, fell: F.fell}; out.sinks_in = sinksIn(r, M.path)
     out.disturbed = {worlds: n, walked: count(ok), calm: count(H.map(m => m.calm)), fell: count(H.map(m => m.fell)), median_distance: median(H.map(m => m.distance)), worst_distance: min(H.map(m => m.distance))}
+    out.heading = headings(H.filter((_, i) => ok[i]).map(m => m.yaw))
     out.load = named(r.full.map((s, j) => round(Math.max(M.torque_rms[j] / s, mean(H.map(m => m.load[j]))), 2)))
     const rated = r.names.map(k => r.servos[k].rated).filter(Boolean)
     out.rated = rated.length ? min(rated) : null      // what the maker allows for long, where he says it
@@ -1718,7 +1748,7 @@ class Engine {
       tell('shoves')
     }
     if (spare) {
-      out.copies = await this.weakCopies(r, g, speed, rng, signal); tell('weak copies of the servos')
+      out.copies = await this.weakCopies(r, g, speed, rng, max(Object.values(out.load)), signal); tell('weak copies of the servos')
       Object.assign(out, out.fell ? {spare_kg: 0, spare_kg_more: false, spare_check: null} : await this.spareWeight(r, g, speed, signal)); tell('extra weight')
     }
     out.power = powerPlan(r, M.amps, Math.max(M.amps_max, median(H.map(m => m.amps_max)))); out.weights = weights(r)
@@ -1726,7 +1756,9 @@ class Engine {
       out.walked_without_sensor = count((await this.hard(r, flat({...gait, fb: gait.fb.map(b => b.map(() => 0))}), n, rng)(signal)).map(walked(r, speed))); tell('without the sensor')
     }
     Object.assign(out, {mass: r.mass, height: r.height, length: Math.max(r.size, r.height), joints: r.nu, servos: servoList(r), seconds_to_learn: gait.seconds, walks_tried: gait.evals})
-    return {result: Object.assign(out, judge(r, out)), distances: H.map(m => m.distance), up: H.map(m => !m.fell)}
+    Object.assign(out, judge(r, out))
+    if (spare) out.must_lift = mustLift(r, out)
+    return {result: out, distances: H.map(m => m.distance), up: H.map(m => !m.fell)}
   }
 
   /** n worlds with everything wrong at once: friction, weight, weak motors, soft or stiff servos, delay, loose gears, a nudge, noise, a crooked start.
@@ -1766,8 +1798,9 @@ class Engine {
   }
 
   /** Move the joints as U says (one row per step) on every floor, at full and at reduced strength, n worlds each. strength: instead of that one world per floor,
-      the robot as drawn with servos at this share of their strength; then the answer is only whether it did it on one of them. */
-  script(r, U, floors, rise, rng, n, strength = 0) {
+      the robot as drawn with servos at this share of their strength; then the answer is only whether it did it on one of them. shares: other strengths than full and reduced; small: of
+      smaller servos, see `enter`. */
+  script(r, U, floors, rise, rng, n, strength = 0, {shares = [1, EXAM.weak], small = false} = {}) {
     const E = EXAM, {model: m, data: d} = r, q = r.home.slice(), nu = r.nu, shift = new Float64Array(3 + nu)
     let tall = null
     for (const x of [U.at(-1), U[0]]) {       // how high it should end, and where it starts
@@ -1777,14 +1810,15 @@ class Engine {
     r.pose(r.home)
     shift[2] = q[2] - r.home[2]
     for (let j = 0; j < nu; j++) shift[3 + j] = U[0][j] - r.home[7 + j]
-    const copies = () => strength ? [{motor: new Float64Array(nu).fill(strength)}] : [1, E.weak].flatMap(s => worlds(r, n, rng, 1, [s, s]))
+    const copies = () => strength ? [{motor: new Float64Array(nu).fill(strength)}] : shares.flatMap(s => worlds(r, n, rng, 1, [s, s]).map(w => small ? {...w, small: s} : w))
     const flatU = new Float64Array(U.length * nu), walks = floors.flatMap(mu => copies().map(w => ({model: 'hard', script: flatU, seconds: U.length * CTRL_DT, shift, world: {...w, friction: mu}, path: true, low: -1})))
     U.forEach((x, k) => flatU.set(x, k * nu))
     if (!rise) for (const {world} of walks) world.motor = world.motor.map((v, j) => v * r.firm[j])      // it holds still
     return async signal => {
-      const M = await this.sim(r, walks, signal), good = m => !m.fell && m.path.at(-3) >= (rise ? E.risen : E.held) * tall && m.path.at(-1) > E.level, cell = (f, s) => M.slice((2 * f + s) * n, (2 * f + s + 1) * n)
+      const M = await this.sim(r, walks, signal), good = m => !m.fell && m.path.at(-3) >= (rise ? E.risen : E.held) * tall && m.path.at(-1) > E.level, cell = (f, s) => M.slice((shares.length * f + s) * n, (shares.length * f + s + 1) * n)
       if (strength) return M.some(good)
-      return {ok: floors.map((_, f) => [0, 1].map(s => mean(cell(f, s).map(m => +good(m))))), load: r.full.map((S, j) => max(floors.map((_, f) => mean(cell(f, 0).map(m => m.torque_rms[j])) * (rise ? 1 : r.firm[j]) / S))), low: (q[2] + r.lift) / tall}
+      const loads = shares.map((_, s) => r.full.map((S, j) => max(floors.map((_, f) => mean(cell(f, s).map(m => m.torque_rms[j])) * (rise ? 1 : r.firm[j]) / S))))      // of what such a servo can do
+      return {ok: floors.map((_, f) => shares.map((_, s) => mean(cell(f, s).map(m => +good(m))))), load: loads[0], loads, low: (q[2] + r.lift) / tall}
     }
   }
 
@@ -1812,18 +1846,23 @@ class Engine {
       floors, because who says "it cannot" must be sure. null on two or three feet: somebody sets it up anyway. strength: the share that a weak supply leaves the servos. */
   async getsUp(r, strength, signal) { return r.feet.length < 4 ? null : this.script(r, wayUp(r).U, [EXAM.slippery, EXAM.grippy], true, null, 0, .9 * strength)(signal) }
 
-  /** The same robot with servos that give half of what their label says, and how weak they may get. */
-  async weakCopies(r, g, speed, rng, signal) {
-    const E = EXAM, n = E.ladder_worlds, good = walked(r, speed), hottest = M => max(r.stall.map((_, j) => mean(M.map(m => m.own[j])))), few = this.hard(r, g, E.few, rng, {strength: E.copies})
-    const ladder = this.hard(r, g, n * E.ladder.length, rng, {given: E.ladder.flatMap(k => worlds(r, n, rng, 1, [k, k]))}), [M, rungs] = await Promise.all([few(signal), this.climb(ladder, n, E.ladder.length, M => M.filter(good).length >= n - 1 && hottest(M) <= E.hot, signal)])
-    return {worlds: E.few, walked: M.filter(good).length, hottest: round(hottest(M), 2), works_down_to: rungs ? E.ladder[rungs - 1] : null}
+  /** The same robot with servos that give half of what their label says, and how weak they may be on the bench: works_down_to, a share of what the exam counts. Such a servo goes through
+      the worlds of the exam as the one of the label does: cold it lifts the share k, warm less. It must walk in 90% of them, stand, and stay below half of its own stall torque. load: of the
+      hottest servo with full strength. */
+  async weakCopies(r, g, speed, rng, load, signal) {
+    const E = EXAM, n = E.ladder_worlds, L = E.ladder, warm = .9 * E.hot, good = walked(r, speed), hottest = (M, what) => max(r.stall.map((_, j) => mean(M.map(m => m[what][j])))), few = this.hard(r, g, E.few, rng, {strength: E.copies})
+    const ladder = this.hard(r, g, n * L.length, rng, {given: L.flatMap(k => worlds(r, n, rng, 1, [E.strength[0] * k, k]).map(w => ({...w, small: k})))})
+    const stands = this.script(r, Array(200).fill(r.home.slice(7)), [E.no_grip, E.grip], false, new Rng(95), E.stand_worlds >> 1, 0, {shares: L, small: true})
+    const [M, {ok, loads}] = await Promise.all([few(signal), stands(signal)])
+    const rungs = await this.climb(ladder, n, L.length, (M, i) => M.filter(good).length >= E.clean * n && Math.max(load, hottest(M, 'load')) / L[i] <= warm && Math.min(ok[0][i], ok[1][i]) >= E.half && max(loads[i]) <= warm, signal)
+    return {worlds: E.few, walked: M.filter(good).length, hottest: round(hottest(M, 'own'), 2), works_down_to: rungs ? L[rungs - 1] : null}
   }
 
   /** How many steps of n worlds each are fine, before the first that is not? Later ones need not be tried, so it goes two by two. */
   async climb(run, n, steps, fine, signal) {
     for (let i = 0; i < steps; i += 2) {
       const M = await run(signal, i * n, Math.min(i + 2, steps) * n)
-      for (let k = 0; k * n < M.length; k++) if (!fine(M.slice(k * n, k * n + n))) return i + k
+      for (let k = 0; k * n < M.length; k++) if (!fine(M.slice(k * n, k * n + n), i + k)) return i + k
     }
     return steps
   }
@@ -2049,12 +2088,12 @@ class Engine {
   /** Teach a walking robot to go backwards, turn and step sideways, then find how hard it may do each: every command must work, both ways, in 32
       changed worlds and without cooking a servo. Returns what goes into gait.drive, or null for a robot without legs. */
   async steer(source, gait, {seed = 77, maxLoad, signal, onProgress} = {}) {
-    const r = await this.robot(source, maxLoad), nu = r.nu, legs2 = r.feet.length < 4, rounds1 = STEER.back * (legs2 ? 3 : 1), rounds2 = STEER.turn * (legs2 ? 4 : 1)
+    const r = await this.robot(source, maxLoad), nu = r.nu, legs2 = r.feet.length < 4, far = [0, 1].map(k => Math.max(...r.feet.map(({p}) => Math.abs(p[k] - r.com0[k])))), wide = far[1] / Math.max(...far), flat_ = scissors(r) && wide > (r.feet.length === 4 ? .5 : .65), rounds1 = STEER.back * (legs2 ? 3 : 1), rounds2 = STEER.turn * (legs2 ? 4 : 1)
     if (r.feet.length < 2) return null
     const t0 = now(), rng = new Rng(seed), g = flat(gait), {even, odd} = steerBasis(r, gait), L = Math.max(r.height, .05), tied = r.symmetric && (gait.mode || 'free') !== 'free'
     const start = Float64Array.from([...even[0], ...odd[0], ...odd[1]]), D = start.slice(), row = 5 * nu, put = (c, v, k = 1) => { const E = D.slice(); for (let i = 0; i < row; i++) E[c * row + i] = k * v[i]; return E }
     const mix = (x, B) => { const v = new Float64Array(row); x.forEach((k, i) => { for (let q = 0; q < row; q++) v[q] += k * B[i][q] }); return v }
-    const all = rounds1 + rounds2 + 4
+    const all = (flat_ ? STEER.spot + STEER.both : rounds1 + rounds2) + 4
     let done = 0, tries = 1
     const tell = (part, more) => onProgress?.({phase: 'steer', part, done: Math.min(1, ++done / all / tries), ...more})
     /* Every stick with its D, in n worlds. walking: it does something else first, and in every world the command comes at another moment of the step, because
@@ -2067,9 +2106,9 @@ class Engine {
       return M
     }
     const mid = (ms, k) => median(ms.map(m => m[k])), loads = ms => r.full.map((s, j) => mean(ms.map(m => m.torque_rms[j])) / s)
-    const speed = Math.max(mid((await test([AHEAD], [D], 16, 5, legs2))[0], 'dx'), 1e-6), turnTo = clip(150 * speed / L, 20, 60) * RAD       // what is worth reaching: beyond this it gets no more points
+    const speed = Math.max(mid((await test([AHEAD], [D], 16, 5, legs2))[0], 'dx'), 1e-6), turnTo = clip(150 * speed / L, 20, flat_ ? 30 : 60) * RAD       // what is worth reaching: beyond this it gets no more points
     /** Did the body do what the stick said? 1 = fully, minus falling, wandering off and hot servos. */
-    const value = (ms, [v, s, t]) => {
+    const value = (ms, [v, s, t], heat = 1) => {
       const f = ms.map(m => {
         let got = 0, size = 0
         for (const [have, want, unit, spin] of [[m.dx, v * speed * .8, speed], [m.dy, s * speed * .5, speed], [m.yaw, t * turnTo * (1 - .6 * Math.abs(v)), turnTo, true]]) {
@@ -2084,7 +2123,7 @@ class Engine {
       if (legs2) return .6 * mean(f) + .4 * min(f)
       // heat as the exam below sees it: averaged over the worlds. Judged world by world, standing still would win
       const over = loads(ms).map(l => Math.max(0, l - Math.max(.38, r.maxLoad + .02)))
-      return .6 * mean(f) + .4 * min(f) - 10 * max(over) - 5 * mean(over)
+      return .6 * mean(f) + .4 * min(f) - heat * 10 * max(over) - heat * 5 * mean(over)
     }
     /** Each job tunes one row of D. Jobs that do not need each other share the simulations. */
     const search = async (jobs, rounds, part) => {
@@ -2116,15 +2155,38 @@ class Engine {
       }
       for (const j of jobs) D.set(mix(j.es.x, j.B), j.c * row)
     }
-    const attempt = async () => {
-      D.set(start)
+    /** Legs that cannot step sideways turn only if some feet carry while the others swing around them, and that takes both halves of the wave: the step on the spot, which
+        is walking plus -1 times row 0, and the turn are learned together, joint by joint. First only to turn, while heat counts little, then to go back and to walk on
+        as well. It starts with the strides of the left side against those of the right, and the feet of one side further ahead. Why: `pivot` in itwalks.py. */
+    const pivot = async (stride, before) => {
+      const n = STEER.spot + STEER.both
+      for (let i = 0; i < row; i++) D[2 * row + i] = (stride * odd[1][i] + before / .3 * odd[11][i]) / wide      // `odd` counts places in shares of the largest one
+      const B = [0, 2].flatMap(c => jointBasis(r, gait.mode || 'free', c > 0).map(b => [c, b])), into = x => { const E = D.slice(); for (const c of [0, 2]) E.fill(0, c * row, (c + 1) * row); B.forEach(([c, b], i) => { for (let q = 0; q < row; q++) E[c * row + q] += x[i] * b[q] }); return E }
+      const x0 = B.map(([c, b]) => dot(b, D.subarray(c * row, (c + 1) * row)) / Math.max(dot(b, b), 1e-12)), es = new CMA(x0, .15, 20, rng)
+      for (let k = 0; k < n; k++) {
+        const share = (k + 1) / Math.max(STEER.spot, 1), ways = [[0, 0, 1, 1], ...share > 1 ? [[1, 0, 1, 1], [-1, 0, 0, 1]] : []]
+        if (!tied) ways.push(...ways.filter(w => w[2]).map(([v, s, t, go]) => [v, -s, -t, go]))
+        const X = es.ask(), Es = X.map(into), sticks = X.flatMap(() => ways), Ds = Es.flatMap(E => ways.map(() => E))
+        const f = (await test(sticks, Ds, STEER.worlds, STEER.seconds, share > .4)).map((ms, i) => value(ms, sticks[i], Math.min(1, .2 + share)))
+        es.tell(X, X.map((x, i) => {          // such legs hardly manage a curve: it must not fall there, but the curve does not decide
+          const q = f.slice(i * ways.length, (i + 1) * ways.length), [curve, rest] = [true, false].map(c => q.filter((_, j) => !!(ways[j][0] && ways[j][2]) === c))
+          return .5 * mean(rest) + .5 * min(rest) + .3 * sum(curve) / Math.max(curve.length, 1) - .002 * sum(Array.from(x, (v, j) => (v - x0[j]) ** 2))
+        }))
+        tell('turning', {sample: range(6).map(k => { const at = Math.floor((k + .5) * Ds.length / 6); return {stick: sticks[at], score: f[at], gait: {...gait, drive: {back: 1, side: 1, turn: 1, waves: nest(Ds[at], nu)}}} })})
+      }
+      D.set(into(es.x))
+    }
+    const strides = async () => {
       await search([{c: 0, B: even, start: 0, sticks: [[-1, 0, 0, 1], [0, 0, 0, 1]]}], rounds1, 'backwards')
       if (legs2 && tied) {                    // which twist turns this gait best?
         const both = [[0, 0, 1, 1], [1, 0, 1, 1]], T = [odd[1], ...twists(r)], sticks = T.flatMap(() => both), f = (await test(sticks, T.flatMap(t => { const E = put(2, t); return both.map(() => E) }), 8, STEER.seconds, true)).map((ms, i) => value(ms, sticks[i]))
         D.set(T[argmax(T.map((_, i) => mean(f.slice(2 * i, 2 * i + 2)) + min(f.slice(2 * i, 2 * i + 2))))], 2 * row)
       }
       await search([{c: 1, B: odd, start: 0, sticks: [[0, 1, 0, 1]]}, {c: 2, B: odd, start: 1, sticks: [[0, 0, 1, 1], [1, 0, 1, 1], ...legs2 ? [] : [[-1, 0, 1, 1]]]}], rounds2, 'turning and sideways')
-
+    }
+    const attempt = async learn => {
+      D.set(start)
+      await learn()
       // how hard may it do each: full strength first, less only if that fails
       const n = 32, hot = Math.max(.42, r.maxLoad + .05), out = {back: 0, side: 0, turn: 0, back_speed: 0, side_speed: 0, turn_rate: 0, curve_rate: 0}, falls = ms => ms.filter(m => m.fell).length
       const ways = {back: [[-1, 0, 0, 1]], side: [[0, 1, 0, 1], [0, -1, 0, 1]], turn: [[0, 0, 1, 1], [0, 0, -1, 1], [1, 0, 1, 1], [1, 0, -1, 1]]}
@@ -2145,24 +2207,33 @@ class Engine {
             if (go > Math.min(.15 * speed, .04) && max(vx.map(Math.abs)) < .8 * go) { out.side = k; out.side_speed = go }
           } else {
             const rate = vr.map((v, q) => q % 2 ? -v : v)
-            if (min(rate.slice(0, 2)) > 4 && min(rate.slice(2)) > 2) { out.turn = k; out.turn_rate = Math.min(rate[0], rate[1]); out.curve_rate = Math.min(rate[2], rate[3]) }
+            if (min(rate.slice(0, 2)) > 4 && min(rate.slice(2)) > (flat_ ? -1 : 2)) { out.turn = k; out.turn_rate = Math.min(rate[0], rate[1]); out.curve_rate = Math.min(rate[2], rate[3]) }
           }
         }
         tell('how hard it may steer')
       }
       // a hand on the stick also goes back and turns at once: only as far back as that holds
+      const alone = {...out, turn: 0, turn_rate: 0, curve_rate: 0}
       if (out.back && out.turn) {
         const E = D.map((v, i) => v * [1, out.side, out.turn][Math.floor(i / row)]), shares = [1, .7, .5, .35], sticks = shares.flatMap(k => [1, -1, 0].map(t => [-out.back * k, 0, t, 1])), M = await test(sticks, sticks.map(() => E), n, 5, true)
         const speeds = shares.map((_, i) => -mid(M[3 * i + 2], 'dx')), at = shares.findIndex((k, i) => { const a = falls(M[3 * i]), b = falls(M[3 * i + 1]); return (tied ? (a + b) / 2 : Math.max(a, b)) <= 1 && speeds[i] > .25 * k * out.back * speed })
         out.back = at < 0 ? 0 : round(out.back * shares[at], 3); out.back_speed = at < 0 ? 0 : speeds[at]
       }
+      if (flat_ && out.turn) {                // feet that slip: a turn that makes it fall when the commands change is worse than none. Other worlds than those of the exam
+        const with_ = {...gait, drive: {...out, waves: nest(D.map((v, i) => v * [1, out.side, out.turn][Math.floor(i / row)]), nu)}}
+        const ride = await this.ride(source, with_, {seed: 41, rides: 384, signal}), stops = []
+        for (const s of [42, 43, 44]) stops.push((await this.stopAndGo(r, with_, new Rng(s))(signal))(speed))
+        if (ride.upright < .95 * ride.rides || sum(stops.map(s => s.upright)) < .92 * sum(stops.map(s => s.worlds))) Object.assign(out, alone)
+      }
       const got = [out.back_speed / speed / .8, out.side_speed / speed / .5, out.turn_rate * RAD / turnTo].map(v => Math.min(v, 1))
       return {ways: got.filter(v => v > 0).length, got: sum(got), out, D: D.slice()}
     }
-    let best = await attempt()
-    if (best.ways < 3) {                      // a direction is missing: one more try from the start
-      tries = 2
-      const b = await attempt()
+    const [learn, ...more] = flat_ ? [() => pivot(.75, .2), () => pivot(.5, .3), strides] : [strides, strides]
+    let best = await attempt(learn)
+    for (const again of more) {               // a direction is missing: one more try from the start
+      if (best.ways === 3 || (flat_ && best.ways === 2 && (best.out.turn_rate > 8 || again === strides))) break       // side steps are out of the question there
+      tries++
+      const b = await attempt(again)
       if (b.ways > best.ways || (b.ways === best.ways && b.got > best.got)) best = b
     }
     const {out} = best
@@ -2189,15 +2260,17 @@ class Engine {
     if (!out.stand) Object.assign(out, await this.exam(source, gait, {spare: false, maxLoad, signal, onProgress}))      // a result from before this exam
     if (out.verdict === 'DOES NOT WALK') return {gait, result: out}
     if (!out.spare_check) Object.assign(out, await this.spareWeight(r, flat(gait), out.speed, signal))
-    if (!out.copies) out.copies = await this.weakCopies(r, flat(gait), out.speed, new Rng(98), signal)
+    if (!out.copies) out.copies = await this.weakCopies(r, flat(gait), out.speed, new Rng(98), max(Object.values(out.load)), signal)
     const drive = steer ? await this.steer(source, gait, {maxLoad, signal, onProgress}) : null
-    if (drive) {
-      const {waves, ...can} = drive
-      gait = {...gait, drive}; out.steering = can
-      Object.assign(can, await this.ride(source, gait, {signal}))
-      if (drive.turn) out.stop = (await this.stopAndGo(r, gait, new Rng(97))(signal))(out.speed)
+    for (let d = drive; d;) {
+      const {waves, ...can} = d
+      gait = {...gait, drive: d}; out.steering = can
+      const ride = Object.assign(can, await this.ride(source, gait, {signal})), stop = d.turn ? (await this.stopAndGo(r, gait, new Rng(97))(signal))(out.speed) : out.stop
+      if (!d.turn || !scissors(r) || Math.min(ride.upright / ride.rides, stop.upright / stop.worlds) >= EXAM.clean) { out.stop = stop; break }
+      d = {...d, turn: 0, turn_rate: 0, curve_rate: 0, waves: waves.map((T, c) => T.map(a => a.map(v => c < 2 && (d.back || d.side) ? v : 0)))}      // slipping feet: a turn that fails the exam is taken away again, it should not spoil the verdict of a good walk
     }
-    return {gait, result: Object.assign(out, judge(r, out))}
+    Object.assign(out, judge(r, out))
+    return {gait, result: Object.assign(out, {must_lift: mustLift(r, out)})}
   }
 
   /** Everything `itwalks walk` does: practise, exam, extra weight, steering. */
@@ -2231,8 +2304,12 @@ class Engine {
   }
 }
 
-export const STEER = {sigma: .12, pop: 12, worlds: 4, seconds: 3, back: 14, turn: 10}       // the search: `back` and `turn` are its two rounds
+export const STEER = {sigma: .12, pop: 12, worlds: 4, seconds: 3, back: 14, turn: 10, spot: 60, both: 40}       // the search: `back` and `turn` are its two rounds; `spot` and `both` those of legs that cannot step sideways
 const nest = (D, nu) => range(3).map(c => range(5).map(h => Array.from(D.subarray((5 * c + h) * nu, (5 * c + h + 1) * nu))))
+
+/** Do all joints that move a foot turn around the same sideways axis, as in a dog or a crab with two servos per leg? Then no foot can step sideways, and the robot
+    turns only by letting its feet slip. Not for two legs: they learn to steer in another way. */
+export const scissors = r => r.feet.length > 3 && r.axes.every((a, j) => Math.abs(a[1]) > .97 || !r.jac.some(J => J.some(v => Math.abs(v[j]) > 1e-6)))
 
 /** The changes to the joint waves that steering is made of: a dozen numbers about feet, not one per joint. The gait already swings every foot by
     some stride at some moment; keep the moment and the lift, and point the stride elsewhere, or move where the foot stands. Returns {even, odd},
@@ -2302,7 +2379,7 @@ export function jointBasis(r, mode, odd) {
 export function steerText(result) {
   const d = result.steering
   if (!d) return 'only walks forward and stops'
-  const ways = [[d.back, `back ${fixed(d.back_speed, 2)} m/s`, 'go backwards'], [d.side, `sideways ${fixed(d.side_speed, 2)} m/s`, 'step sideways'], [d.turn, `turns ${fixed(d.turn_rate, 0)} deg/s`, 'turn']]
+  const ways = [[d.back, `back ${fixed(d.back_speed, 2)} m/s`, 'go backwards'], [d.side, `sideways ${fixed(d.side_speed, 2)} m/s`, 'step sideways'], [d.turn, `turns ${fixed(d.turn_rate, 0)} deg/s${d.curve_rate < 2 ? ' on the spot, hardly while it walks' : ''}`, 'turn']]
   const can = ways.filter(w => w[0]).map(w => w[1]).join(', ') || 'only walks forward and stops', cannot = ways.filter(w => !w[0]).map(w => w[2]).join(' or ')
   return can + (cannot ? `; it did not learn to ${cannot}` : '') + `; ${d.upright} of ${d.rides} rides with random commands stayed up`
     + (d.upright < .9 * d.rides ? '. Careful: it may fall when the command changes' : '')
@@ -2454,19 +2531,45 @@ export function judge(robot, r) {
   return {verdict: warn.length ? 'WALKS, WITH PROBLEMS' : 'WALKS', problems: warn}
 }
 
+/** How far it has turned by itself after 10 s in the worlds in which it walked, degrees, positive to the left: the middle one, and between which two 8 of 10 lie. */
+const headings = yaw => yaw.length ? Object.fromEntries([['low', .1], ['median', .5], ['high', .9]].map(([k, q]) => [k, round(quantile(yaw.map(v => v / RAD), q), 1)])) : null
+function headingSays(h) {
+  const side = v => v > 0 ? 'left' : 'right', [a, m, b] = [h.low, h.median, h.high].map(v => +fixed(v, 0)), says = m ? `typically turns ${Math.abs(m)} degree${Math.abs(m) === 1 ? '' : 's'} to the ${side(m)} in 10 s` : 'typically goes straight on for 10 s'
+  if (a * b < 0) return says + `; in 8 of 10 worlds between ${-a} to the right and ${b} to the left`
+  return says + (a || b ? `; in 8 of 10 worlds ${[a, b].map(Math.abs).sort((x, y) => x - y).join(' to ')} to the ${side(a + b)}` : '')
+}
+/** [grams, cm from the shaft]: a weight that a kitchen scale and a string can take. Two digits, more is not in the numbers. up: rounded up, for what a servo has to lift at least. */
+function bench(torque, arm, up = false) {
+  arm ??= [4, 5, 6, 8, 10, 12, 15, 20, 25].find(c => torque / 9.81 / c * 1e5 <= 1600) ?? 25
+  const g = torque / 9.81 / arm * 1e5, step = Math.max(1, 10 ** (Math.floor(Math.log10(g)) - 1))
+  return [(up ? Math.ceil(g / step - .1) : Math.floor(g / step + .5)) * step, arm]
+}
+/** What a servo must lift on the bench for this walk, for each kind of servo: `grams` at `arm` cm, at `volts`; `counted`: what the exam counted. From weakCopies: down to that share it
+    still passed, and without one it needs all that was counted. Empty for a robot that does not walk. */
+export function mustLift(robot, r) {
+  if (!r.copies || r.verdict === 'DOES NOT WALK') return []
+  const share = r.copies.works_down_to || 1, all = robot.names.map(n => robot.servos[n]), kinds = all.filter((s, i) => all.findIndex(x => x.name === s.name) === i)
+  return kinds.map(s => {
+    const {name} = s, has = moves(s), known = Object.hasOwn(SERVOS, name) && (s.tested || Math.abs(has / moves(SERVOS[name]) - 1) <= .1), [counted, arm] = bench(has, bench(known ? moves(SERVOS[name]) : s.listed ?? s.torque)[1])
+    return {servo: name, grams: Math.min(counted, bench(share * has, arm, true)[0]), arm, ...s.volts && {volts: s.volts}, counted, share, kg_cm: round(share * has / KG_CM, 2), ...s.tested && {tested: true}}
+  })
+}
+
 /** The exam as [test, result] in words, for the page. */
 export function examRows(r) {
   const D = r.disturbed, st = r.stand, s = r.stop, c = r.copies, up = st.rise, pc = percent, top = o => Object.entries(o).reduce((a, b) => b[1] > a[1] ? b : a), hot = top(r.load), warm = top(st.load), rate = s && s.turn_rate !== null
   const rows = [['Ideal world', r.fell ? 'falls' : `${fixed(r.distance_10s, 2)} m in 10 s; with all faults typically ${fixed(D.median_distance, 2)} m`],
     ['All faults at once', `kept walking in ${D.walked} of ${D.worlds} worlds (${D.worlds - D.calm} fell before the nudge, ${D.fell - D.worlds + D.calm} after it)`],
     ['Stop, go' + (rate ? ', turn' : ''), s ? `${s.upright} of ${s.worlds} stayed up` + (rate && !r.steering ? `, turns ${fixed(s.turn_rate, 0)} deg/s` : '') : 'not tested: act() has no `forward`']]
+  if (r.heading) rows.push(['Keeps its line', headingSays(r.heading)])
   if (r.bumps) rows.push([`Bumps of ${fixed(r.bumps.height * 1000, 0)} mm`, `kept walking in ${r.bumps.walked} of ${r.bumps.worlds} worlds`])
   rows.push(['Holds its pose', `${pc(Math.min(st.held_grip, st.held_no_grip))} of the worlds, ${pc(Math.min(st.held_grip_weak, st.held_no_grip_weak))} at 70% strength (lower figure of a floor with and without grip)`],
     ['Gets up', !up ? 'not tested: with fewer than four feet somebody has to set it up' : (up.from_floor ? '' : `from its lowest pose, ${pc(up.from_height)} of its height (the joints do not fold further): `)
       + `slippery floor ${pc(up.slippery)}, grippy ${pc(up.grippy)}; at 70% strength ${pc(up.slippery_weak)}, ${pc(up.grippy_weak)}`],
     ['Hottest servo', `${hot[0]} at ${pc(hot[1])} of stall torque walking; ${warm[0]} at ${pc(warm[1])} standing` + (r.rated ? `; its maker allows ${pc(r.rated)} for long` : '')])
   if (c) rows.push(['With cheap copies', `(45-60% of the torque counted here) kept walking in ${c.walked} of ${c.worlds} worlds, hottest servo at ${pc(c.hottest)} of what it can really do${c.hottest > EXAM.hot ? ' (it would overheat in minutes)' : ''}; `
-    + (c.works_down_to ? `works down to ${pc(c.works_down_to)} of it without falls or overheating` : 'needs all of it')])
+    + (c.works_down_to ? `passes down to ${pc(c.works_down_to)} of it` : 'needs all of it')])
+  if (r.must_lift?.length) rows.push(['Servos must lift', r.must_lift.map(x => `${x.grams} g at ${x.arm} cm (${x.servo}, counted with ${x.counted} g)`).join(' and ') + ': test one first'])
   if (r.spare_kg !== undefined) rows.push(['Can carry', r.spare_kg ? `${r.spare_kg_more ? 'more than ' : ''}${fixed(r.spare_kg, 2)} kg on the trunk (${r.spare_check.walked} of ${r.spare_check.worlds} worlds with all faults)` : 'nothing more'])
   return rows
 }
@@ -2491,8 +2594,9 @@ export const LIMITS = {border: .37, copies: [1, .7, .5, .3], legs: [.6, .8, 1, 1
 // Average torque of all servos as a share of what they have, over a walk and at its hardest moment: the middle 80% of those walks of the 64 that passed the exam
 export const QUICK = {walk: [.14, .22], peak: [.24, .43], walks: 51, bodies: 8}
 
-/** Its legs stand like posts, so its servos carry next to nothing, however heavy it gets: Sesame is such a robot. Then its limits say nothing about the servos. */
-const posts = ({max_kg: m, load}) => !!m.race && m.race > .95 * m.holds && load < .05
+/** Its legs stand like posts, so its servos carry next to nothing, however heavy it gets: Sesame is such a robot. Then its limits say nothing about the servos.
+    With the foot right under the hip, as in an Otto, the search for the limit runs off to tons: 50 times its own weight is no work of a servo. */
+const posts = ({max_kg: m, load, mass}) => !!m.race && (m.race > .95 * m.holds || m.holds > 50 * mass) && load < .05
 /** The answer in plain sentences. holds and race are limits of standing: no sentence may promise a walk. */
 function limitsSay(r, out, bare, strength) {
   const kg = x => x < 10 ? `${fixed(x, 2)} kg` : `${fixed(x, 1)} kg`, m = out.max_kg, cm = `${fixed(out.leg * 100, 0)} cm`, what = has(SERVOS, out.servo) ? `${r.nu} ${out.servo}` : `${r.nu} servos (${out.servo})`, weak = strength === 1 ? '' : `, with ${percent(strength)} of their torque,`
@@ -2609,19 +2713,21 @@ function liveOf(r, gait, balls = 3) {
     balls: range(balls).map(k => r.nbody + k), ball: size, gait: {...Object.fromEntries([...WAVES, 'fb'].map(k => [k, n(gait[k])])), freq: gait.freq, drive: gait.drive ?? null}}
 }
 
-// ------------------------------------------------------------------ Arduino: the same templates as in itwalks.py
+// ------------------------------------------------------------------ Arduino: the same templates as in board_code.py of the tool
 
 const SKETCH = o => `// ${o.name}: walking gait found by itwalks. ${o.n} servos, ${fixed(o.freq, 2)} steps per second.
 ${o.note}
 //
-// FIRST RUN: hold the robot up, feet in the air, and open the Serial Monitor (9600 baud). Nothing moves until you ask. Send
-//   c  setup: every joint goes to its middle, one leg after another: the pose of the drawing. Screw the horns on so that the legs match.
+// FIRST RUN: hold the robot up, feet in the air, and open the Serial Monitor (9600 baud). Nothing moves until you ask.
+// ${o.jump}. Send
+//   c  setup: every joint goes to its middle, one servo after another: the pose of the drawing. Screw the horns on so that the legs match.
 //      Then, always for the chosen servo:
 //      5 (and Enter)  choose servo 5      n  the next one      + -  turn it by half a degree      f  reverse it
 //      t  test: it moves, and the monitor says which way it should go      p  list all${o.clock_help}
 //      S  save for good      R  forget all trims and directions      x  leave setup
-//   g  get up: stand and wait for a command. Once a setup is saved, the robot does this by itself when it gets power.
-//   o  all servos off
+//   g  get up: the servos go on one after the other${o.folded}. After ${o.seconds} s it waits for a command.
+//      Once a setup is saved, the robot does this by itself when it gets power.
+//   o  all servos off, at any time
 //
 // REMOTE CONTROL: the same Serial Monitor, or a Bluetooth serial module such as an HC-05 on the same serial port (unplug it
 // while you upload). One letter is one command:
@@ -2645,7 +2751,8 @@ ${o.keys}// It stops by itself: when no command came for a while (STOP_AFTER)${o
 #define REMOTE Serial              // where the commands come from; Serial2, say, if a Bluetooth module sits there
 
 const unsigned long STOP_AFTER = 5000;    // ms without a command until it stops; 0 = walk until x
-const int LEG_PAUSE = 250;                // ms between two legs when the servos start: all at once would pull the supply down
+const int SERVO_PAUSE = 200;              // ms between two servos when they are switched on: all at once would pull the supply down
+const float SLOW = 0.7;                   // rad/s: no servo turns faster while it stands up. Does the board still restart then? A smaller number, and a stronger supply
 // Low battery: battery plus - ${o.r1}k resistor - this pin - 10k resistor - ground. Example: BATTERY_PIN = A0. -1 = not connected
 const int BATTERY_PIN = -1;
 const float LOW_BATTERY = ${fixed(o.low, 1)};           // volts; ${o.cells} lithium cells at 3.3 V each. For another battery: write its own number
@@ -2660,9 +2767,9 @@ const float ADC_STEP = 3.3 / 1023;
 
 const int N = ${o.n};
 const char NAMES[] PROGMEM = "${o.names} ";
-const byte LEG_END[] = {${o.legs}};       // the servos start in these groups
 // Tables in units of ${o.unit} rad. One column per joint, in the order of NAMES.
 const int16_t HOME_[N] PROGMEM = {${o.home}};      // standing
+const int16_t FIRST_[N] PROGMEM = {${o.first}};     // so the servos are switched on: with four legs or more as low as they can bring the body, feet in their places
 const int16_t LOW_[N] PROGMEM  = {${o.lo}};
 const int16_t HIGH_[N] PROGMEM = {${o.hi}};
 const int8_t TEST[N] PROGMEM = {${o.tests}};      // degrees that t moves a joint
@@ -2683,8 +2790,11 @@ int16_t table(const int16_t *p) { return (int16_t)pgm_read_word(p); }
 float angle(int i, float rad) { return cal.dir[i] * rad + cal.trim[i] * 0.00872665; }     // of the servo, from its middle
 ${o.driver}
 
-enum { LIMP, STANDING, SETTING };
-byte mode = LIMP;
+enum { LIMP, STANDING, SETTING, STARTING };
+byte mode = LIMP, after = LIMP;    // after: the mode in which STARTING ends
+byte on_ = 0;                      // so many servos are switched on
+int waits = 0;                     // steps since the last one was, or since they began to move together
+float was[N];                      // where the servos were sent last: from there they move slowly
 bool walked = false, low = false;
 float want[4] = {0, 0, 0, 0};      // the stick: forward, side, turn, go
 float now_[4] = {1, 0, 0, 0};      // the stick as the legs feel it: a command takes effect over 0.4 s
@@ -2707,33 +2817,52 @@ void halt() { want[0] = want[1] = want[2] = want[3] = 0; }
 
 void letGo() { servosOff(); halt(); mode = LIMP; }
 
-void switchOn(const float *u) {       // one leg after another
-  for (byte k = 0; k < sizeof(LEG_END); k++) { sendAll(u, LEG_END[k]); delay(LEG_PAUSE); }
+void slowlyTo(byte then) {         // gently to the standing pose or, for the setup, to the middle
+  on_ = N;
+  if (mode == LIMP) {
+    startServos();                  // again: a dip of the supply may have reset the servo board or a servo
+    for (int i = 0; i < N; i++) was[i] = then == STANDING ? table(&FIRST_[i]) * UNIT : 0;
+    on_ = 0;
+  }
+  halt();
+  after = then; mode = STARTING; waits = 0;
 }
 
 void standUp() {
-  if (mode == LIMP) startServos();  // again: a dip of the supply may have reset the servo board or a servo
-${o.imu_start}  float u[N];
-  for (int i = 0; i < N; i++) u[i] = table(&HOME_[i]) * UNIT;
-  halt();
-  walked = low = false;
+${o.imu_start}  walked = low = false;
   now_[0] = 1; now_[1] = now_[2] = now_[3] = 0;
-  switchOn(u);
-  mode = STANDING;
+  slowlyTo(STANDING);
   next_ = millis();
-  say("Standing. Waiting for a command.");
 }
 
 void middle(int i, float rad) {    // all joints in the middle, joint i turned by rad
   float u[N];
   for (int k = 0; k < N; k++) u[k] = k == i ? rad : 0;
-  if (mode == SETTING) sendAll(u, N); else switchOn(u);
+  sendAll(u, N);
 }
 
 int pick = 0, number = -1;
 void show(int i) {
   REMOTE.print(i); REMOTE.print(' '); sayName(i);
   REMOTE.print(F("  trim ")); REMOTE.print(cal.trim[i]); REMOTE.println(cal.dir[i] < 0 ? F(" reversed") : F(""));
+}
+
+void starting() {                   // 50 times a second: first the servos one after the other, then all together and slowly
+  float u[N], most = 0.001;
+  waits++;
+  if (on_ < N) {
+    if (waits * 20 >= SERVO_PAUSE) { waits = 0; sendAll(was, ++on_); }
+    return;
+  }
+  for (int i = 0; i < N; i++) { u[i] = (after == STANDING ? table(&HOME_[i]) * UNIT : 0) - was[i]; most = max(most, (float)fabs(u[i])); }
+  float s = min(waits * 0.02 * SLOW / 1.5 / most, 1.0);
+  for (int i = 0; i < N; i++) u[i] = was[i] + u[i] * s * s * (3 - 2 * s);
+  sendAll(u, N);
+  if (s < 1) return;
+  memcpy(was, u, sizeof(was));
+  mode = after;
+  if (mode == STANDING) say("Standing. Waiting for a command.");
+  else { say("Setup. All joints in the middle."); show(pick); }
 }
 
 void save() {
@@ -2798,9 +2927,10 @@ ${o.clock_key}    case 'S': save(); return;
 }
 
 void driveKey(char c) {
-  if (c == 'g') { if (mode == STANDING) halt(); else standUp(); return; }
   if (c == 'o') { letGo(); say("Servos off."); return; }
-  if (c == 'c') { halt(); middle(0, 0); mode = SETTING; say("Setup. All joints in the middle."); show(pick); return; }
+  if (mode == STARTING) return;     // one thing after the other
+  if (c == 'g') { if (mode == STANDING) halt(); else standUp(); return; }
+  if (c == 'c') { slowlyTo(SETTING); return; }
   if (!strchr("${o.letters}", c) || !c) return;
   if (mode == LIMP) { say("Servos are off. g: get up, c: setup"); return; }
   if (low) { say("Battery low."); return; }
@@ -2842,7 +2972,9 @@ void loop() {
     quiet = number < 0 ? 0 : quiet + 1;
     if (quiet > 25) choose();
   }
-  if (mode != STANDING) return;
+  if (mode == STARTING && after == SETTING) { starting(); return; }
+  if (mode == LIMP || mode == SETTING) return;
+${o.imu_loop}  if (mode == STARTING) { starting(); return; }
   checkBattery();
   if (STOP_AFTER && want[3] && millis() - heard > STOP_AFTER) { halt(); say("No command: stopped."); }
   if (walked) for (int k = 0; k < 4; k++) now_[k] += constrain(want[k] - now_[k], -0.05, 0.05);
@@ -2852,7 +2984,7 @@ void loop() {
   float wave[5] = {1, sin(a), cos(a), sin(2 * a), cos(2 * a)};
 ${o.stick}  int16_t mix[BLOCKS][5];           // whole numbers: float sums over all tables would take an Uno most of its 20 ms
   for (int c = 0; c < BLOCKS; c++) for (int h = 0; h < 5; h++) mix[c][h] = lround(8192 * ramp * e[c] * wave[h]);
-${o.imu_loop}  float u[N];
+${o.imu_yaw}  float u[N];
   for (int i = 0; i < N; i++) {
     int32_t s = 0;
     for (int c = 0; c < BLOCKS; c++) for (int h = 0; h < 5; h++) if (mix[c][h]) s += (int32_t)mix[c][h] * table(&GAIT[c][h][i]);
@@ -2860,6 +2992,7 @@ ${o.imu_loop}  float u[N];
 ${o.imu_use}    u[i] = constrain(u[i], table(&LOW_[i]) * UNIT, table(&HIGH_[i]) * UNIT);
   }
   sendAll(u, N);
+  memcpy(was, u, sizeof(was));
 }
 `
 
@@ -2998,8 +3131,18 @@ export const steers = gait => { const d = gait.drive; return d && (d.back || d.s
 /** As zlib.crc32: by it a sketch knows the setup that was saved for its own robot. */
 const crc32 = text => ~new TextEncoder().encode(text).reduce((c, b) => { c ^= b; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 && 0xedb88320); return c }, -1) >>> 0
 
+const JUMP = {pwm: 'A servo that gets its first pulse jumps to it at full speed, wherever it stood before. No program can prevent that: keep your fingers away',
+  bus: 'A servo that is switched on goes to its place at full speed, wherever it stood before: keep your fingers away'}
+
+/** In which pose the sketch switches the servos on, one after the other, and how many seconds pass until it stands. As `first_pose` in sketch.py of the tool. */
+function firstPose(r) {
+  const home = Array.from(r.home.subarray(7)), pose = r.feet.length < 4 ? home : fold(r).poses.at(-1).map((v, j) => clip(rint(v * 100) / 100, r.lo[j], r.hi[j])), far = Math.max(...pose.map((v, j) => Math.abs(home[j] - v)))
+  return {pose, seconds: Math.ceil(r.nu * .2 + 1.5 * far / .7), folded: far > .01 ? ' with the legs folded, then it stands up slowly' : ''}
+}
+
 function sketch(r, gait) {
-  const n = r.nu, fb = gait.fb, dr = steers(gait), imu = fb.some(b => b.some(v => v)), boards = (n + 15) >> 4, kinds = new Set(r.names.map(k => r.servos[k].bus || 'pwm')), kind = kinds.size === 1 ? [...kinds][0] : 'pwm'
+  if (r.source?.wiring) throw new Problem('this robot file has `wiring`, for a robot that is put together already. Its program comes from the command line: itwalks.py sketch robot.json gait.json')
+  const n = r.nu, first = firstPose(r), fb = gait.fb, dr = steers(gait), imu = fb.some(b => b.some(v => v)), boards = (n + 15) >> 4, kinds = new Set(r.names.map(k => r.servos[k].bus || 'pwm')), kind = kinds.size === 1 ? [...kinds][0] : 'pwm'
   if (!has(DRIVERS, kind)) throw new Problem(`no Arduino sketch for ${r.servos[r.names[0]].name}: itwalks cannot speak its bus`)
   const [header, note, driver] = DRIVERS[kind], us = Math.max(.1, ...r.lo.map(Math.abs), ...r.hi.map(Math.abs)) < 1.41 ? 600 : 500      // 81 degrees each way, or all that a servo has
   const fill = {boards, channels: boards < 2 ? 'Joint number i goes to channel i.' : 'Joints 0 to 15 go to channels 0 to 15 of the first board, joint 16 to channel 0 of the second, and so on.', s: boards > 1 ? 's' : '', imu: imu ? ', and an MPU6050 motion sensor' : '', us_min: us, us_max: 3000 - us, clocks: range(boards).map(() => '25.0e6').join(', '),
@@ -3009,7 +3152,8 @@ function sketch(r, gait) {
   if (can.turn) keys.push(['a', 'turn left on the spot', 'want[2] = 1; want[1] = 0;'], ['d', 'turn right on the spot', 'want[2] = -1; want[1] = 0;'])
   if (can.side) keys.push(['q', 'step left', 'want[0] = want[2] = 0; want[1] = 1;'], ['e', 'step right', 'want[0] = want[2] = 0; want[1] = -1;'])
   let text = keys.map(([k, v]) => `//   ${k}  ${v}\n`).join('') + '//   x  stop and stand\n'
-  if (can.turn) text += '// Letters sent together add up: wa walks forward in a curve to the left' + (can.back ? ', sd goes back and turns right.\n' : '.\n')
+  if (can.turn && can.curve_rate < 2) text += '// It hardly turns while it walks: to change its direction send a or d alone.\n'      // as in steerText
+  else if (can.turn) text += '// Letters sent together add up: wa walks forward in a curve to the left' + (can.back ? ', sd goes back and turns right.\n' : '.\n')
   const missing = [['back', 'go backwards'], ['turn', 'turn'], ['side', 'step sideways']].filter(([k]) => !can[k]).map(([, v]) => v)
   if (missing.length) text += gait.drive !== undefined ? `// This robot did not learn to ${missing.join(' or ')}.\n` : '// This gait was made without steering.\n'
   // the tables become whole numbers of two bytes: half the flash, and an Uno adds them up many times faster than floats
@@ -3017,13 +3161,12 @@ function sketch(r, gait) {
   const top = max([...waves.flat(2), ...home, ...lo, ...hi].map(Math.abs)), unit = [1e-4, 2e-4, 5e-4, 1e-3, 1e-2].find(u => top / u < 32767)
   if (!unit) throw new Problem('this gait has numbers that no joint can follow')
   const whole = (a, u = unit) => Array.from(a, v => String(rint(v / u))).join(', '), names = r.names.map(x => x.replace(/[^\p{L}\p{N}_.-]/gu, '_'))
-  const limb = r.jbody.map(b => { while (r.parent[b] > 1) b = r.parent[b]; return b })      // the first part of its leg, seen from the trunk
   const ways = jointWays(r), said = new Map(), volts = r.names.map(k => r.servos[k].volts).filter(Boolean), cells = volts.length ? cellsFor(max(volts)) : 2, ratio = divider(cells)
   ways.forEach(([, words], i) => said.set(words, [...said.get(words) || [], i]))
   return SKETCH({name: r.name, n, freq: gait.freq, header, driver: driver(fill), names: names.join(' '), unit, cells, ratio, low: 3.3 * cells, r1: 10 * (ratio - 1),
     note: note(fill) + (kinds.size > 1 ? '\n// WARNING: this robot mixes PWM and serial-bus servos. Only the PWM ones can work with this sketch.' : ''),
     keys: text, letters: keys.map(k => k[0]).join('') + 'x', cases: keys.map(([k, , v]) => `  if (c == '${k}') { ${v} }\n`).join(''),
-    home: whole(home), lo: whole(lo), hi: whole(hi), tests: ways.map(w => w[0]).join(', '), legs: range(n).map(i => i + 1).filter(i => i === n || limb[i] !== limb[i - 1]).join(', '),
+    home: whole(home), lo: whole(lo), hi: whole(hi), tests: ways.map(w => w[0]).join(', '), first: whole(first.pose), seconds: first.seconds, folded: first.folded, jump: JUMP[kind === 'pwm' ? 'pwm' : 'bus'],
     ways: [...said].map(([words, who]) => who.map(i => `    case ${i}:`).join('') + ` REMOTE.print(F("${words}")); break;\n`).join(''),
     blocks: waves.length, blocks_note: dr ? ' Then what the stick adds to it: forward (counted from full speed), side, turn.' : '', gait: waves.map(T => ' {\n' + T.map(a => '  {' + whole(a) + '},\n').join('') + ' },\n').join(''),
     id: crc32([r.name, ...names].join(' ')) % 65521 + 1, dirs: range(n).map(() => '1').join(', '), trims: range(n).map(() => '0').join(', '),
@@ -3037,7 +3180,7 @@ function sketch(r, gait) {
   else if (++lost > 10) { letGo(); say("Motion sensor lost: servos off."); return; }
   down = fabs(roll_) > FALLEN || fabs(pitch_) > FALLEN ? down + 1 : 0;
   if (down > 10) { letGo(); say("Fell: servos off. Put it on its feet and send g."); return; }
-` + (dr ? '  if (!walked || fabs(e[3]) > 0.02) yaw_ = sig[2] = 0;     // while it turns, any heading is the right one\n' : '  if (!walked) yaw_ = sig[2] = 0;\n')})
+`, imu_yaw: !imu ? '' : dr ? '  if (!walked || fabs(e[3]) > 0.02) yaw_ = sig[2] = 0;     // while it turns, any heading is the right one\n' : '  if (!walked) yaw_ = sig[2] = 0;\n'})
 }
 
 // ------------------------------------------------------------------ a robot to look at, on the page's own thread
