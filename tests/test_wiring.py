@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from test_board import BOARDS, Compiled, still, stranger  # noqa: E402
+from test_board import BOARDS, CHIPS, Compiled, still, stranger  # noqa: E402
 from test_itwalks import drive_for, gait_for, law, run, w  # noqa: E402
 
 DOG = json.loads((Path(w.__file__).parent.parent / "robots/dog8.json").read_text(encoding="utf-8"))
@@ -87,6 +87,9 @@ class Reading(unittest.TestCase):
                 s = "A" * a.startswith("A")
                 read += [f"A{k}" if s else k for k in range(int(a.strip("A")), int((b or a).strip("A")) + 1)]
             self.assertEqual(sorted(map(str, read)), sorted(map(str, pins)), name)
+            if name in w.CHIPS:                                                     # nobody chooses for these: there is always a `wiring`
+                self.assertEqual((name in w.PINS, most), (False, 8), name)
+                continue
             self.assertLessEqual(set(w.PINS[name][1]), set(pins), name)             # what we choose for a new robot is possible
             self.assertGreaterEqual(len(pins), min(most, 12))
 
@@ -153,6 +156,48 @@ class Program(Compiled):
                 text, us, want = self.moves(r, flags=BOARDS[name])
                 np.testing.assert_allclose(us, want, atol=1.2)
                 self.assertEqual([self.pins[i] for i in range(8)], [15 if p == 55 else p for p in places])                 # 55 is A1 on a Mega, and A1 is 15 in our stand-in
+    def test_the_small_chips_of_espressif(self):
+        """ESP32-S2 and S3 count a pulse in 14 bits. Asked for 16, as an ESP32, they make none at all, and no servo would move."""
+        places = [4, 13, 1, 10, 6, 14, 2, 8]
+        for name, flags in CHIPS.items():
+            with self.subTest(name):
+                r = dog(board=name.split(",")[0], places=places)
+                text, us, want = self.moves(r, flags=flags)
+                np.testing.assert_allclose(us, want, atol=1.2)                      # 14 bits: steps of 1.22 us
+                self.assertEqual([self.pins[i] for i in range(8)], places)
+                self.build(text.replace("50, 14)", "50, 16)"), flags)
+                self.play(150, "5:c")
+                self.assertEqual(self.starts, {})                                   # the stand-in is as strict as the chip
+                self.assertIn("does not know the pins of your board", self.build(text, BOARDS["ESP32"], ok=False))
+                self.build(w.sketch(r, still(r), "pins", button="0"), flags)        # the button BOOT of the board
+        for called in ("LOLIN S2 Mini", "ESP32 S2", "esp32-s2 mini"):
+            self.assertEqual(dog(board=called, places=places).wiring["board"], "ESP32-S2")
+        r = dog(board="S2 Mini", places=places)
+        text = w.sketch(r, still(r), "pins", "1234-5678")
+        for part in ("// PHONE: this one is for an ESP32-S2. It opens", "// Board: an ESP32-S2.", "BATTERY_PIN = 5.", "const float ADC_STEP = 0.001;", ": analogReadMilliVolts(BATTERY_PIN) *"):
+            self.assertIn(part, text)
+        self.assertNotIn("32 to 39", text)
+        self.assertNotIn("MilliVolts", w.sketch(dog(board="ESP32", places=[4, 13, 18, 19, 23, 25, 26, 27]), still(r), "pins", "1234-5678"))
+        for name, flags in CHIPS.items():                                           # the battery: 2S and a divider of 3, so 6.6 V are 2.2 V at the pin
+            with self.subTest(name):
+                fed = dog(board=name.split(",")[0], places=places)
+                fed.supply = "2S LiPo 1000 mAh 25C, 5 V 5 A BEC"
+                self.build(w.sketch(fed, still(fed), "pins").replace("BATTERY_PIN = -1", "BATTERY_PIN = 5"), flags)
+                self.play(300, "0!volts=8.4", "5:g", "20:w", "100!volts=6.9")
+                self.assertNotIn("Battery low", self.said)
+                self.play(600, "0!volts=8.4", "5:g", "20:w", "100!volts=6.3")
+                self.assertIn("Battery low", self.said)
+        for words, k in ((r"ESP32-S2 cannot move a servo. It can on 1 to 18, 21 and 33 to 42", dict(board="ESP32-S2", places=[19, *places[1:]])),
+                         (r"ESP32-S3 cannot move a servo", dict(board="ESP32-S3", places=[35, *places[1:]]))):
+            with self.assertRaisesRegex(w.Problem, words):
+                dog(**k)
+        with self.assertRaisesRegex(w.Problem, "--button 1: that pin is not free on any of the boards. Free on an ESP32-S2: 3, 5, 7"):
+            w.button_pin(r, "pins", "1")
+        six = json.loads((Path(w.__file__).parent.parent / "robots/hexapod12.json").read_text(encoding="utf-8"))
+        with self.assertRaisesRegex(w.Problem, "ESP32-S2 moves 8 servos at most, and this robot has 12"):
+            w.Robot({**six, "wiring": {"board": "ESP32-S2", "pulse": 1500, "joints": {n: {"pin": 1 + i} for i, n in enumerate(w.Robot(six).names)}}})
+
+    def test_an_esp32_with_a_phone_and_a_button(self):
         r = dog(board="ESP32", places=[33, 5, 15, 14, 32, 18, 13, 12])
         self.assertIn("const byte PINS[] = {33, 5, 15, 14, 32, 18, 13, 12};", w.sketch(r, still(r), "pins", "1234-5678", "4"))      # with a phone and a button
         self.assertEqual(w.button_pin(r, "pins", "4", True), (4, {}))
@@ -388,6 +433,15 @@ class Command(Compiled):
             code, _, err = run("sketch", "dog8", f"{t}/gait.json", "--wiring", f"{t}/wires.json")
             self.assertEqual(code, 2)
             self.assertIn("A robot.json has the key `wiring`", err)
+
+    def test_the_same_robot_on_another_board(self):
+        with tempfile.TemporaryDirectory() as t:
+            one, two = Path(t, "robot.json"), Path(t, "other.json")
+            one.write_text(json.dumps({**DOG, "wiring": wiring()}), encoding="utf-8")
+            two.write_text(json.dumps(wiring(board="ESP32-S3", places=[4, 5, 6, 7, 10, 11, 12, 13])), encoding="utf-8")
+            a, b = w.load_robot(str(one)), w.load_robot(str(one), wiring=str(two))
+            self.assertEqual((a.wiring["board"], a.wiring["place"], b.wiring["board"], b.wiring["place"]), ("Uno, Nano", PLACES, "ESP32-S3", [4, 5, 6, 7, 10, 11, 12, 13]))
+            np.testing.assert_array_equal(a.wiring["way"], b.wiring["way"])
 
     def test_a_file_without_a_pose_has_to_say_at_which_angle(self):
         with tempfile.TemporaryDirectory() as t:

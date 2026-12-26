@@ -32,6 +32,11 @@ inline void pinMode(int, int) {}
 inline void digitalWrite(int, int) {}
 inline int digitalRead(int) { return pressed ? LOW : HIGH; }
 inline int analogRead(int) { return (int)(pin_volts / 3.3 * 1023); }
+#if defined(CONFIG_IDF_TARGET_ESP32S2)      // it sees 2.5 V at most
+inline uint32_t analogReadMilliVolts(int) { return (uint32_t)(std::min(pin_volts, 2.5f) * 1000); }
+#elif defined(ESP32)
+inline uint32_t analogReadMilliVolts(int) { return (uint32_t)(std::min(pin_volts, 3.1f) * 1000); }
+#endif
 inline unsigned long pulseIn(int, int, unsigned long) { return (unsigned long)pulse[0]; }     // the wire goes to servo 0
 struct HardwareSerial { std::string in; double sent = 0; void begin(long) {} int available() { return (int)in.size(); }
   int read() { if (in.empty()) return -1; int c = in[0]; in.erase(0, 1); return c; }
@@ -47,14 +52,25 @@ inline void record(int id, double turns_from_middle) { drive(id - 1, 1500 + 636.
 // Servos on the pins of the board itself: whoever gets a signal first is servo 0. "# pin SERVO PIN" when a pin is used for the first time.
 extern int pins_used[64];
 inline int on_pin(int pin) { for (int i = 0; i < 64; i++) { if (pins_used[i] == pin + 1) return i; if (!pins_used[i]) { pins_used[i] = pin + 1; printf("# pin %d %d\n", i, pin); return i; } } return 63; }
-#if defined(ESP32)                  // its own pulse maker, with the names of version 3 and of version 2
-extern int channel_pin[16];
-#if ESP_ARDUINO_VERSION_MAJOR >= 3
-inline bool ledcAttach(int pin, int hz, int bits) { on_pin(pin); return hz == 50 && bits == 16; }
-inline void ledcWrite(int pin, unsigned duty) { drive(on_pin(pin), duty / 65536.0 * 20000); }
+#if defined(ESP32)                  // its own pulse maker, with the names of version 3 and of version 2. As on the chip: with more bits than its timer has, or no channel left, there is no pulse
+#if defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3)
+const int MOST_BITS = 14, MOST_CHANNELS = 8;
 #else
-inline double ledcSetup(int, int hz, int) { return hz; }
+const int MOST_BITS = 20, MOST_CHANNELS = 16;
+#endif
+extern int channel_pin[16], channel_bits[16];       // 0 bits: this channel is free
+inline double pulse_us(int channel, unsigned duty) { return duty * 20000.0 / (1 << channel_bits[channel]); }
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+inline int channel_of(int pin) { for (int c = 0; c < MOST_CHANNELS; c++) if (channel_bits[c] && channel_pin[c] == pin) return c; return -1; }
+inline bool ledcAttach(int pin, int hz, int bits) {
+  on_pin(pin);
+  if (hz != 50 || bits > MOST_BITS || channel_of(pin) >= 0) return false;
+  for (int c = 0; c < MOST_CHANNELS; c++) if (!channel_bits[c]) { channel_bits[c] = bits; channel_pin[c] = pin; return true; }
+  return false; }
+inline bool ledcWrite(int pin, unsigned duty) { int c = channel_of(pin); if (c < 0) return false; drive(on_pin(pin), pulse_us(c, duty)); return true; }
+#else
+inline double ledcSetup(int channel, int hz, int bits) { if (channel >= MOST_CHANNELS || bits > MOST_BITS) return 0; channel_bits[channel] = bits; return hz; }
 inline void ledcAttachPin(int pin, int channel) { channel_pin[channel] = pin; on_pin(pin); }
-inline void ledcWrite(int channel, unsigned duty) { drive(on_pin(channel_pin[channel]), duty / 65536.0 * 20000); }
+inline void ledcWrite(int channel, unsigned duty) { if (channel_bits[channel]) drive(on_pin(channel_pin[channel]), pulse_us(channel, duty)); }
 #endif
 #endif

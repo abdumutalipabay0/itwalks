@@ -10,11 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]        # macOS has a file of its own, mac.yml: GitHub often has too few Macs, and ends a job that waits too long
         python: ["3.11", "3.13"]
         part: [main, robots, rest]          # side by side: in one piece they take over half an hour
-        exclude:                            # Linux and Windows cover 3.11; GitHub often has too few Macs, and a job without one fails
-          - {os: macos-latest, python: "3.11"}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:

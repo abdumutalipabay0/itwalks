@@ -22,7 +22,7 @@ from .files import beside
 from .gait import steers
 from .rules import CTRL_DT, WAVES
 from .servos import bus_of, ratios
-from .wiring import BUSY, PINS, board_for, boards_of, button_pin, either, joint_ways, middles, not_reached, pins_of, spare_analog
+from .wiring import BUSY, CHIPS, PINS, board_for, boards_of, button_pin, either, joint_ways, macro, middles, measure, not_reached, pins_of, spare_analog, with_wifi
 
 START = dict(pause=.2, slow=.7)     # of the sketch: SERVO_PAUSE in s, SLOW in rad/s
 JUMP = dict(pwm="A servo that gets its first pulse jumps to it at full speed, wherever it stood before. No program can prevent that: keep your fingers away",
@@ -32,7 +32,8 @@ JUMP = dict(pwm="A servo that gets its first pulse jumps to it at full speed, wh
 def driver_fields(robot, kind, us):
     """What the templates in `DRIVERS` leave open: which plug is whose, and which pulse is which angle. Without `wiring`: joint after joint, and 180 degrees from 500 to 2500 us. us: the shortest pulse."""
     W, dynamixel = robot.wiring, kind == "dynamixel"
-    f = dict(list="", ch="i", id="i + 1", next="holding + 1", nth="i", center="180" if dynamixel else "2048", rest="1500", rest_low="1200", rest_high="1800",
+    chip = bool(W) and W["board"] in CHIPS
+    f = dict(bits=14 if chip else 16, steps=2 ** (14 if chip else 16), duty=.8192 if chip else 3.2768, list="", ch="i", id="i + 1", next="holding + 1", nth="i", center="180" if dynamixel else "2048", rest="1500", rest_low="1200", rest_high="1800",
              us="constrain(1500 + angle(i, rad[i]) * US_PER_RAD, PULSE_MIN, PULSE_MAX)",
              ids="First use DYNAMIXEL Wizard to give the servos the ids 1, 2, 3... in the order of the joints below, and 1000000 baud." if dynamixel else
                  "First give the servos the ids 1, 2, 3... one at a time, in the order of the joints below.",
@@ -102,11 +103,11 @@ def remote_fits(robot, board, phone, button, imu):
         taken = [n for n, p in zip(robot.names, robot.wiring["place"]) if p in BUSY[robot.wiring["board"]][1]]
         if taken:
             raise Problem(f"wiring: the motion sensor needs the pins {' and '.join(sorted(map(str, BUSY[robot.wiring['board']][1])))}, and there {' and '.join(taken)} is plugged in. Move the wire, or walk without a sensor: --no-imu")
-    if phone and pins and robot.wiring and robot.wiring["board"] != "ESP32":
+    if phone and pins and robot.wiring and not with_wifi(robot):
         raise Problem(f"--phone needs an ESP32, and by `wiring` this robot has a {robot.wiring['called']}")
     if phone and bus == "dynamixel":
         raise Problem("--phone needs an ESP32, and the sketch for DYNAMIXEL servos runs on an OpenRB-150")
-    if phone and pins and "ESP32" not in pins_of(robot):
+    if phone and pins and not with_wifi(robot):
         raise Problem(f"--phone needs an ESP32, and that has pins for {len(PINS['ESP32'][1])} servos, not for {robot.nu}. Use --board pca9685")
     if button:
         button_pin(robot, board, button, bool(phone), imu)
@@ -126,8 +127,9 @@ def with_remote(text, robot, board, phone="", button=""):
     remote_fits(robot, "pins" if pins else board, phone, button, imu)
     if phone:
         wires = [] if pins and not imu else [f"SDA to pin 21, SCL to pin 22, 3.3 V (not 5 V) to {'VCC of the servo board' if not pins else 'the motion sensor'}, ground to ground"]
+        chip = robot.wiring["board"] if pins and robot.wiring and robot.wiring["board"] in CHIPS else ""
         put(head, f"""//
-// PHONE: this one is for an ESP32 (the usual board: DevKit with a WROOM-32 module). It opens its own WiFi: name and password below.
+// PHONE: this one is for an {chip or "ESP32 (the usual board: DevKit with a WROOM-32 module)"}. It opens its own WiFi: name and password below.
 // Join it with the phone, stay connected when the phone says that there is no internet, and open http://192.168.4.1
 // If the page does not open, switch off mobile data. It walks as long as a finger holds a button, and stops about 2 s after the phone is gone.
 // Only one phone should drive; STOP works from every one. NOT YET TRIED ON A REAL ESP32, only on a computer with stand-ins.
@@ -136,7 +138,7 @@ def with_remote(text, robot, board, phone="", button=""):
         ssid = re.sub(r"[^A-Za-z0-9 _.-]", "-", robot.name)[:32].strip(" -") or "robot"
         put(remote, f"""#define PHONE 1                    // 1: the ESP32 opens a WiFi with a page to steer from. 0: only the serial port
 const char WIFI_NAME[] = "{ssid}";
-const char WIFI_PASSWORD[] = "{phone}";      // made at random for this robot. Before you give this file away, write another one, at least 8 characters
+const char WIFI_PASSWORD[] = "{phone}";      // random, or the one that stood here before. Write your own, at least 8 characters, before you give this file away
 #if PHONE && !defined(ESP32)
 #error "The phone needs an ESP32. For another board write 0 behind PHONE."
 #elif PHONE
@@ -145,19 +147,20 @@ const char WIFI_PASSWORD[] = "{phone}";      // made at random for this robot. B
 #else
 {remote}#endif
 """)
-        text = re.sub(r"// Boards: .*?(, plus|\.\n)", r"// Board: an ESP32\1", text, count=1)
-        put("Example: BATTERY_PIN = A0.", "With WiFi on only the pins 32 to 39 can measure: BATTERY_PIN = 34.")
+        text = re.sub(r"// Boards: .*?(, plus|\.\n)", rf"// Board: an {chip or 'ESP32'}\1", text, count=1)
+        if not chip:                     # there spare_analog has named one already
+            put("Example: BATTERY_PIN = A0.", "With WiFi on only the pins 32 to 39 can measure: BATTERY_PIN = 34.")
         put(step, """#if PHONE
   if (phone.stopped()) { halt(); heard = millis() - 1000; }      // before every letter that waits
-  phone.tell(mode == SETTING ? 'c' : mode == LIMP ? 'o' : mode == STARTING ? 'u' : low ? 'b' : want[3] ? 'w' : 's', BATTERY_PIN < 0 ? 0 : analogRead(BATTERY_PIN) * ADC_STEP * DIVIDER);
+  phone.tell(mode == SETTING ? 'c' : mode == LIMP ? 'o' : mode == STARTING ? 'u' : low ? 'b' : want[3] ? 'w' : 's', BATTERY_PIN < 0 ? 0 : MEASURE(BATTERY_PIN) * ADC_STEP * DIVIDER);
 #endif
-""" + step)
+""".replace("MEASURE", measure(robot)) + step)
     if button:
         pin, no = button_pin(robot, board, button, bool(phone), imu)
         put(head, f"""//
 // BUTTON on pin {pin}: a press, and it walks for some seconds; a press while it walks, and it stops. See BUTTON_PIN.
 """ + head)
-        stops = "".join(f'#if {PINS[k][0]}\n#error "Pin {pin} is not free on this board: {why}. Write another one behind BUTTON_PIN and delete this line."\n#endif\n' for k, why in no.items())
+        stops = "".join(f'#if {macro(k)}\n#error "Pin {pin} is not free on this board: {why}. Write another one behind BUTTON_PIN and delete this line."\n#endif\n' for k, why in no.items())
         put("const unsigned long STOP_AFTER", f"{stops}const int BUTTON_PIN = {pin};\nconst unsigned long BUTTON_WALK = 10000;   // ms that a press lasts\nconst unsigned long STOP_AFTER")
         put(setup_, BUTTON.lstrip("\n") + "\n" + setup_ + "  pinMode(BUTTON_PIN, INPUT_PULLUP);\n")
         if phone:
@@ -220,7 +223,7 @@ def sketch_text(robot, gait, board="pca9685"):
     fill = dict(boards=boards, channels="Which servo is on which channel: see CHANNEL below." if W else "Joint number i goes to channel i." if boards < 2 else "Joints 0 to 15 go to channels 0 to 15 of the first board, joint 16 to channel 0 of the second, and so on.", s="s" * (boards > 1), imu=", and an MPU6050 motion sensor" if imu else "", **driver_fields(robot, kind, us),
                 clocks=", ".join(["25.0e6"] * boards), init=", ".join(f"Adafruit_PWMServoDriver(0x{0x40 + b:02x})" for b in range(boards)),
                 fits=either(pins_of(robot)),
-                pins="".join(f"#{'el' if i else ''}if {PINS[k][0]}      // {k}\nconst byte PINS[] = {{{', '.join(map(str, p))}}};\n" for i, (k, p) in enumerate((pins_of(robot) if W else {k: p for k, (_, p) in PINS.items()}).items())))
+                pins="".join(f"#{'el' if i else ''}if {macro(k)}      // {k}\nconst byte PINS[] = {{{', '.join(map(str, p))}}};\n" for i, (k, p) in enumerate((pins_of(robot) if W else {k: p for k, (_, p) in PINS.items()}).items())))
     note = note.format(**fill) + ("\n// WARNING: this robot mixes PWM and serial-bus servos. Only the PWM ones can work with this sketch." if mixed else "")
     if W:
         lost = [x for x, t in zip(robot.names, W["told"]) if not t]
@@ -270,7 +273,7 @@ def sketch_text(robot, gait, board="pca9685"):
     ident = zlib.crc32(where.encode()) % 65521 + 1
     includes, wire = needs(header, pins, imu)
     return SKETCH.format(
-        name=robot.name, n=n, freq=gait["freq"], includes=includes, wire=wire, note=note, analog=spare_analog(robot),
+        name=robot.name, n=n, adc="0.001;       // this chip measures in millivolts. An ESP32-S2 sees 2.5 V at most: there a full battery shows less than it has" if measure(robot) != "analogRead" else "3.3 / 4095;", measure=measure(robot), freq=gait["freq"], includes=includes, wire=wire, note=note, analog=spare_analog(robot),
         place=' REMOTE.print(F("  pin ")); REMOTE.print(PINS[i]);' if pins else f' REMOTE.print(F("  {W["how"]} ")); REMOTE.print({W["how"].upper()}[i]);' if W else "",
         goal="its middle" if not W else "the place that `wiring` describes", screw=" Screw the horns on so that the legs match." if not W else "\n//      The horns are on and stay. A leg stands elsewhere? Send o: its place in `wiring` is wrong, or its horn sits differently.",
         forgets="forget all trims and directions" if not W else "back to the numbers of this file", set_says="Setup. All joints in the middle." if not W else "Setup. Every joint is where the wiring describes it.",

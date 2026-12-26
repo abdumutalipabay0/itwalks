@@ -20,10 +20,10 @@ ON_PAGE = {"dog": "dog12", "hexapod": "hexapod18"}       # built-in bodies that 
 
 
 def load_robot(ref, terrain="flat", servo_name=None, test=None, stand=None, wiring=None, weigh=None, leg=None, feet=None):
-    """wiring: a FILE.json with what a robot.json has in its key `wiring`."""
+    """wiring: a FILE.json with what a robot.json has in its key `wiring`. For a robot.json it is the same robot on another board: the file counts, not its key."""
     if wiring:
-        if Path(ref).suffix.lower() not in (".xml", ".urdf", ".mjcf"):
-            raise Problem("--wiring is for a .xml or .urdf. A robot.json has the key `wiring` for it")
+        if Path(ref).suffix.lower() not in (".xml", ".urdf", ".mjcf", ".json"):
+            raise Problem("--wiring is for a file of your own. A robot.json has the key `wiring` for it")
         return wired(load_robot(ref, terrain, servo_name, test, stand, None, weigh, leg, feet), wiring)
     p, legs = Path(ref), None
     if (leg or feet) and p.is_file() and p.suffix != ".json":

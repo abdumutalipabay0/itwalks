@@ -31,12 +31,12 @@ The program expects servos on its own pins and horns that go on in the setup. On
   "fore0_R": {"pin": 4, "direction": -1, "pulse": 1610, "at": 20}, "...": "every joint"}}
 ```
 
-For a URDF or MuJoCo file the same goes into a file of its own: `--wiring wires.json`, for `check`, `walk`, `exam` and `sketch`. What is the same for all joints can stand once, beside `joints`.
+For a URDF or MuJoCo file the same goes into a file of its own: `--wiring wires.json`, for `check`, `walk`, `exam` and `sketch`. With a `robot.json` that file replaces its key: the same robot on another board. What is the same for all joints can stand once, beside `joints`.
 
 | Key | |
 |---|---|
 | `pin`, `channel` or `id` | a pin of the board; a channel of a PCA9685 (16 is channel 0 of a second one, at 0x41); the id of a bus servo |
-| `board` | with pins: Uno, Nano, Pro Mini, Mega, ESP32 or Pico |
+| `board` | with pins: Uno, Nano, Pro Mini, Mega, ESP32, Pico, or ESP32-S2 and ESP32-S3 with 8 servos at most |
 | `pulse` | what the servo gets when the joint stands at `at`, in microseconds. `Servo.write(a)` of the Arduino library is 544 + 10.31 x a: 90 is 1472. For a bus servo write `angle` instead: what it shows there, 180 is its middle |
 | `at` | that angle of the joint, in degrees of the robot file. Without it: the standing pose as drawn. `"middle"`: the middle of `range` |
 | `direction` | 1: a longer pulse turns the joint the positive way round its `axis` (the twin of `mirror`: as in a mirror). Else -1. Not known? Leave it out, then `t` and `f` find it in the setup |
@@ -44,7 +44,7 @@ For a URDF or MuJoCo file the same goes into a file of its own: `--wiring wires.
 | `travel` | how many degrees the servo turns from 500 to 2500 us: 180 if you say nothing, 270 for many large ones. Other pulses: `[120, 900, 2100]` |
 
 The setup then goes to the pose at `at`, and `check` draws it: does theirs look like that? Whatever is missing or cannot be is refused in a sentence: ask the person, do not fill it in. A walk that leaves the pulses of a servo gets no program.
-Two examples: [Otto and a spider](https://github.com/abdumutalipabay0/itwalks/tree/main/examples). A robot that keeps its own program: `"wiring": "why"`, a text, and no sketch is written.
+Examples: [Otto, Sesame and a spider](https://github.com/abdumutalipabay0/itwalks/tree/main/examples). A robot that keeps its own program: `"wiring": "why"`, a text, and no sketch is written.
 
 ## One servo, before anything is designed
 
@@ -103,7 +103,7 @@ It stops 5 s after the last letter, and on a low battery if that is wired (`part
 folder `arduino/NAME`: `phone.h` belongs to the sketch.
 
 1. Join the WiFi with the phone. "No internet" is right: stay connected. If the page does not open, switch off mobile data.
-2. Open `http://192.168.4.1`: STOP, hold to walk, turn or step sideways, stand up, servos off, the setup, the battery volts (only with `BATTERY_PIN`, a pin from 32 to 39), the words of the sketch.
+2. Open `http://192.168.4.1`: STOP, hold to walk, turn or step sideways, stand up, servos off, the setup, the battery volts (only with `BATTERY_PIN`, a pin from 32 to 39, on an ESP32-S2 or S3 from 1 to 10), the words of the sketch.
 
 - It walks while a finger holds a button. Let go, and it stops; if the phone is gone, it stops after about 2 s and waits for a new press. STOP works from every phone in the WiFi and cancels everything that waits, except "Servos off". While it gets up it obeys only "Servos off"; during a test move, about a second, it hears nothing.
 - The password is random, a new one for each robot, and stays the same when you run `walk` again into the same folder. Take it out before the sketch is published.

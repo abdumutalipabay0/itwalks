@@ -1,0 +1,7 @@
+{"about": "Pins of the Sesame Distro Board V3.2, V3.1 and V3.0 in Sesame's firmware. All else as on the S2 Mini: see robot.json",
+ "board": "ESP32-S3",
+ "joints": {
+  "fore0_L": {"pin": 6, "direction": 1, "pulse": 1174}, "fore1_L": {"pin": 12, "direction": -1, "pulse": 732},
+  "fore0_R": {"pin": 4, "direction": -1, "pulse": 2058}, "fore1_R": {"pin": 11, "direction": 1, "pulse": 2500},
+  "hind0_L": {"pin": 7, "direction": 1, "pulse": 2058}, "hind1_L": {"pin": 13, "direction": 1, "pulse": 2500},
+  "hind0_R": {"pin": 5, "direction": -1, "pulse": 1174}, "hind1_R": {"pin": 10, "direction": -1, "pulse": 732}}}

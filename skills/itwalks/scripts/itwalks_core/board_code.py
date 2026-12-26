@@ -43,7 +43,7 @@ const int BATTERY_PIN = -1;
 const float LOW_BATTERY = {low:.1f};           // volts; {cells}. For another battery: write its own number
 const float DIVIDER = {ratio};                  // battery volts for each volt at the pin
 #if defined(ESP32)
-const float ADC_STEP = 3.3 / 4095;
+const float ADC_STEP = {adc}
 #elif defined(__AVR__) || defined(ARDUINO_ARCH_RENESAS)
 const float ADC_STEP = 5.0 / 1023;
 #else
@@ -228,7 +228,7 @@ void driveKey(char c) {{
 void checkBattery() {{
   static float volts = 0;
   if (BATTERY_PIN < 0) return;
-  float v = analogRead(BATTERY_PIN) * ADC_STEP * DIVIDER;
+  float v = {measure}(BATTERY_PIN) * ADC_STEP * DIVIDER;
   volts = volts ? volts + 0.02 * (v - volts) : v;           // a jerk of a servo is no empty battery
   if (volts < LOW_BATTERY && !low) {{ low = true; halt(); say("Battery low: stopped. Charge it."); }}
 }}
@@ -288,14 +288,14 @@ const byte PINS[] = {{}};
 #endif
 static_assert(sizeof(PINS) >= N, "This board has not enough free pins for all servos. Take a bigger one, or a PCA9685 servo board: walk ... --board pca9685");
 {scale}bool on[N];                       // which servos get pulses
-#if defined(ESP32)                // the chip makes the pulses itself: 65536 steps in 20 ms
+#if defined(ESP32)                // the chip makes the pulses itself: {steps} steps in 20 ms
 void sendPulse(int i, float us) {{
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-  if (!on[i]) ledcAttach(PINS[i], 50, 16);
-  ledcWrite(PINS[i], lround(us * 3.2768));
+  if (!on[i]) ledcAttach(PINS[i], 50, {bits});
+  ledcWrite(PINS[i], lround(us * {duty}));
 #else
-  if (!on[i]) {{ ledcSetup(i, 50, 16); ledcAttachPin(PINS[i], i); }}
-  ledcWrite(i, lround(us * 3.2768));
+  if (!on[i]) {{ ledcSetup(i, 50, {bits}); ledcAttachPin(PINS[i], i); }}
+  ledcWrite(i, lround(us * {duty}));
 #endif
 }}
 void noPulse(int i) {{ sendPulse(i, 0); }}

@@ -20,6 +20,8 @@ from test_itwalks import BUILT_IN, dog, drive_for, gait_for, law, run, w  # noqa
 BOARDS = {"Uno, Nano": ["-D__AVR_ATmega328P__"], "Mega": ["-D__AVR_ATmega2560__"], "Pico": ["-DARDUINO_ARCH_RP2040"],
           "ESP32": ["-DESP32", "-DARDUINO_ARCH_ESP32", "-DCONFIG_IDF_TARGET_ESP32", "-DESP_ARDUINO_VERSION_MAJOR=3"],
           "ESP32, old core": ["-DESP32", "-DARDUINO_ARCH_ESP32", "-DCONFIG_IDF_TARGET_ESP32", "-DESP_ARDUINO_VERSION_MAJOR=2"]}
+CHIPS = {f"{chip}{', old core' * (core < 3)}": ["-DESP32", "-DARDUINO_ARCH_ESP32", f"-DCONFIG_IDF_TARGET_{chip.replace('-', '')}", f"-DESP_ARDUINO_VERSION_MAJOR={core}"]
+         for chip in ("ESP32-S2", "ESP32-S3") for core in (3, 2)}                          # only for a robot whose `wiring` names them
 STUBS = Path(__file__).parent / "stubs"
 
 

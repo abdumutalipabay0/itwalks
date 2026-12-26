@@ -1,6 +1,6 @@
 {
   "name": "itwalks",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Say what robot you want. Your agent draws it, itwalks teaches it to walk in simulation, examines it with weak servos, loose gears and its real battery, and leaves a 3D page, a video and the program for its board.",
   "author": {
     "name": "abdumutalipabay0",

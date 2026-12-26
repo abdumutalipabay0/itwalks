@@ -55,7 +55,7 @@ Then ask for a robot, in one message.
 | You have | Say to your agent | You get |
 |---|---|---|
 | servos and a 3D printer | "Make me a small fox that walks, with my eight MG90S and an Arduino Nano" | a body, a walk, print files, the program for the Nano |
-| a [Petoi Bittle](examples/bittle), an [Otto](examples/otto) or the [spider with 12 SG90](examples/spider-regis) | "Find a walk for my spider, it weighs 700 g with the camera" | a walk for your weight. Its wires and horns stay as they are |
+| a [Petoi Bittle](examples/bittle), an [Otto](examples/otto), a [Sesame](examples/sesame) or the [spider with 12 SG90](examples/spider-regis) | "Find a walk for my spider, it weighs 700 g with the camera" | a walk for your weight. Its wires and horns stay as they are |
 | another robot, built and wired | "These are its pins and pulses, write the program for my walk" | [a program for your wiring](skills/itwalks/references/sketch.md#a-robot-that-is-wired-already-wiring), in a second |
 | a MuJoCo or URDF file | "Will this one walk with MG996R? It weighs 1.4 kg on my scale" | a walk and an exam, or a no with the nearest yes |
 | a walk of your own | "Examine my controller" | the same exam: 100 worlds, in 10 to 40 seconds |
@@ -128,7 +128,9 @@ People have published the walks of three robots that stand in many homes. We gav
 
 With legs that lift, the simulation is at most one and a half times too quick; feet that shuffle are much slower in real life. Plan with some reserve. For each of the three there is a new walk by itwalks, on the wires that you have.
 
-**Be the first with a real one.** Do you own a Bittle, an Otto or this spider? Flash the walk, take a tape measure, and [tell us how far it got](https://github.com/abdumutalipabay0/itwalks/issues). The first builds get a place on this page.
+And one for [Sesame](examples/sesame), the little robot with a face: in the simulation 12 cm a second, where the walk that it comes with makes 6.6.
+
+**Be the first with a real one.** Do you own a Bittle, an Otto, a Sesame or this spider? Flash the walk, take a tape measure, and [tell us how far it got](https://github.com/abdumutalipabay0/itwalks/issues). The first builds get a place on this page.
 
 ## How it works
 

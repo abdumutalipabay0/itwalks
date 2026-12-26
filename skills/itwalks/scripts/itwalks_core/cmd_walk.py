@@ -34,7 +34,7 @@ from .sketch import ino_of, remote_fits, sketch, write_sketch
 from .steering import finish
 from .supply import supply_asked
 from .verdict import INERTIA, TOO_FAST, cannot_stand, carry_says, drawn_into_says, exam_rows, heading_says, how_weak, lift_says, verdict_line, worth_a_look
-from .wiring import at_place, boards_of, button_pin, either, horn_pose, horns, middles, not_reached, pins_for, pins_of, plugs
+from .wiring import at_place, boards_of, button_pin, either, horn_pose, horns, middles, not_reached, pins_for, pins_of, plugs, with_wifi
 
 
 def hopeless(robot, supply, threads=None):
@@ -51,7 +51,7 @@ def hopeless(robot, supply, threads=None):
 
 def tell_program(r, ino, board, a, imu):
     """Where the program for the board lies, and what plugs in where. a: the options --phone and --button."""
-    print(f"Board program: {ino}\n  " + {"pins": f"its {r.nu} servos plug straight into the pins of an {'ESP32' if a.phone else either(pins_of(r))}" + (". With a PCA9685 servo board instead: --board pca9685" if not r.wiring else ""),
+    print(f"Board program: {ino}\n  " + {"pins": f"its {r.nu} servos plug straight into the pins of an {either(with_wifi(r) if a.phone else pins_of(r))}" + (". With a PCA9685 servo board instead: --board pca9685" if not r.wiring else ""),
                                          "pca9685": f"its {r.nu} servos plug into " + ("a PCA9685 servo board." if boards_of(r) < 2 else f"{boards_of(r)} PCA9685 servo boards, 16 on each.") + (" Straight into the pins of the controller instead: --board pins" if pins_for(r.nu) and not r.wiring else ""),
                                          None: "its servos sit on a bus"}[board])
     if r.wiring:

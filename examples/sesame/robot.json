@@ -1,0 +1,32 @@
+{"name": "sesame",
+ "about": "Our drawing of the Sesame robot (8 x MG90S) from its published sizes. Not made or approved by the project. github.com/dorianborian/sesame-robot", "servo": "MG90S",
+ "color": "#f28c5a", "travel": "forward",
+ "wiring": {
+  "about": "Pins of the Lolin S2 Mini in Sesame's firmware. The pulses are those of its pose Stand: 135 or 45 for the hips, 180 or 0 for the feet, from 732 to 2500 us, which is the most that its servo library lets through",
+  "board": "ESP32-S2",
+  "joints": {
+   "fore0_L": {"pin": 4, "direction": 1, "pulse": 1174}, "fore1_L": {"pin": 13, "direction": -1, "pulse": 732},
+   "fore0_R": {"pin": 1, "direction": -1, "pulse": 2058}, "fore1_R": {"pin": 10, "direction": 1, "pulse": 2500},
+   "hind0_L": {"pin": 6, "direction": 1, "pulse": 2058}, "hind1_L": {"pin": 14, "direction": 1, "pulse": 2500},
+   "hind0_R": {"pin": 2, "direction": -1, "pulse": 1174}, "hind1_R": {"pin": 8, "direction": -1, "pulse": 732}}},
+ "body": [
+  {"about": "frame and bottom cover", "shape": "box", "at": [-0.0003, 0, -0.0191], "size": [0.0792, 0.063, 0.023], "mass": 0.0463, "color": "#2b2d42"},
+  {"about": "top cover", "shape": "box", "at": [-0.0003, 0, 0.0084], "size": [0.0792, 0.0374, 0.032], "mass": 0.0143},
+  {"about": "battery, two 14500 cells", "shape": "box", "at": [0.0005, 0, -0.0195], "size": [0.0512, 0.0284, 0.0163], "mass": 0.04, "ghost": true, "color": "#2f5fd0"},
+  {"about": "S2 Mini, converter, wires, display, switch, screws: what is left of the weight on the scale", "shape": "box", "at": [-0.004, 0, -0.0045], "size": [0.06, 0.028, 0.004], "mass": 0.0146, "ghost": true, "color": "#1f7a4d"},
+  {"about": "ears", "shape": "box", "at": [0.026, 0.0144, 0.0269], "size": [0.01, 0.0085, 0.0074], "mass": 0, "ghost": true},
+  {"shape": "box", "at": [0.026, -0.0144, 0.0269], "size": [0.01, 0.0085, 0.0074], "mass": 0, "ghost": true},
+  {"about": "display", "shape": "box", "at": [0.0394, 0, 0.0105], "size": [0.002, 0.028, 0.017], "mass": 0, "ghost": true, "color": "#14161c"},
+  {"about": "eyes", "shape": "box", "at": [0.0402, 0.0062, 0.0115], "size": [0.0014, 0.0045, 0.0075], "mass": 0, "ghost": true, "color": "#dff3ff"},
+  {"shape": "box", "at": [0.0402, -0.0062, 0.0115], "size": [0.0014, 0.0045, 0.0075], "mass": 0, "ghost": true, "color": "#dff3ff"}],
+ "limbs": [
+  {"name": "fore", "mirror": true, "at": [0.0242, 0.0254, 0.0086], "links": [
+   {"about": "swing", "axis": "yaw", "to": [0.017, 0.0351, -0.0229], "range": [-39, 45], "radius": 0.0045, "mass": 0.0054,
+    "extra": [{"shape": "box", "at": [0.0035, 0.0093, -0.0005], "size": [0.0305, 0.02, 0.004], "rotate": [0, 0, 45], "mass": 0, "ghost": true}]},
+   {"about": "lift", "axis": [-0.7071, 0.7071, 0], "from": [0.0129, -0.0155, 0.008], "to": [0.0129, -0.0155, -0.0438], "range": [-90, 0], "radius": 0.005, "mass": 0.0043,
+    "foot": {"shape": "sphere", "radius": 0.003, "mass": 0.0002, "color": "#2b2d42"}}]},
+  {"name": "hind", "mirror": true, "at": [-0.0242, 0.0254, 0.0086], "links": [
+   {"about": "swing", "axis": "yaw", "to": [-0.017, 0.0351, -0.0229], "range": [-45, 39], "radius": 0.0045, "mass": 0.0054,
+    "extra": [{"shape": "box", "at": [-0.0035, 0.0093, -0.0005], "size": [0.0305, 0.02, 0.004], "rotate": [0, 0, -45], "mass": 0, "ghost": true}]},
+   {"about": "lift", "axis": [-0.7071, -0.7071, 0], "from": [-0.0127, -0.0152, 0.008], "to": [-0.0127, -0.0152, -0.044], "range": [-90, 0], "radius": 0.005, "mass": 0.0043,
+    "foot": {"shape": "sphere", "radius": 0.003, "mass": 0.0002, "color": "#2b2d42"}}]}]}

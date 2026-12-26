@@ -80,7 +80,7 @@
 
    The same seed gives the same gait on any number of workers: all random numbers are drawn here or from a seed that travels with each walk. */
 
-export const VERSION = '0.3.0'
+export const VERSION = '0.3.1'
 export const MUJOCO_JS = 'https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.2.0/mujoco.js'
 /** SHA-256 of its two files. viewer.html has the same two. They are those of the package whose checksum stands in the npm registry. */
 export const MUJOCO_SHA = {js: 'FWisJBLkEaBaD3adzO/X3q1L+vUDRr0E1lSWWp1NqhQ=', wasm: 'Zpt5eNrLW5WOncrPX9S4mZNTgSIXneyBjb7or9Q29Eo='}

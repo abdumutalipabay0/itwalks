@@ -17,7 +17,7 @@ from .servo_table import SERVOS
 from .servos import bench, bought, by_kind, moves, ratios, volts_limit
 from .sketch import first_pose, ino_of
 from .verdict import lift_says
-from .wiring import PINS, boards_of, either, horns, joint_ways, middles, pins_of, sent, spare_analog
+from .wiring import CHIPS, PINS, boards_of, either, horns, joint_ways, middles, pins_of, sent, spare_analog, with_wifi
 
 REPORT = '''# {name}: {verdict}
 
@@ -188,7 +188,7 @@ def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button="
     v = f"{volts[0]:g} V" if len(volts) == 1 else " and ".join(f"{x:g} V" for x in volts) or "your servo's voltage"
     W, boards, pins = robot.wiring, boards_of(robot), pins_of(robot) if board == "pins" and kind in ("pwm", "mixed") else {}
     if phone and pins:
-        pins = {"ESP32": pins["ESP32"]}
+        pins = with_wifi(robot)
     slot = W["place"] if W else range(n)                    # the channel, or the id less one
     large = {bought(s) for s in sv.values() if s.get("class") == "standard" and not s.get("bus")}
     buy = [(f"{k} servo", f"{c} + {spare} spare" if full else c, f"with {'plastic ' * (k in large)}horns and screws; first only one, for the test below, then the others from one batch") for k, c in count.items()]
@@ -321,8 +321,8 @@ def parts(robot, gait, res, board="pca9685", no_sketch="", phone=False, button="
                      "The controller's own 5 V supply: its input to battery plus (after the switch) and minus, its output to the 5V pin of the controller (VIN on many ESP32 boards, VSYS on a Pico) and to ground. "
                      "Check with a meter that it gives 5 V, and take its plus wire off the controller while a USB cable is plugged in.")
     if full and (got["cells"] if got else p):
-        steps.append(f"If you want the low-battery stop: battery plus (after the switch) to the {10 * divider(got['full'] if got else 4.2 * p['cells']) - 10} kOhm resistor, its other end to pin {'34' if phone else spare_analog(robot)} and to the 10 kOhm resistor, "
-                     f"that one to ground. Then set `BATTERY_PIN = {'34' if phone else spare_analog(robot)}` in the sketch. Never connect the battery to a pin without them.")
+        steps.append(f"If you want the low-battery stop: battery plus (after the switch) to the {10 * divider(got['full'] if got else 4.2 * p['cells']) - 10} kOhm resistor, its other end to pin {'34' if phone and not (W and W['board'] in CHIPS) else spare_analog(robot)} and to the 10 kOhm resistor, "
+                     f"that one to ground. Then set `BATTERY_PIN = {'34' if phone and not (W and W['board'] in CHIPS) else spare_analog(robot)}` in the sketch. Never connect the battery to a pin without them.")
     between = "" if pins else "adapter board" if kind == "feetech" else "controller board" if kind == "dynamixel" else "servo board" + "s" * (boards > 1)
     grounds = [x for x in ("servo supply" if not full else source.lower() + ", regulator" * (not got or not got["straight"]), between, "controller" * (kind != "dynamixel"), "sensor" * imu) if x]
     steps += ["Capacitor across the servo supply, stripe to minus."] * full + [f"All grounds together: {', '.join(grounds)}."]

@@ -7,7 +7,7 @@
 #include <unistd.h>
 unsigned long now_ms = 0; float pulse[64], pin_volts = 0; double real_clock = 25e6, tilt = 0; bool deaf = false, asleep = true, pressed = false;
 TwoWire Wire; HardwareSerial Serial, Serial1;
-int pins_used[64] = {0}, channel_pin[16] = {0};
+int pins_used[64] = {0}, channel_pin[16] = {0}, channel_bits[16] = {0};
 #include SKETCH
 int main(int, char **argv) {
   signal(SIGPIPE, SIG_IGN);

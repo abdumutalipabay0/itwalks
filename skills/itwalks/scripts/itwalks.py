@@ -61,7 +61,7 @@ finally:
     del sys.path[0]
     sys.dont_write_bytecode = writes
 
-__version__ = "0.3.0"
+__version__ = "0.3.1"
 
 
 def __getattr__(name):

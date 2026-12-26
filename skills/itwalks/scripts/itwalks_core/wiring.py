@@ -25,16 +25,22 @@ PINS = {
     "ESP32": ("defined(CONFIG_IDF_TARGET_ESP32)", [13, 18, 19, 23, 25, 26, 27, 32, 33, 4, 16, 17, 14]),
     "Pico": ("defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_MBED_RP2040)", [2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21]),
 }
+# Two chips that only a robot with `wiring` can have: how the compiler knows them. They make 8 pulses at most and count each in 14 bits, where an ESP32 has 16
+CHIPS = {"ESP32-S2": "defined(CONFIG_IDF_TARGET_ESP32S2)", "ESP32-S3": "defined(CONFIG_IDF_TARGET_ESP32S3)"}
 # What `wiring` may say: how a robot is put together that stands on the table already. For each joint, or once for all of them
 EACH = {"pulse", "angle", "at", "direction", "trim", "travel"}
 # The boards by the names that people use, and every pin that can move a servo there: more than `PINS` takes for a new robot. And how many servos the board can move
-CALLED = dict(uno="Uno, Nano", nano="Uno, Nano", promini="Uno, Nano", mega="Mega", mega2560="Mega", esp32="ESP32", pico="Pico")
+CALLED = dict(uno="Uno, Nano", nano="Uno, Nano", promini="Uno, Nano", mega="Mega", mega2560="Mega", esp32="ESP32", pico="Pico",
+              esp32s2="ESP32-S2", s2mini="ESP32-S2", esp32s2mini="ESP32-S2", lolins2mini="ESP32-S2", esp32s3="ESP32-S3")
 CAN = {"Uno, Nano": ([*range(2, 14), *(f"A{i}" for i in range(6))], "2 to 13 and A0 to A5", 12), "Mega": ([*range(2, 54), *(f"A{i}" for i in range(16))], "2 to 53 and A0 to A15", 48),
-       "ESP32": ([0, 2, 4, 5, *range(12, 20), 21, 22, 23, 25, 26, 27, 32, 33], "0, 2, 4, 5, 12 to 19, 21 to 23, 25 to 27, 32 and 33", 16), "Pico": ([*range(23), 26, 27, 28], "0 to 22 and 26 to 28", 16)}
+       "ESP32": ([0, 2, 4, 5, *range(12, 20), 21, 22, 23, 25, 26, 27, 32, 33], "0, 2, 4, 5, 12 to 19, 21 to 23, 25 to 27, 32 and 33", 16), "Pico": ([*range(23), 26, 27, 28], "0 to 22 and 26 to 28", 16),
+       "ESP32-S2": ([*range(1, 19), 21, *range(33, 43)], "1 to 18, 21 and 33 to 42", 8), "ESP32-S3": ([*range(1, 19), 21, *range(38, 43), 47, 48], "1 to 18, 21, 38 to 42, 47 and 48", 8)}
 # Pins that a button cannot have, for each board of PINS: serial port, battery (A0), strapping, no pull-up inside; then those of a motion sensor or a servo board
 BUSY = {"Uno, Nano": ({0, 1, 13, "A0", *range(20, 99), "A6", "A7"}, {"A4", "A5"}), "Mega": ({0, 1, 13, "A0", *range(54, 99)}, {20, 21}),
         "ESP32": ({0, 1, 2, 3, *range(5, 13), 15, 20, 24, *range(28, 32), *range(34, 99), *(f"A{i}" for i in range(20))}, {21, 22}),
-        "Pico": ({*range(23, 99), "A0", "A3", "A4", "A5", *(f"A{i}" for i in range(6, 20))}, {4, 5})}
+        "Pico": ({*range(23, 99), "A0", "A3", "A4", "A5", *(f"A{i}" for i in range(6, 20))}, {4, 5}),
+        "ESP32-S2": ({19, 20, *range(22, 33), *range(43, 99), *(f"A{i}" for i in range(20))}, {33, 35}),          # 0 is the button BOOT that sits on these boards
+        "ESP32-S3": ({3, 19, 20, *range(22, 38), *range(43, 47), *range(49, 99), *(f"A{i}" for i in range(20))}, {8, 9})}
 
 
 def read_wiring(w, robot):
@@ -70,7 +76,7 @@ def read_wiring(w, robot):
         called = str(w.get("board", ""))
         board = CALLED.get(re.sub(r"arduino|raspberrypi|[^a-z0-9]", "", called.lower().replace("raspberry pi", "")))
         if not board:
-            raise Problem("wiring: " + (f"itwalks does not know the pins of the board {called!r}" if called else "these are the pins of which board?") + '. "board" can be Uno, Nano, Pro Mini, Mega, ESP32 or Pico')
+            raise Problem("wiring: " + (f"itwalks does not know the pins of the board {called!r}" if called else "these are the pins of which board?") + '. "board" can be Uno, Nano, Pro Mini, Mega, ESP32, ESP32-S2, ESP32-S3 or Pico')
         can, says, most = CAN[board]
         if len(names) > most:
             raise Problem(f"wiring: {called} moves {most} servos at most, and this robot has {len(names)}")
@@ -270,6 +276,16 @@ def pins_for(n):
     return {k: p for k, (_, p) in PINS.items() if len(p) >= n}
 
 
+def macro(board):
+    """How the compiler knows a board, by its name here."""
+    return CHIPS.get(board) or PINS[board][0]
+
+
+def with_wifi(robot):
+    """The boards that can open a WiFi for the phone and move this robot from their own pins: name -> pins."""
+    return {k: p for k, p in pins_of(robot).items() if k.startswith("ESP32")}
+
+
 def pins_of(robot):
     """The boards that can move this robot from their own pins: name -> pins, joint 0 first. With `wiring` the one board that it names."""
     return {robot.wiring["board"]: robot.wiring["place"]} if robot.wiring and robot.wiring["board"] else pins_for(robot.nu)
@@ -282,6 +298,8 @@ def boards_of(robot):
 
 def spare_analog(robot):
     """A pin that can measure the battery: A0, unless `wiring` has a servo there."""
+    if robot.wiring and robot.wiring["board"] in CHIPS:                              # 1 to 10 can, also with WiFi on; 3 decides how an S3 starts
+        return next(str(p) for p in (*range(1, 3), *range(4, 11), 3) if p not in robot.wiring["place"])
     return next((f"A{i}" for i in range(4) if not robot.wiring or f"A{i}" not in robot.wiring["place"]), "A6")
 
 
@@ -307,14 +325,19 @@ def plugs(robot, asked):
     return board
 
 
+def measure(robot):
+    """What reads the battery. An ESP32-S2 and an S3 have other counts and other volts at the top than an ESP32: they are asked for millivolts, which are measured in the factory."""
+    return "analogReadMilliVolts" if robot.wiring and robot.wiring["board"] in CHIPS else "analogRead"
+
+
 def button_pin(robot, board, text, phone=False, imu=False):
     """A pin for --button, as the sketch writes it, and the boards on which it is not free: {board: why}."""
     m = re.fullmatch(r"(?i)\s*(?:gpio|gp|d|pin)?\s*(\d{1,2})\s*|\s*(a\d{1,2})\s*", str(text))
     if not m:
         raise Problem(f'--button {text}: name one pin, like 4 or A1')
     pin, no, pins = int(m[1]) if m[1] else m[2].upper(), {}, board_for(robot, board) == "pins"
-    for k, (_, servos) in PINS.items():
-        if phone and k != "ESP32" or pins and k not in pins_of(robot):
+    for k, servos in {**{k: p for k, (_, p) in PINS.items()}, **(pins_of(robot) if pins else {})}.items():
+        if phone and not k.startswith("ESP32") or pins and k not in pins_of(robot):
             continue
         servos = pins_of(robot)[k] if pins else servos
         if pins and pin in servos[:robot.nu]:
@@ -324,7 +347,7 @@ def button_pin(robot, board, text, phone=False, imu=False):
         else:
             no[k] = ""
     if all(no.values()):
-        k = "ESP32" if phone else next(iter(no))
-        free = [str(p) for p in PINS[k][1] if p not in BUSY[k][0] | BUSY[k][1] and not (pins and p in pins_of(robot)[k][:robot.nu])]
-        raise Problem(f"--button {text}: that pin is not free on {'an ESP32' if phone else 'any of the boards'}. " + (f"Free on {'an ' if k == 'ESP32' else 'a '}{k}: {', '.join(free[:6])}" if free else "With --board pca9685 there are many"))
+        k = next(iter(no))
+        free = [str(p) for p in (CAN[k][0] if k in CHIPS else PINS[k][1]) if p not in BUSY[k][0] | BUSY[k][1] and not (pins and p in pins_of(robot)[k][:robot.nu])]
+        raise Problem(f"--button {text}: that pin is not free on {f'an {k}' if phone else 'any of the boards'}. " + (f"Free on {'an ' if k.startswith('ESP32') else 'a '}{k}: {', '.join(free[:6])}" if free else "With --board pca9685 there are many"))
     return pin, {k: v for k, v in no.items() if v}
