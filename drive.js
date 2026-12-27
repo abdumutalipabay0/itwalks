@@ -7,7 +7,7 @@ import {TR, mul, sub, dot, cross, at, plus, clip, wrap, rotT, pose, poses, shape
 
 export const TICK = .02
 const HEAVIER = 1.25, MOST = 3
-const G9 = 9.81, WAVES = ['off', 'sin', 'cos', 'sin2', 'cos2'], ORANGE = [.89, .34, .18]
+const G9 = 9.81, WAVES = ['off', 'sin', 'cos', 'sin2', 'cos2'], ORANGE = [1, .463, .165]
 
 export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
   const m = mj.MjModel.from_xml_string(L.xml), d = new mj.MjData(m), spare = new mj.MjData(m)
@@ -24,19 +24,23 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
   views()
   let P = [null, null], now = null, acc = 0, k = 0, all = 0, stick = [1, 0, 0, 1], ref = 0, yaw = 0, face = 0, bad = 0, down = 0, walked = 0, mark = null, trail = [], faces = [], ampSum = 0, ampN = 0, peak = 0, extra = 0, slab = null, pull = null, hover = null, calm = 0, thrown = 0, air = 0, hits = 0, by = null, won = 0, top = 0, light = 0, load = 0
   const full = L.full || L.stall              // heat and current are counted against this
-  const heat = new Float64Array(nu), held = new Map(), on = feet.map(() => new Uint8Array(80)), mBall = scene.vao(shape(2, [L.ball])), mBox = scene.vao(shape(6, [1, 1, 1]))
-  const arrow = scene.vao(flatShape([[-.6, 1], [-.6, .45], [.6, 0], [.6, 0], [-.6, .45], [0, 0], [-.6, -1], [.6, 0], [-.6, -.45], [.6, 0], [0, 0], [-.6, -.45]]))
+  const heat = new Float64Array(nu), held = new Map(), on = feet.map(() => new Uint8Array(80)), mBall = scene.vao(shape(2, [L.ball]), `ball ${L.ball}`), mBox = scene.vao(shape(6, [1, 1, 1]), 'block')
+  const print = scene.vao(flatShape(Array.from({length: 20}, (_, i) => [[0, 0], ...[i, i + 1].map(k => [Math.cos(k * Math.PI / 10), Math.sin(k * Math.PI / 10)])]).flat()), 'print'), prints = []      // footprints: they show that it gets on, where the floor has no lines
   const read = () => poses(xp, xq, nb)
   const posture = () => {                     // roll, pitch, heading and their rates, on the axes of travel
     const h = -L.yaw0 / 2, z0 = Math.sin(h), w0 = Math.cos(h), a = L.fq + 3, [w_, x_, y_, z_] = [q[a], q[a + 1], q[a + 2], q[a + 3]], w = w_ * w0 - z_ * z0, x = x_ * w0 + y_ * z0, y = y_ * w0 - x_ * z0, z = w_ * z0 + z_ * w0
     const C = Math.cos(L.yaw0), S = Math.sin(L.yaw0), r = L.fv + 3, X = v[r], Y = v[r + 1]
     return [Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)), Math.asin(clip(2 * (w * y - z * x), -1, 1)), Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)), C * X - S * Y, S * X + C * Y, v[r + 2]]
   }
+  let soles = null
+  /** A foot came down: its print stays for some seconds. */
+  const step_ = h => { const M = pose(P[1], nb)[feet[h]], q = soles[h]; prints.push({t: all, x: M[0] * q[0] + M[4] * q[1] + M[8] * q[2] + M[12], y: M[1] * q[0] + M[5] * q[1] + M[9] * q[2] + M[13]}); if (prints.length > 60) prints.shift() }
   function stand(at_, turn = 0) {             // on its feet, at a place, facing a way
     mj.mj_resetData(m, d); views()
     for (let i = 0; i < nq; i++) q[i] = L.qpos[i]
     if (at_) { const a = L.fq, s = Math.sin(turn / 2), C = Math.cos(turn / 2), [w, x, y, z] = L.qpos.slice(a + 3, a + 7); q[a] = at_[0]; q[a + 1] = at_[1]; q[a + 3] = C * w - s * z; q[a + 4] = C * x - s * y; q[a + 5] = C * y + s * x; q[a + 6] = C * z + s * w }
     mj.mj_forward(m, d); P = [read(), read()]
+    if (!soles) { const M = pose(P[1], nb); soles = look.feet.map(f => rotT(M[f.b], sub(f.at, at(M[f.b])))) }      // where the feet are, seen from their own link: this is the pose as drawn
     k = bad = down = walked = peak = ampSum = ampN = 0; heat.fill(0); trail = []; faces = []; pull = null; ref = yaw = face = turn
     for (const b of balls) b.end = 0
     thrown = hits = won = 0; by = null
@@ -100,6 +104,7 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
       const C = d.contact, n = C.size()
       for (let j = 0; j < n; j++) { const x = C.get(j), y = bodyOf[x.geom1], z = bodyOf[x.geom2]; x.delete(); touch(y, z); if (y && z) continue; feet.forEach((b, h) => { if (b === y + z) on[h][i] = 1 }) }
       C.delete()                              // a copy each time: without delete it leaks
+      on.forEach((o, h) => { if (o[i] && !o[(i + 79) % 80] && !o[(i + 78) % 80]) step_(h) })
     }
     sure()
     for (const b of balls) if (b.end && all > b.end) { b.end = 0; q.set([-50, 3 * b.b, L.ball], b.q); v.fill(0, b.v, b.v + 6) }
@@ -169,9 +174,9 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
     frame() {
       now = pose(P[0], nb, P[1], clip(acc / TICK, 0, 1))
       if (scene.view && pull) { const e = scene.view.eye, r = scene.ray(pull.x, pull.y), p = pull.p, n = scene.view.z, to = plus(e, r, dot(sub(p, e), n) / dot(r, n)); to[2] = Math.max(to[2], .01); pull.to = to }
-      const M = now[root], s = .09 * look.size, C = Math.cos(yaw), Z = Math.sin(yaw), r = .78 * look.size, things = [{flat: true, m: arrow, c: stick[3] > .5 && stick[0] > .5 ? ORANGE : [.55, .6, .67], M: new Float32Array([C * s, Z * s, 0, 0, -Z * s, C * s, 0, 0, 0, 0, 1, 0, M[12] + C * r, M[13] + Z * r, .0012, 1])}]
-      for (const b of balls) if (b.end) things.push({M: mul(now[b.b], new Float32Array([b.k, 0, 0, 0, 0, b.k, 0, 0, 0, 0, b.k, 0, 0, 0, 0, 1])), m: mBall, c: ORANGE})
-      if (slab && extra) things.push({M: mul(M, slab(extra)), m: mBox, c: [.33, .37, .43]})
+      const M = now[root], things = prints.filter(p => all - p.t < 420).map(p => { const k = .03 * look.size * Math.min(1, 3 * (1 - (all - p.t) / 420)); return {flat: true, mesh: print, c: [.66, .66, .65], M: new Float32Array([k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1, 0, p.x, p.y, .0006, 1])} })
+      for (const b of balls) if (b.end) things.push({M: mul(now[b.b], new Float32Array([b.k, 0, 0, 0, 0, b.k, 0, 0, 0, 0, b.k, 0, 0, 0, 0, 1])), mesh: mBall, c: ORANGE})
+      if (slab && extra) things.push({M: mul(M, slab(extra)), mesh: mBox, c: [.33, .37, .43]})
       return {actors: [{parts: look.parts, M: now}], things, aim: [M[12], M[13], clip(M[14], .5 * L.height, 1.6 * L.height) * .75], follow: pull ? 1.2 : 6}
     },
     /** The rubber band on the screen: {from, to, newton, share} or null. */
@@ -220,7 +225,7 @@ export function createDrive(mj, scene, L, look, ui, {cruise = true} = {}) {
       for (let j = 0; j < nu; j++) { A[j * ng] = was.gain[j * ng] * s; B[j * ng + 1] = was.bias[j * ng + 1] * s; C[2 * j] = was.force[2 * j] * s; C[2 * j + 1] = was.force[2 * j + 1] * s }
       return x + '%'
     },
-    end() { for (const o of [spare, d, m]) o.delete(); for (const a of [mBall, mBox, arrow]) scene.free(a) },
+    end() { for (const o of [spare, d, m]) o.delete() },
   }
   return S
 }
