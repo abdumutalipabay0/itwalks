@@ -13,7 +13,14 @@
 
 ### [Download it for free](https://abdumutalipabay0.github.io/itwalks/)
 
-Case R171 in the [survey of frontier models for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group
+<a href="https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation"><img src="assets/trust/mit.webp" width="820" alt="itwalks is case R171 in a survey by the Massachusetts Institute of Technology: AI for 3D modeling and robotics, by CSAIL's Computational Design and Fabrication Group"></a>
+
+<a href="https://github.com/sickn33/agentic-awesome-skills/tree/main/skills/itwalks"><img src="assets/trust/skills.svg" width="268" alt="In Agentic Awesome Skills, a list with 55k stars"></a>
+<a href="https://github.com/phodal/awesome-iot"><img src="assets/trust/iot.svg" width="268" alt="In Awesome IoT, a list with 4.6k stars"></a>
+<a href="https://github.com/curieuxjy/Awesome_Quadrupedal_Robots"><img src="assets/trust/quadrupeds.svg" width="268" alt="In Awesome Quadrupedal Robots, a list with 1.2k stars"></a>
+<a href="https://registry.modelcontextprotocol.io/?q=itwalks"><img src="assets/trust/registry.svg" width="268" alt="In the official MCP Registry"></a>
+<a href="https://buildwithclaude.com/plugin/itwalks"><img src="assets/trust/plugin.svg" width="268" alt="A plugin on buildwithclaude"></a>
+<a href="https://github.com/OpenGithubs/weekly/blob/main/recommend/itwalks-20261226.md"><img src="assets/trust/weekly.svg" width="268" alt="Featured by the weekly OpenGithubs"></a>
 
 </div>
 
@@ -101,6 +108,27 @@ itwalks exam my_robot.xml my_controller.py --trust --servo MG90S --power "4 AA N
 In a clone it is `uv run skills/itwalks/scripts/itwalks.py walk crab`.
 
 Will your servos carry it? Ask the [calculator](https://abdumutalipabay0.github.io/itwalks/lab.html).
+
+## What people say
+
+> "The seven robots are a great example, and we appreciate that the bodies, gaits and test are all open."<br>
+> [Frank-ZY-Dou](https://github.com/Frank-ZY-Dou/awesome-ai-3d-modeling-robotics/pull/20#issuecomment-8078691236), survey of AI for 3D modeling and robotics
+
+> "very interesting benchmark for ECD! Nice work!"<br>
+> [Yuxing-Wang-THU](https://github.com/Yuxing-Wang-THU/SurveyBrainBody/pull/11#issuecomment-8091656561), survey on brain-body co-design, which is what ECD stands for
+
+> "Awesome research!"<br>
+> [curieuxjy](https://github.com/curieuxjy/Awesome_Quadrupedal_Robots/pull/48#issuecomment-8015702091), Awesome Quadrupedal Robots
+
+> "很有趣的项目👍🏻", a very interesting project<br>
+> [OpenGithubs](https://github.com/OpenGithubs/weekly/pull/479#issuecomment-8082802107), a weekly about open source
+
+## Checked by others
+
+- [Glama](https://glama.ai/mcp/servers/abdumutalipabay0/itwalks) builds the MCP server and rates its seven tools: A.
+- [buildwithclaude](https://github.com/davepoon/buildwithclaude/pull/1245#issuecomment-8113877809) looked through the skill before it became a plugin there, and confirmed "exact package pins with SHA-256 lockfiles".
+- [Agent Skill Exchange](https://github.com/agentskillexchange/skills/pull/273#issuecomment-8095293777) took it in after its "catalog, upstream source, security and hosted checks passed".
+- What itwalks does on your computer, and what it never does: [SECURITY.md](SECURITY.md).
 
 ## Listed in
 
