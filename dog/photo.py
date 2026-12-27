@@ -207,7 +207,8 @@ def _hex(c):
 def render(scene, turn=-50, tilt=16, size=(1600, 1200), back="#e9edf1", zoom=1.0, fine=2, lamps=LAMPS, floor=True, look_at=None, box=None, jobs=None, map_size=640):
     """-> the picture as an array H x W x 3, 0 to 255. fine: every pixel is looked at this many times in both directions. box: (low corner, high corner) to frame instead of the scene, for films."""
     W, H = size[0] * fine, size[1] * fine
-    jobs = jobs or (4 if _roomy() else 1)
+    if not jobs:
+        jobs, lamps = (4, lamps) if _roomy() else (1, lamps // 2)
     a, b = math.radians(turn), math.radians(tilt)
     away = np.array([math.cos(a) * math.cos(b), math.sin(a) * math.cos(b), math.sin(b)])                   # towards the eye
     right = np.array([-math.sin(a), math.cos(a), 0])

@@ -262,7 +262,7 @@ class Numbers(Folder):
         home = w.look_at.__globals__
         real, home["run_in"] = home["run_in"], lambda *a, **k: (-9, [])                         # how Linux ends a program that asks for too much
         self.addCleanup(home.__setitem__, "run_in", real)
-        code, out, err = run("dog", f, "--look")
+        code, out, err = run("dog", f, "--look", "latch")
         self.assertEqual(code, 2)
         self.assertIn("want of memory: a picture needs 1 GB", err)
 
@@ -642,6 +642,24 @@ class Real(Folder):
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         p = subprocess.run([sys.executable, "-B", "change.py", "check", "order"], cwd=f, capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+
+    def test_the_picture_of_an_untouched_dog_is_there_at_once(self):
+        f, _ = self.new()
+        home = w.look_at.__globals__
+        real, drawn = home["run_in"], []
+        home["run_in"] = lambda folder, *words, **k: drawn.append(words) or real(folder, *words, **k)
+        self.addCleanup(home.__setitem__, "run_in", real)
+        for what in ("hero", "side", "exploded"):
+            code, out, _ = run("dog", f, "--look", what)
+            self.assertEqual((code, Path(out.splitlines()[-1]).name, drawn), (0, f"{what}.webp", []), out)
+        old = (f / "pictures/hero.webp").read_bytes()
+        w.write_numbers(f, dict(L1=110, L2=115))                                                # another dog: another picture
+        code, out, _ = run("dog", f, "--look")
+        self.assertEqual((code, len(drawn)), (0, 1), out)
+        self.assertNotEqual(next((f / "pictures").glob("hero.*")).read_bytes(), old)
+        (f / "dog.py").write_bytes((f / ".itwalks/dog.py").read_bytes())                        # and back by hand: the picture is still the one of the long legs
+        code, out, _ = run("dog", f, "--look")
+        self.assertEqual((code, len(drawn)), (0, 2), out)
 
     def test_a_picture_of_a_part(self):
         f, _ = self.new()

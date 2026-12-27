@@ -458,6 +458,18 @@ def run_in(folder, script, *words, quiet=False):
     return p.returncode, lines
 
 
+def as_delivered(folder, what):
+    """The picture that came with the dog, if nobody has changed the dog or drawn that picture anew since. -> its file or None"""
+    kept = folder / ".itwalks"
+    try:
+        if (kept / "state.json").exists() or any((folder / n).read_bytes() != (kept / n).read_bytes() for n in ("dog.py", "own.py")):
+            return None
+        came = (kept / "dog.py").stat().st_mtime
+        return next((f for f in (folder / f"pictures/{what}.webp", folder / f"pictures/{what}.png") if f.is_file() and f.stat().st_mtime <= came), None)
+    except OSError:
+        return None
+
+
 def look_at(folder, what):
     """A picture of the dog, or of one part from two sides. -> the exit code, the files"""
     folder = project_of(folder)
@@ -468,6 +480,10 @@ def look_at(folder, what):
         raise Problem(broken(folder) + ". Mend that line, then look again")
     if what == "compare" and not (folder / "change.py").is_file():
         raise Problem(older(folder))
+    ready = as_delivered(folder, what)
+    if ready:
+        print(f"This dog is as it was delivered, and this is its picture.\n{ready.resolve()}")
+        return 0, [ready]
     print(f"Drawing {'the dog before and now' if what == 'compare' else what}, 10 to 40 seconds.", flush=True)
     before = {f: f.stat().st_mtime_ns for f in [*folder.glob("look_*"), *(folder / "pictures").glob("*.*")]}
     code, lines = run_in(folder, *(("change.py", "compare") if what == "compare" else ("dog.py", "look", what)), quiet=True)
