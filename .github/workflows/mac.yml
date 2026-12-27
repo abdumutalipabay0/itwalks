@@ -33,3 +33,42 @@ jobs:
             robots) python -m unittest test_any_robot test_repairs ;;
             rest) python -m unittest $(ls test_*.py | sed 's/[.]py$//' | grep -v -x -e test_itwalks -e test_any_robot -e test_repairs) ;;
           esac
+
+  # The calculator and the quiet pages: the engine against the Python tool, and every page in headless Chrome. One system is enough, the browser is the same everywhere. On a Mac, because only there GitHub has a graphics card for the 3D pictures.
+  pages:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [front, calculator, engine]
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: MuJoCo for the browser, the version that web/engine.js loads
+        run: |
+          npm pack @mujoco/mujoco@4.2.0 --pack-destination "$RUNNER_TEMP"
+          tar xzf "$RUNNER_TEMP/mujoco-mujoco-4.2.0.tgz" -C "$RUNNER_TEMP"
+      - shell: bash
+        run: |
+          case ${{ matrix.part }} in
+            front) node --test --test-concurrency=1 web/test/front.test.mjs web/test/flash.test.mjs ;;
+            calculator) node --test --test-concurrency=1 web/test/calculator.test.mjs web/test/cold.test.mjs web/test/pages.test.mjs ;;
+            engine) node --test --test-concurrency=2 $(ls web/*.test.mjs web/test/*.test.mjs | grep -v -e front -e flash -e calculator -e cold -e pages) ;;
+          esac
+        env:
+          ITWALKS_MUJOCO: ${{ runner.temp }}/package
+
+  # On a Mac, because only there GitHub has a graphics card for the robot on the page
+  phone:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The pages on a phone in headless Chrome, with a made-up robot and somebody who taps
+        run: node --test firmware/sim/pages.test.mjs
