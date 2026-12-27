@@ -257,6 +257,15 @@ class Numbers(Folder):
             self.assertEqual((code, out), (2, ""))
             self.assertIn(f"{name}, line {line}: SyntaxError", err)
 
+    def test_too_little_memory_for_a_picture_is_said(self):
+        f, _ = self.new()
+        home = w.look_at.__globals__
+        real, home["run_in"] = home["run_in"], lambda *a, **k: (-9, [])                         # how Linux ends a program that asks for too much
+        self.addCleanup(home.__setitem__, "run_in", real)
+        code, out, err = run("dog", f, "--look")
+        self.assertEqual(code, 2)
+        self.assertIn("want of memory: a picture needs 1 GB", err)
+
     def test_an_older_dog_is_left_as_it_is(self):
         f, _ = self.new()
         (f / "change.py").unlink()

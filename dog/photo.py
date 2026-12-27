@@ -7,6 +7,7 @@ turn: 0 looks at its face, from +x; -90 at its right side. tilt: how far from ab
 How: every pixel asks which of some hundred lamps it sees. A lamp's view of the robot is drawn once, as a map of distances; many weak lamps make a soft shadow.
 """
 import math
+import os
 import struct
 import zlib
 from concurrent.futures import ThreadPoolExecutor
@@ -106,10 +107,10 @@ def _raster(P, D, F, W, H, front=True):
     while i < len(ok):
         n = int(s[i])
         n = n if n < 5 else int(n * 1.25)
-        j = min(int(np.searchsorted(s, n, "right")), i + max(3_000_000 // (n * n), 1))
+        j = min(int(np.searchsorted(s, n, "right")), i + max(600_000 // (n * n), 1))
         t = ok[i:j]
         i = j
-        gx, gy = np.meshgrid(np.arange(n), np.arange(n))
+        gx, gy = np.meshgrid(*(np.arange(k) for k in (i1[t] - i0[t] + 1).max(0)))
         x, y = i0[t, 0][:, None] + gx.ravel(), i0[t, 1][:, None] + gy.ravel()
         inside = (x <= i1[t, 0][:, None]) & (y <= i1[t, 1][:, None])
         px, py = x + .5, y + .5
@@ -158,7 +159,24 @@ class _Lamp:
         return ~ok | (Q[:, 2] < self.map[np.where(ok, j * self.size + i, 0)] + slack)
 
 
-def _calm(light, n, deep, y, x, H, W, slack, pool, r=3):
+LOOK = 3                                                            # how far a point asks its neighbours, in rows
+
+
+def _roomy():
+    """Has this computer 3 GB of memory or more? Small rented ones and containers have less: there the picture is painted slower, in smaller pieces."""
+    try:
+        limit = Path("/sys/fs/cgroup/memory.max").read_text().strip()
+        if limit.isdigit() and int(limit) < 3e9:
+            return False
+    except OSError:
+        pass
+    try:
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") >= 3e9
+    except (AttributeError, ValueError, OSError):                   # Windows has no such question
+        return True
+
+
+def _calm(light, n, deep, y, x, H, W, slack, pool, r=LOOK):
     """Takes the grain out of the light: every point asks its neighbours in the picture that lie on the same skin."""
     at = np.full((H + 2 * r, W + 2 * r), -1, np.int32)
     at[y + r, x + r] = np.arange(len(y))
@@ -186,9 +204,10 @@ def _hex(c):
     return ((np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)]) / 255 + .055) / 1.055) ** 2.4 if c != "#000000" else np.zeros(3)
 
 
-def render(scene, turn=-50, tilt=16, size=(1600, 1200), back="#e9edf1", zoom=1.0, fine=2, lamps=LAMPS, floor=True, look_at=None, box=None, jobs=4, map_size=640):
+def render(scene, turn=-50, tilt=16, size=(1600, 1200), back="#e9edf1", zoom=1.0, fine=2, lamps=LAMPS, floor=True, look_at=None, box=None, jobs=None, map_size=640):
     """-> the picture as an array H x W x 3, 0 to 255. fine: every pixel is looked at this many times in both directions. box: (low corner, high corner) to frame instead of the scene, for films."""
     W, H = size[0] * fine, size[1] * fine
+    jobs = jobs or (4 if _roomy() else 1)
     a, b = math.radians(turn), math.radians(tilt)
     away = np.array([math.cos(a) * math.cos(b), math.sin(a) * math.cos(b), math.sin(b)])                   # towards the eye
     right = np.array([-math.sin(a), math.cos(a), 0])
@@ -219,20 +238,6 @@ def render(scene, turn=-50, tilt=16, size=(1600, 1200), back="#e9edf1", zoom=1.0
     Q = (V - eye) @ np.stack([right, up, -away], 1)
     P = np.stack([W / 2 + Q[:, 0] / Q[:, 2] * f * H / 2, H / 2 - Q[:, 1] / Q[:, 2] * f * H / 2], 1)
     tri, *_ = _raster(P, -1 / Q[:, 2], F[:, ::-1], W, H)
-    y, x = np.nonzero(tri >= 0)
-    t = tri[y, x]
-    A, B, G = P[F[t]].transpose(1, 0, 2)
-    area = (B[:, 0] - A[:, 0]) * (G[:, 1] - A[:, 1]) - (B[:, 1] - A[:, 1]) * (G[:, 0] - A[:, 0])
-    px, py = x + .5, y + .5
-    u = ((G[:, 0] - B[:, 0]) * (py - B[:, 1]) - (G[:, 1] - B[:, 1]) * (px - B[:, 0])) / area
-    v = ((A[:, 0] - G[:, 0]) * (py - G[:, 1]) - (A[:, 1] - G[:, 1]) * (px - G[:, 0])) / area
-    w = np.stack([u, v, 1 - u - v], 1) / Q[F[t], 2]
-    w /= w.sum(1)[:, None]
-    X = np.einsum("ij,ijk->ik", w, V[F[t]])
-    nn = _unit(np.einsum("ij,ijk->ik", w, N[t]))
-    a_, b_, c_ = V[F[t]].transpose(1, 0, 2)
-    flat = _unit(np.cross(b_ - a_, c_ - a_))
-
     boxes = _studio(right, np.array([0, 0, 1.0]), _unit(away * [1, 1, 0] + 1e-9))
     D, L = _lamps(boxes, lamps)
     ground = float(lo[2]) if floor is True else floor
@@ -242,41 +247,64 @@ def render(scene, turn=-50, tilt=16, size=(1600, 1200), back="#e9edf1", zoom=1.0
     slack = 1.1 * cell + 2 * radius / map_size
     with ThreadPoolExecutor(jobs) as pool:
         maps = list(pool.map(lambda d: _Lamp(d, Vc, Fc, center, radius, map_size), D))
-        sub = (y % fine) * fine + x % fine                          # neighbours ask different lamps, together they ask all
-        parts = [np.flatnonzero(sub == k) for k in range(fine * fine)]
-        light, open_ = np.zeros((len(X), 3)), np.zeros(len(X))
 
-        def shade(k):
-            i = parts[k]
-            own = range(k, len(D), fine * fine)
-            whole = sum(L[j] @ [1, 1, 1] for j in range(len(D))) / sum(L[j] @ [1, 1, 1] for j in own)
-            Y, M = X[i] + flat[i] * slack * .8, nn[i]
-            e, o = np.zeros((len(i), 3)), np.zeros(len(i))
-            rng = np.random.default_rng(k)
-            dust = rng.standard_normal((len(i) + len(D), 2)) * slack * .8
-            for j in own:
-                free = maps[j].sees(Y, slack * .45, dust[j:j + len(i)])
-                e += (np.maximum(M @ D[j], 0) * (flat[i] @ D[j] > 0) * free)[:, None] * L[j]
-                o += free * L[j].sum()
-            light[i], open_[i] = e * whole, o / sum(L[j].sum() for j in own)
-        list(pool.map(shade, range(len(parts))))
-        light, open_ = _calm(np.column_stack([light, open_]).astype(np.float32), nn, (X - eye) @ -away, y, x, H, W, slack * 1.5, pool)
+        def skin(top, end):
+            """The colour of all that stands there, in the rows from top to end. The rows next to them are lit too: _calm asks them."""
+            from_ = max(top - LOOK, 0)
+            y, x = np.nonzero(tri[from_:end + LOOK] >= 0)
+            if not len(y):
+                return
+            y += from_
+            t = tri[y, x]
+            A, B, G = P[F[t]].transpose(1, 0, 2)
+            area = (B[:, 0] - A[:, 0]) * (G[:, 1] - A[:, 1]) - (B[:, 1] - A[:, 1]) * (G[:, 0] - A[:, 0])
+            px, py = x + .5, y + .5
+            u = ((G[:, 0] - B[:, 0]) * (py - B[:, 1]) - (G[:, 1] - B[:, 1]) * (px - B[:, 0])) / area
+            v = ((A[:, 0] - G[:, 0]) * (py - G[:, 1]) - (A[:, 1] - G[:, 1]) * (px - G[:, 0])) / area
+            w = np.stack([u, v, 1 - u - v], 1) / Q[F[t], 2]
+            w /= w.sum(1)[:, None]
+            X = np.einsum("ij,ijk->ik", w, V[F[t]])
+            nn = _unit(np.einsum("ij,ijk->ik", w, N[t]))
+            a_, b_, c_ = V[F[t]].transpose(1, 0, 2)
+            flat = _unit(np.cross(b_ - a_, c_ - a_))
+            sub = (y % fine) * fine + x % fine                          # neighbours ask different lamps, together they ask all
+            parts = [np.flatnonzero(sub == k) for k in range(fine * fine)]
+            light, open_ = np.zeros((len(X), 3)), np.zeros(len(X))
 
-        rough, shine = np.array([s[0] for s in STUFF.values()])[S[t]], np.array([s[1] for s in STUFF.values()])[S[t]]
-        view = _unit(eye - X)
-        nv = np.clip(np.einsum("ij,ij->i", nn, view), 0, 1)
-        r = 2 * nv[:, None] * nn - view
-        glow = np.zeros((len(X), 3))
-        for k, (ro, _) in enumerate(STUFF.values()):
-            i = S[t] == k
-            if i.any():
-                glow[i] = _mirrored(boxes, r[i], ro)
-        color, metal = C[t], S[t] == list(STUFF).index("metal")
-        base = np.where(metal[:, None], color, shine[:, None])
-        fresnel = base + (np.maximum(1 - rough, .05)[:, None] - base).clip(0) * ((1 - nv) ** 5)[:, None]
-        rgb = np.where(metal[:, None], 0, color) * light / np.pi * (1 - shine[:, None]) + fresnel * glow * np.clip(open_ * 1.5 - .12, 0, 1)[:, None]
+            def shade(k):
+                i = parts[k]
+                own = range(k, len(D), fine * fine)
+                whole = sum(L[j] @ [1, 1, 1] for j in range(len(D))) / sum(L[j] @ [1, 1, 1] for j in own)
+                Y, M = X[i] + flat[i] * slack * .8, nn[i]
+                e, o = np.zeros((len(i), 3)), np.zeros(len(i))
+                rng = np.random.default_rng([k, top])
+                dust = rng.standard_normal((len(i) + len(D), 2)) * slack * .8
+                for j in own:
+                    free = maps[j].sees(Y, slack * .45, dust[j:j + len(i)])
+                    e += (np.maximum(M @ D[j], 0) * (flat[i] @ D[j] > 0) * free)[:, None] * L[j]
+                    o += free * L[j].sum()
+                light[i], open_[i] = e * whole, o / sum(L[j].sum() for j in own)
+            list(pool.map(shade, range(len(parts))))
+            light, open_ = _calm(np.column_stack([light, open_]).astype(np.float32), nn, (X - eye) @ -away, y - from_, x, end + LOOK - from_, W, slack * 1.5, pool)
 
-        img = np.tile(_hex(back) * 1.0, (H, W, 1))
+            rough, shine = np.array([s[0] for s in STUFF.values()])[S[t]], np.array([s[1] for s in STUFF.values()])[S[t]]
+            view = _unit(eye - X)
+            nv = np.clip(np.einsum("ij,ij->i", nn, view), 0, 1)
+            r = 2 * nv[:, None] * nn - view
+            glow = np.zeros((len(X), 3))
+            for k, (ro, _) in enumerate(STUFF.values()):
+                i = S[t] == k
+                if i.any():
+                    glow[i] = _mirrored(boxes, r[i], ro)
+            color, metal = C[t], S[t] == list(STUFF).index("metal")
+            base = np.where(metal[:, None], color, shine[:, None])
+            fresnel = base + (np.maximum(1 - rough, .05)[:, None] - base).clip(0) * ((1 - nv) ** 5)[:, None]
+            rgb = np.where(metal[:, None], 0, color) * light / np.pi * (1 - shine[:, None]) + fresnel * glow * np.clip(open_ * 1.5 - .12, 0, 1)[:, None]
+            rgb = rgb * 1.02
+            keep = (y >= top) & (y < end)
+            img[y[keep], x[keep]] = (rgb / (1 + np.maximum(rgb - .55, 0) * .55))[keep]             # bright places bend instead of burning out
+
+        img = np.tile(_hex(back).astype(np.float32), (H, W, 1))
         yy, xx = np.mgrid[0:H:fine, 0:W:fine]
         if floor is not False:
             m = 420
@@ -284,7 +312,7 @@ def render(scene, turn=-50, tilt=16, size=(1600, 1200), back="#e9edf1", zoom=1.0
             g = (np.stack(np.meshgrid(np.arange(m) + .5, np.arange(m) + .5), -1).reshape(-1, 2) / m * 2 - 1) * span
             G3 = np.column_stack([g + center[:2], np.full(len(g), ground + .02)])
             on = [j for j in range(len(D)) if D[j][2] > .02]
-            got = sum(pool.map(lambda j: maps[j].sees(G3, .3) * D[j][2] * L[j].mean(), on)) / sum(D[j][2] * L[j].mean() for j in on)
+            got = sum(maps[j].sees(G3, .3) * D[j][2] * L[j].mean() for j in on) / sum(D[j][2] * L[j].mean() for j in on)
             got = got.reshape(m, m)
             under = V[V[:, 2] < ground + .25 * (V[:, 2].max() - ground)]                    # far from what stands there a shadow is soft
             near = np.zeros((m, m))
@@ -315,8 +343,10 @@ def render(scene, turn=-50, tilt=16, size=(1600, 1200), back="#e9edf1", zoom=1.0
             edge = np.clip(np.linalg.norm(hit[..., :2] - center[:2], axis=-1) / span * 1.6 - .6, 0, 1)
             dark = np.where(inside, dark + (1 - dark) * edge ** 2, 1)
             img *= np.repeat(np.repeat(.10 + .90 * dark ** 1.15, fine, 0), fine, 1)[..., None]
-    rgb = rgb * 1.02
-    img[y, x] = rgb / (1 + np.maximum(rgb - .55, 0) * .55)             # bright places bend instead of burning out
+        points = np.count_nonzero(tri >= 0, 1).cumsum()                                         # some rows at a time: all at once took 3 GB
+        cuts = [0, *(int(np.searchsorted(points, k)) + 1 for k in range(jobs * 100_000, int(points[-1]), jobs * 100_000)), H]
+        for top, end in zip(cuts, cuts[1:]):
+            skin(top, end)
     img = img.reshape(size[1], fine, size[0], fine, 3).mean((1, 3))
     img = np.where(img <= .0031308, 12.92 * img, 1.055 * np.maximum(img, 1e-9) ** (1 / 2.4) - .055)
     return (np.clip(img, 0, 1) * 255 + .5).astype(np.uint8)

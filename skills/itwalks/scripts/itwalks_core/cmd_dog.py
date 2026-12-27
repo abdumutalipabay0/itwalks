@@ -473,7 +473,7 @@ def look_at(folder, what):
     code, lines = run_in(folder, *(("change.py", "compare") if what == "compare" else ("dog.py", "look", what)), quiet=True)
     if code:
         at = [m for x in lines if (m := re.search(r'File ".*?([\w-]+\.py)", line (\d+)', x))]
-        last = next((x.strip() for x in reversed(lines) if x.strip()), "it gave no reason")
+        last = next((x.strip() for x in reversed(lines) if x.strip()), "This computer ended it, most likely for want of memory: a picture needs 1 GB. The files of the dog are not harmed" if code in (-9, 137) else "it gave no reason")
         raise Problem("The drawing stops. " + (f"{at[-1][1]}, line {at[-1][2]}: " if at else "") + last)
     made = sorted(f for f in [*folder.glob(f"look_{what}*"), *(folder / "pictures").glob("before_after.*" if what == "compare" else f"{what}.*")] if f.suffix in (".png", ".webp") and before.get(f) != f.stat().st_mtime_ns)
     if not made and what == "compare":
