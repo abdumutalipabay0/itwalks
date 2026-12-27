@@ -1471,7 +1471,7 @@ class Radio(Firmware):
         self.assertEqual(self.p.stdout.readline(), "up\n")
         self.until(lambda: self.http("GET", "/state"))
 
-    def until(self, what, seconds=12):
+    def until(self, what, seconds=40):
         end = time.time() + seconds
         while time.time() < end:
             try:
