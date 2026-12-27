@@ -16,6 +16,8 @@ Case R171 in the [survey of frontier models for 3D modeling and robotics](https:
 
 </div>
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-abdumutalipabay0-itwalks-23334d27/badge.svg)](https://www.tensorblock.co/mcp/servers/github-abdumutalipabay0-itwalks-23334d27)
+
 You need a 3D printer, 12 servo motors, an ESP32 board, a battery, screws and a phone. The [shopping list](dog/parts.md) has every part, with prices.
 
 1. **Print the parts.** The files are ready for a 210 x 210 mm printer and need no support. [Print files](dog/print)
