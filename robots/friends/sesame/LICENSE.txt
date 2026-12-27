@@ -203,5 +203,3 @@ Robot by Dorian Todd (https://github.com/dorianborian/sesame-robot, Apache Licen
    See the License for the specific language governing permissions and
    limitations under the License.
 
-
----------------- NOTICE of sesame-ml ----------------
