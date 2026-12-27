@@ -1553,9 +1553,9 @@ class Radio(Firmware):
 
     def test_driving(self):
         self.robot()
-        a, b = self.web(), self.web()
-        self.assertTrue(a.answer({"do": "stand"})["ok"])
+        self.assertTrue(self.do("stand")["ok"])
         self.until(lambda: self.state()["state"] == "standing")
+        a, b = self.web(), self.web()                                               # not before: a slow computer takes long to get up, and the board leaves a guest who does not read
         n = self.state()["stops"]
         for _ in range(5):
             self.assertTrue(a.answer({"do": "drive", "forward": 1, "stops": n})["ok"])
