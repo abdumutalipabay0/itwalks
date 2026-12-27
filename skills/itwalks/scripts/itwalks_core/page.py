@@ -62,12 +62,13 @@ def scene_robot(robot, states, facts, meshes, lane=0.0):
     P, on = fps_frames(robot, states)
     scale, frames = packed(P)
     geoms, best = [], (0, [.9, .45, .2])
-    visual = any(m.geom_group[g] == 2 and m.geom_type[g] == 7 for g in range(m.ngeom))
-    drawn = {int(m.geom_bodyid[g]) for g in range(m.ngeom) if m.geom_group[g] == 2 and m.geom_rgba[g, 3]}
+    robots = [g for g in range(m.ngeom) if m.geom_type[g] not in (0, 1) and m.geom_bodyid[g] and m.geom_rgba[g, 3]]
+    visual = any(m.geom_group[g] <= 2 and m.geom_type[g] == 7 and not (m.geom_contype[g] or m.geom_conaffinity[g]) for g in robots)
+    drawn = {int(m.geom_bodyid[g]) for g in robots if m.geom_group[g] <= 2}
     for g in range(m.ngeom):
         if m.geom(g).name.startswith("ground") or m.geom_rgba[g, 3] == 0 or m.geom_type[g] in (0, 1):
             continue
-        if m.geom_group[g] == 3 and (visual or int(m.geom_bodyid[g]) in drawn):      # collision shapes hide behind the visual ones
+        if m.geom_group[g] >= 3 and (visual or int(m.geom_bodyid[g]) in drawn):      # collision shapes hide behind the visual ones: MuJoCo's own window shows the groups 0 to 2 too
             continue
         c = m.mat_rgba[m.geom_matid[g]] if m.geom_matid[g] >= 0 else m.geom_rgba[g]
         e = dict(b=int(m.geom_bodyid[g]), t=int(m.geom_type[g]), s=[round(float(v), 5) for v in m.geom_size[g]],
@@ -145,6 +146,8 @@ def live(robot, gait, balls=3):
         b.add_freejoint()
         g = b.add_geom(type=G.mjGEOM_SPHERE, size=[size, 0, 0], mass=.06 * robot.mass)
         g.contype, g.conaffinity, g.friction = 3, 3, [.8, .01, .001]
+        b.explicitinertial, b.mass, b.ipos, b.iquat, b.inertia = 1, .06 * robot.mass, [0, 0, 0], [1, 0, 0, 0], [.4 * .06 * robot.mass * size ** 2] * 3      # in some files shapes weigh nothing
+        b.fullinertia = [math.nan, 0, 0, 0, 0, 0]
     try:
         mm = s.compile()
         xml = s.to_xml()

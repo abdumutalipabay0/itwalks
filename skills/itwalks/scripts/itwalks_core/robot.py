@@ -141,6 +141,8 @@ class Robot:
             a.gaintype, a.biastype = mujoco.mjtGain.mjGAIN_FIXED, mujoco.mjtBias.mjBIAS_AFFINE
             a.gainprm[0], a.biasprm[1] = kp, -kp
             a.forcelimited, a.forcerange = 1, [-top, top]
+        there = {j.name for j in s.joints}
+        home = {n: v for n, v in home.items() if n in there}          # the pose of the file also names the joints of other things in the scene, which are gone
         self._exclude_overlaps(s, home)
         m = self.model = s.compile()
         self.nu = m.nu

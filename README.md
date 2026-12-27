@@ -88,7 +88,11 @@ One message made each of these. Click one and drive it. [What to say, what comes
 
 A [Petoi Bittle](examples/bittle), an [Otto](examples/otto), a [Sesame](examples/sesame), the [spider with 12 SG90](examples/spider-regis), or one of your own: itwalks finds it a walk for its weight and its servos, and writes the program for the wires that are there.
 
-You also get a page where anybody can drive your robot and throw balls at it. It is one file, so you can send it or put it on your site: [this is Leika Mini](https://abdumutalipabay0.github.io/itwalks/robots/friends/leika/), the robot of Rune Harlyk, from the files in its repository.
+You also get a page where anybody can drive your robot and throw balls at it. It is one file, so you can send it or put it on your site. These four are robots of other people, made from the files in their repositories. Click one and drive it:
+
+[<img src="https://abdumutalipabay0.github.io/itwalks/robots/friends/mini-pupper-4/walk.webp" width="200" alt="Mini Pupper 4">](https://abdumutalipabay0.github.io/itwalks/robots/friends/mini-pupper-4/) [<img src="https://abdumutalipabay0.github.io/itwalks/robots/friends/sesame/walk.webp" width="200" alt="Sesame">](https://abdumutalipabay0.github.io/itwalks/robots/friends/sesame/) [<img src="https://abdumutalipabay0.github.io/itwalks/robots/friends/leika/walk.webp" width="200" alt="Leika Mini">](https://abdumutalipabay0.github.io/itwalks/robots/friends/leika/) [<img src="https://abdumutalipabay0.github.io/itwalks/robots/friends/albert/walk.webp" width="200" alt="Albert">](https://abdumutalipabay0.github.io/itwalks/robots/friends/albert/)
+
+[Mini Pupper 4](https://github.com/mangdangroboticsclub/mini-pupper-4-sim) by MangDang, [Sesame](https://github.com/dorianborian/sesame-robot) by Dorian Todd, [Leika Mini](https://github.com/runeharlyk/SpotMicroESP32-Leika) by Rune Harlyk and [Albert](https://github.com/thinking0things/AlbertPro) by Cristiano Capone. The walks are ours.
 
 MuJoCo files work, and so do most URDF files as people publish them. If you have [uv](https://docs.astral.sh/uv/) and git, one line tries it:
 

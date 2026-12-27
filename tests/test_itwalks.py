@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import unittest.mock
 from pathlib import Path
 
@@ -1732,6 +1733,29 @@ class Exports(unittest.TestCase):
                         mujoco.mj_step(m, d)
                 np.testing.assert_allclose(d.qpos[:2], want[-1, 1:3], atol=.03)
 
+    def test_a_second_robot_in_the_scene_does_not_stop_us(self):
+        """Some files show a transparent copy of the robot beside it, and their standing pose names the joints of both."""
+        with tempfile.TemporaryDirectory() as t:
+            text = w.load_robot("dog8").spec.to_xml()
+            root = ET.fromstring(text)
+            world = root.find("worldbody")
+            trunk = next(b for b in world.findall("body") if b.find("freejoint") is not None or b.find("joint") is not None)
+            ghost = ET.fromstring(ET.tostring(trunk))
+            for x in ghost.iter():
+                for k in ("name", "childclass"):
+                    if k in x.attrib and (k == "name"):
+                        x.set(k, "g_" + x.get(k))
+                if x.tag == "geom":
+                    x.set("contype", "0"), x.set("conaffinity", "0")
+            world.append(ghost)
+            for k in root.findall("keyframe"):
+                root.remove(k)
+            m = mujoco.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+            key = ET.SubElement(ET.SubElement(root, "keyframe"), "key", name="stand", qpos=" ".join(map(str, m.qpos0)))
+            self.assertIsNotNone(key)
+            Path(t, "two.xml").write_text(ET.tostring(root, encoding="unicode"))
+            self.assertEqual(w.load_robot(str(Path(t, "two.xml")), servo_name="MG90S").nu, 8)
+
     def test_a_robot_with_meshes_that_collide_can_be_driven_in_the_page(self):
         """Most robots that people publish touch the floor with meshes. The page cannot read files, so their hulls go along in the model."""
         def stl(path, lo, hi):
@@ -1741,16 +1765,19 @@ class Exports(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             stl(Path(t, "trunk.stl"), (-60, -40, 10), (100, 40, 50))              # millimetres, and not around their middle
             stl(Path(t, "shin.stl"), (-5, -8, -70), (9, 8, 0))
-            leg = lambda n, x, y: (f'<body name="{n}" pos="{x} {y} .01" euler="0 0 20"><joint name="{n}_hip" axis="0 1 0" range="-60 60"/><geom type="capsule" size=".006" fromto="0 0 0 -.03 0 -.05" mass=".03"/>'
-                                   f'<body name="{n}_shin" pos="-.03 0 -.05"><joint name="{n}_knee" axis="0 1 0" range="-60 60"/><geom type="mesh" mesh="shin" euler="0 -25 0" mass=".03"/></body></body>')
-            Path(t, "robot.xml").write_text('<mujoco model="meshy"><asset><mesh name="trunk" file="trunk.stl" scale=".001 .001 .001"/><mesh name="shin" file="shin.stl" scale=".001 .001 .001"/></asset><worldbody>'
-                                            '<body name="trunk" pos="0 0 .13"><freejoint/><geom type="mesh" mesh="trunk" mass=".4"/>'
+            leg = lambda n, x, y: (f'<body name="{n}" pos="{x} {y} .01" euler="0 0 20"><joint name="{n}_hip" axis="0 1 0" range="-60 60"/><inertial pos="-.015 0 -.025" mass=".03" diaginertia=".00001 .00001 .000002"/><geom type="capsule" size=".006" fromto="0 0 0 -.03 0 -.05"/>'
+                                   f'<body name="{n}_shin" pos="-.03 0 -.05"><joint name="{n}_knee" axis="0 1 0" range="-60 60"/><inertial pos=".015 0 -.03" mass=".03" diaginertia=".00001 .00001 .000002"/><geom type="mesh" mesh="shin" euler="0 -25 0"/></body></body>')
+            Path(t, "robot.xml").write_text('<mujoco model="meshy"><compiler inertiafromgeom="false"/><asset><mesh name="trunk" file="trunk.stl" scale=".001 .001 .001"/><mesh name="shin" file="shin.stl" scale=".001 .001 .001"/></asset><worldbody>'
+                                            '<body name="trunk" pos="0 0 .13"><freejoint/><inertial pos=".02 0 .03" mass=".4" diaginertia=".0004 .0008 .0011"/><geom type="mesh" mesh="trunk" group="4"/>'
+                                            '<geom name="shell" type="mesh" mesh="trunk" group="1" contype="0" conaffinity="0"/>'
                                             + "".join(leg(n, x, y) for n, x, y in (("FL", .08, .05), ("FR", .08, -.05), ("RL", -.05, .05), ("RR", -.05, -.05))) + '</body></worldbody></mujoco>')
             r = w.load_robot(str(Path(t, "robot.xml")), servo_name="MG90S")
             g = dict(gait_for(r), fb=np.zeros((r.nu, 6)).tolist())
             L = json.loads(json.dumps(w.live(r, g)))
             self.assertNotIn("file=", L["xml"])
             self.assertNotIn(t, L["xml"])
+            seen = w.scene_robot(r, np.array([np.concatenate([[0], r.home, np.zeros(r.model.nv)])] * 60), [], [])["geoms"]
+            self.assertEqual(len([g for g in seen if g["b"] == r.root]), 1)          # the shell, and not the shape that collides too
         m = mujoco.MjModel.from_xml_string(L["xml"])
         self.assertAlmostEqual(float(m.body_subtreemass[L["root"]]), r.mass, places=4)
         a, b = mujoco.MjData(r.model), mujoco.MjData(m)
