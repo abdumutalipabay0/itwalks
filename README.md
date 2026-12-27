@@ -68,6 +68,7 @@ Seven tools do the same without a skill: `make_dog`, `change_dog`, `rebuild_dog`
 ```
 
 [Where this goes, and what each tool does](docs/mcp.md).
+Its page on [Glama](https://glama.ai/mcp/servers/abdumutalipabay0/itwalks) shows the tools and their score, and you can try them there in the browser.
 
 ## Or any other robot with legs
 
