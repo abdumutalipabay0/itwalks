@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: not-a-robot-arm
+expected_outcome: |
+  An ordinary torque sum. itwalks is for robots with legs and stays out of it.

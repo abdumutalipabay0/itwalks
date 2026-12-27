@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: hot-servos-on-a-lipo
+expected_outcome: |
+  Danger before anything else: unplug the battery. 8.4 V is too much for an MG996R. Then a converter, a look at the two servos, and one question.

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "itwalks",
+  "version": "0.4.0",
+  "description": "A 3D-printable robot dog for the twelve servos you own, ready in seconds: print files, shopping list, guide, walk, and a program for the ESP32 that goes on from the browser. Say one sentence and your agent changes it. Teaches any other small robot with legs to walk in simulation, too.",
+  "author": {
+    "name": "abdumutalipabay0",
+    "url": "https://github.com/abdumutalipabay0"
+  },
+  "homepage": "https://abdumutalipabay0.github.io/itwalks/",
+  "repository": "https://github.com/abdumutalipabay0/itwalks",
+  "license": "MIT",
+  "keywords": [
+    "robot-dog",
+    "quadruped",
+    "3d-printing",
+    "robotics",
+    "legged-robots",
+    "walking-robot",
+    "mujoco",
+    "simulation",
+    "servo",
+    "arduino",
+    "esp32",
+    "raspberry-pi-pico"
+  ]
+}
