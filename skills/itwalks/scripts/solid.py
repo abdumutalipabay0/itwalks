@@ -39,15 +39,64 @@ def _axis(name):
     return "xyz".index(name[-1]), -1.0 if name[0] == "-" else 1.0
 
 
+def _way(p, s):
+    """From this cloud of points to the box around s: no point is nearer to s than that. Far things then need no look, which makes a body of a hundred shapes as quick as one of ten."""
+    seen = _SEEN[0]
+    if seen[0] is not p:
+        _SEEN[0] = seen = p, [float(x.min()) for x in p.T], [float(x.max()) for x in p.T]
+    return math.sqrt(sum(max(a - y, x - b, 0) ** 2 for x, y, a, b in zip(seen[1], seen[2], s.lo.tolist(), s.hi.tolist())))
+
+
+_SEEN = [(None, None, None)]                                        # the last cloud: a tree of solids asks for the same one again and again
+
+
+def _once(f):
+    """A hull, its shell, its lip and its seam ask for the same distances again and again: remember the last answer."""
+    last = [(None, None)]
+
+    def g(p):
+        q, d = last[0]
+        if q is not p:
+            d = f(p)
+            last[0] = p, d
+        return d
+    return g
+
+
+def _len(p):
+    return np.sqrt(np.einsum("ij,ij->i", p, p))
+
+
 class Solid:
-    def __init__(self, f, lo, hi):
+    def __init__(self, f, lo, hi, at=None):
         self.f, self.lo, self.hi = f, _v(lo), _v(hi)               # f(points) -> distances; lo, hi: a box around it, may be too big
+        self.at = at                                                # (what was moved, R, t), so that ten moves cost as much as one
+
+    def _join(self, o, k=0):
+        """Which of the two these points may skip, the nearer one looked at first: -> (distances to a, distances to b or None)"""
+        def two(p):
+            if not len(p):
+                return self.f(p), None
+            a, b, wa, wb = self, o, _way(p, self), _way(p, o)
+            if wb < wa:
+                a, b, wb = o, self, wa
+            d = a.f(p)
+            return (d, None) if wb > k and d.max() <= wb - k else (d, b.f(p))
+        return two
 
     def __add__(self, o):
-        return Solid(lambda p: np.minimum(self.f(p), o.f(p)), np.minimum(self.lo, o.lo), np.maximum(self.hi, o.hi))
+        two = self._join(o)
+
+        def f(p):
+            a, b = two(p)
+            return a if b is None else np.minimum(a, b)
+        return Solid(f, np.minimum(self.lo, o.lo), np.maximum(self.hi, o.hi))
 
     def __sub__(self, o):
-        return Solid(lambda p: np.maximum(self.f(p), -o.f(p)), self.lo, self.hi)
+        def f(p):
+            a, w = self.f(p), _way(p, o) if len(p) else 0
+            return a if w > 0 and a.min() >= -w else np.maximum(a, -o.f(p))
+        return Solid(f, self.lo, self.hi)
 
     def __and__(self, o):
         lo = np.maximum(self.lo, o.lo)
@@ -55,9 +104,11 @@ class Solid:
 
     def blend(self, o, k):
         """Both, with a soft joint about k mm wide: a muscle on a thigh, a snout on a head."""
+        two = self._join(o, k)
+
         def f(p):
-            a, b = self.f(p), o.f(p)
-            return np.minimum(a, b) - np.maximum(k - np.abs(a - b), 0) ** 2 / (4 * k)
+            a, b = two(p)
+            return a if b is None else np.minimum(a, b) - np.maximum(k - np.abs(a - b), 0) ** 2 / (4 * k)
         return Solid(f, np.minimum(self.lo, o.lo) - k / 4, np.maximum(self.hi, o.hi) + k / 4)
 
     def grow(self, d):
@@ -68,8 +119,13 @@ class Solid:
         return Solid(lambda p: (lambda d: np.maximum(d, -d - wall))(self.f(p)), self.lo, self.hi)
 
     def _place(self, R, t):                                         # x -> R x + t
-        c = np.array([[(self.lo, self.hi)[i >> k & 1][k] for k in range(3)] for i in range(8)]) @ R.T + t
-        return Solid(lambda p: self.f((p - t) @ R), c.min(0), c.max(0))
+        s = self
+        if self.at:
+            s, R1, t1 = self.at
+            R, t = R @ R1, R @ t1 + t
+        c = np.array([[(s.lo, s.hi)[i >> k & 1][k] for k in range(3)] for i in range(8)]) @ R.T + t
+        plain = (R == np.eye(3)).all()
+        return Solid(_once((lambda p: s.f(p - t)) if plain else lambda p: s.f((p - t) @ R)), c.min(0), c.max(0), (s, R, t))
 
     def move(self, x=0, y=0, z=0):
         return self._place(np.eye(3), _v((x, y, z)))
@@ -91,16 +147,30 @@ class Solid:
         """Closed triangles. off: how far (mm) a triangle may leave the surface so that flat places need few of them."""
         return _mesh(self, step, off)
 
-    def grams(self, skin=.9, infill=.15, density=1.24):
-        """What a printer makes of it: a solid skin (two walls of 0.45) and infill inside. Small robot parts are nearly all skin: 0.8 to 1.2 g per cm3. density: PLA 1.24, PETG 1.27, TPU 1.2."""
-        on, h = _voxels(self, .3, pad=4)
+    def weigh(self, skin=.9, infill=.15, density=1.24):
+        """What a printer makes of it: a solid skin (two walls of 0.45; or three numbers, one for each axis) and infill inside: -> (grams, center of mass, inertia about it in g mm2)."""
+        skin = np.maximum(np.broadcast_to(_v(skin), 3), 1e-6)
+        on, h = _voxels(self, max(.3, (np.prod(self.hi - self.lo) / 3e6) ** (1 / 3)), pad=4)
         n, core = np.ceil(skin / h).astype(int), on.copy()
         for i in range(-n[0], n[0] + 1):
             for j in range(-n[1], n[1] + 1):
                 for k in range(-n[2], n[2] + 1):
-                    if 0 < np.linalg.norm((i, j, k) * h) <= skin + 1e-6:
+                    if 0 < np.linalg.norm((i, j, k) * h / skin) <= 1 + 1e-6:
                         core &= np.roll(on, (i, j, k), (0, 1, 2))
-        return float(density * 1e-3 * h.prod() * (on.sum() - (1 - infill) * core.sum()))
+        w = density * 1e-3 * h.prod() * (on - (1 - infill) * core)
+        axes = [self.lo[i] + (np.arange(w.shape[i]) - 4 + .5) * h[i] for i in range(3)]
+        lines = [w.sum(tuple(j for j in range(3) if j != i)) for i in range(3)]
+        g = float(w.sum())
+        c = _v([x @ v / g for x, v in zip(axes, lines)])
+        x, y, z = (a - b for a, b in zip(axes, c))
+        P = np.diag([(a * a) @ v for a, v in zip((x, y, z), lines)])
+        for i, j, k, a, b in ((0, 1, 2, x, y), (0, 2, 1, x, z), (1, 2, 0, y, z)):
+            P[i, j] = P[j, i] = a @ w.sum(k) @ b
+        return g, c, np.trace(P) * np.eye(3) - P
+
+    def grams(self, skin=.9, infill=.15, density=1.24):
+        """Small robot parts are nearly all skin: 0.8 to 1.2 g per cm3. density: PLA 1.24, PETG 1.27, TPU 1.2."""
+        return self.weigh(skin, infill, density)[0]
 
     def save(self, path, down="-z", step=STEP, quiet=False, **print_like):
         """Writes an STL as it lies on the bed. down: the side of the part that lies on it, as -z, +x, ... Returns and prints the facts."""
@@ -135,8 +205,10 @@ def box(a, b, round=0):
     c, half = (lo + hi) / 2, (hi - lo) / 2 - round
 
     def f(p):
-        q = np.abs(p - c) - half
-        return np.sqrt((np.maximum(q, 0) ** 2).sum(-1)) + np.minimum(q.max(-1), 0) - round
+        x, y, z = np.abs(p - c).T - half[:, None]
+        far = np.maximum(np.maximum(x, y), z)
+        x, y, z = np.maximum(x, 0), np.maximum(y, 0), np.maximum(z, 0)
+        return np.sqrt(x * x + y * y + z * z) + np.minimum(far, 0) - round
     return Solid(f, lo, hi)
 
 
@@ -144,10 +216,10 @@ def ball(at, r):
     """r: a number, or three for an egg."""
     at, r3 = _v(at), np.broadcast_to(_v(r), 3)
     if np.ndim(r) == 0:
-        return Solid(lambda p: np.sqrt(((p - at) ** 2).sum(-1)) - r, at - r, at + r)
+        return Solid(lambda p: _len(p - at) - r, at - r, at + r)
 
     def f(p):
-        a, b = np.sqrt((((p - at) / r3) ** 2).sum(-1)), np.sqrt((((p - at) / r3 ** 2) ** 2).sum(-1))
+        a, b = _len((p - at) / r3), _len((p - at) / r3 ** 2)
         return np.where(b > 1e-9, a * (a - 1) / np.maximum(b, 1e-9), -r3.min())
     return Solid(f, at - r3, at + r3)
 
@@ -162,8 +234,9 @@ def rod(a, b, r, r2=None):
     m = math.sqrt(1 - n * n)
 
     def f(p):
-        y = (p - a) @ way
-        x = np.sqrt(np.maximum(((p - a) ** 2).sum(-1) - y * y, 0))
+        q = p - a
+        y = q @ way
+        x = np.sqrt(np.maximum(np.einsum("ij,ij->i", q, q) - y * y, 0))
         k = m * y - n * x
         return np.where(k < 0, np.hypot(x, y) - r, np.where(k > m * long, np.hypot(x, y - long) - r2, m * x + n * y - r))
     return Solid(f, np.minimum(a - r, b - r2), np.maximum(a + r, b + r2))
@@ -176,8 +249,9 @@ def cylinder(a, b, r, round=0):
     d = (b - a) / long
 
     def f(p):
-        t = (p - a) @ d
-        x, y = np.sqrt(np.maximum(((p - a) ** 2).sum(-1) - t * t, 0)) - r + round, np.abs(t - long / 2) - long / 2 + round
+        q = p - a
+        t = q @ d
+        x, y = np.sqrt(np.maximum(np.einsum("ij,ij->i", q, q) - t * t, 0)) - r + round, np.abs(t - long / 2) - long / 2 + round
         return np.hypot(np.maximum(x, 0), np.maximum(y, 0)) + np.minimum(np.maximum(x, y), 0) - round
     e = r * np.sqrt(np.maximum(1 - d * d, 0))
     return Solid(f, np.minimum(a, b) - e, np.maximum(a, b) + e)
@@ -212,16 +286,16 @@ def ngon(n, flats, at=(0, 0)):
 
 # ------------------------------------------------------------------ do they meet?
 
-def _chunks(f, p, n=150_000):
+def _chunks(f, p, n=12_000):                                        # neighbours stay together: see _way
     return np.concatenate([f(p[i:i + n]) for i in range(0, len(p), n)]) if len(p) else np.zeros(0)
 
 
 def _voxels(s, step, pad=0):
     """Which cells of a grid have their middle inside? Blocks far outside are not looked at. -> (cells, size of a cell)"""
-    n = np.maximum(np.ceil((s.hi - s.lo) / step - 1e-6).astype(int), 1)
+    n = np.maximum(np.ceil((s.hi - s.lo) / step - 1e-6).astype(int), 1)            # step: one number, or one for each axis
     h, B, nb = (s.hi - s.lo) / n, 8, -(-n // 8)
     C = np.stack(np.meshgrid(*map(np.arange, nb), indexing="ij"), -1).reshape(-1, 3) * B
-    C = C[_chunks(s.f, s.lo + (C + B / 2) * h) < B / 2 * step * 3 ** .5 * 1.1]
+    C = C[_chunks(s.f, s.lo + (C + B / 2) * h) < B / 2 * np.linalg.norm(h) * 1.1]
     cell = np.stack(np.meshgrid(*[np.arange(B)] * 3, indexing="ij"), -1).reshape(-1, 3)
     I = (C[:, None] + cell).reshape(-1, 3)
     I = I[(I < n).all(1)]
@@ -488,25 +562,29 @@ def _surface(s, h, shift, wide=.9):
     for size in (16, 8, 4, 2, 1):
         if size < 16:
             C = (C[:, None] + size * (np.arange(8)[:, None] >> np.arange(3) & 1)).reshape(-1, 3)
-        C = C[np.abs(_chunks(s.f, o + (C + size / 2) * h)) < size * h * wide]         # .9 > half the diagonal: no cell with surface is lost
+        C = C[np.abs(_chunks(s.f, o + (C + size / 2) * h)) < size * h * wide * (1.4 if size > 2 else 1)]       # .9 > half the diagonal: no cell with surface is lost. Far away a formula may be off, so more there
+    gone = "nothing is left of this part: look at its corners and at what you take away"
     if not len(C):
-        raise ValueError("nothing is left of this part: look at its corners and at what you take away")
-    n = n + 20
-    key = lambda c: (c[..., 0] * n[1] + c[..., 1]) * n[2] + c[..., 2]
+        raise ValueError(gone)
+    n = (n + 20) // 16 + 1                                          # points are numbered block by block, so that neighbours in space are neighbours in the list
+    key = lambda c: ((((c[..., 0] >> 4) * n[1] + (c[..., 1] >> 4)) * n[2] + (c[..., 2] >> 4)) << 12) + ((c[..., 0] & 15) << 8) + ((c[..., 1] & 15) << 4) + (c[..., 2] & 15)
     K = key(C[:, None] + (np.arange(8)[:, None] >> np.arange(3) & 1))
     k, at = np.unique(K, return_inverse=True)
     at = at.reshape(K.shape)
-    P = np.stack([k // (n[1] * n[2]), k // n[2] % n[1], k % n[2]], -1)
+    q = k >> 12
+    P = np.stack([q // (n[1] * n[2]), q // n[2] % n[1], q % n[2]], -1) * 16 + np.stack([k >> 8 & 15, k >> 4 & 15, k & 15], -1)
     d = _chunks(s.f, o + P * h)
     form = ((d[at] < 0) << np.arange(8)).sum(1)
     loop = _LOOPS[form]
     cell, e = np.nonzero(loop >= 0)                                 # every crossed edge, once for each of its four cells
+    if not len(cell):
+        raise ValueError(gone + f". Or it is thinner than the grid of {h} mm")
     low, high = at[cell, _ENDS[e, 0]], at[cell, _ENDS[e, 1]]
     edge, first, back = np.unique(low * 3 + e // 4, return_index=True, return_inverse=True)
     if len(back) != 4 * len(edge):                                  # a function that grows faster than the distance: look at more cells
         if wide > 5:
             raise ValueError("this is not a distance function: from one point to another it may change by no more than the way between them")
-        return _surface(s, h, shift, 4 * wide)
+        return _surface(s, h, shift, 2 * wide)
     p0, d0, d1, way = o + P[low[first]] * h, d[low[first]], d[high[first]], np.eye(3)[e[first] // 4]
     a, b, inside = np.zeros(len(edge)), np.ones(len(edge)), d0 < 0
     for _ in range(3):                                              # the exact place of the crossing

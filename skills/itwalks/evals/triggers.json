@@ -9,6 +9,7 @@
   {"query": "design me something small with two legs that waddles over my desk, i have 4 mg90s left over", "should_trigger": true},
   {"query": "which servo should I buy for a 12 DOF robot dog that weighs 1.5 kg with 20 cm legs? MG996R or DS3218", "should_trigger": true},
   {"query": "I drew a six-legged walker in OnShape and exported a urdf. Find me a gait for it and show it to me in 3D", "should_trigger": true},
+  {"query": "robot dog for my 12 MG996R please, 3d printed, and it should carry my raspberry pi and a camera", "should_trigger": true},
   {"query": "5 axis desk arm, 250 g at 30 cm from the shoulder. is an MG996R enough or do i need a DS3225?", "should_trigger": false},
   {"query": "Training a PPO policy for a Unitree Go2 in Isaac Lab, it shuffles its feet. How do I change the reward for foot clearance?", "should_trigger": false},
   {"query": "my two-wheeled balancing robot with an MPU6050 oscillates and falls over after 3 seconds, here is the PID code", "should_trigger": false},
@@ -18,5 +19,6 @@
   {"query": "animate a spider in three.js, eight legs, it should walk across the hero section of my landing page", "should_trigger": false},
   {"query": "set up nav2 on my robot dog's Jetson so that it drives to waypoints, slam_toolbox already runs", "should_trigger": false},
   {"query": "how does the MuJoCo implicitfast integrator treat joint damping compared with RK4?", "should_trigger": false},
-  {"query": "my humanoid in simulation is 1.7 m with 60 Nm brushless hips, i want a whole-body MPC for walking", "should_trigger": false}
+  {"query": "my humanoid in simulation is 1.7 m with 60 Nm brushless hips, i want a whole-body MPC for walking", "should_trigger": false},
+  {"query": "which toy robot dog should I buy for my nephew, he is 8, under 100 euros?", "should_trigger": false}
 ]

@@ -70,10 +70,14 @@ jobs:
           uvx --from "$GITHUB_WORKSPACE" itwalks walk crab --walks 600 --once --no-steer --no-video || test $? = 1      # so short a search may end in DOES NOT WALK; the files have to be there
           for f in robot.html controller.py parts.md report.md arduino/crab/crab.ino; do test -s "crab-walk/$f"; done
 
-  # The calculator and the quiet pages: the engine against the Python tool, and every page in headless Chrome. One system is enough, the browser is the same everywhere.
+  # The calculator and the quiet pages: the engine against the Python tool, and every page in headless Chrome. One system is enough, the browser is the same everywhere. On a Mac, because only there GitHub has a graphics card for the 3D pictures.
   pages:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [front, calculator, engine]
+    runs-on: macos-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -83,6 +87,12 @@ jobs:
         run: |
           npm pack @mujoco/mujoco@4.2.0 --pack-destination "$RUNNER_TEMP"
           tar xzf "$RUNNER_TEMP/mujoco-mujoco-4.2.0.tgz" -C "$RUNNER_TEMP"
-      - run: node --test --test-concurrency=2 "web/**/*.test.mjs"
+      - shell: bash
+        run: |
+          case ${{ matrix.part }} in
+            front) node --test --test-concurrency=1 web/test/front.test.mjs web/test/flash.test.mjs ;;
+            calculator) node --test --test-concurrency=1 web/test/calculator.test.mjs web/test/cold.test.mjs web/test/pages.test.mjs ;;
+            engine) node --test --test-concurrency=2 $(ls web/*.test.mjs web/test/*.test.mjs | grep -v -e front -e flash -e calculator -e cold -e pages) ;;
+          esac
         env:
           ITWALKS_MUJOCO: ${{ runner.temp }}/package

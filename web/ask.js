@@ -265,7 +265,7 @@ export const depends = r => !!r.check && r.check.verdict !== 'danger' && r.id ==
 /** Its legs stand like posts: the servos carry next to nothing, however heavy it gets. Sesame is such a robot. Then the limit of standing says nothing about a payload, and the page shows none. */
 export const posts = r => !!r.max?.holds && !!r.max.race && (r.max.race > .95 * r.max.holds || r.max.holds > 50 * r.mass) && r.load < .05
 /** r: {body, count, servo: name, strength, total, leg (both null: ours), mass, at: leg in use, or how far out the feet stand if `out`, feet, load, max, gets_up, volts: those of the servo table, or null, five: atFive() or null, id, alone, best, worst (from judge()), check, quick, sup: the supply or null}
-    least: the shortest legs that lift this body. -> {id: key of STATE, badge, head, more, brief, ours}. brief: the reason in a few words, for the line under the robot.
+    least: the shortest legs that lift this body. -> {id: key of STATE, badge, head, more, extra, brief, ours}. brief: the reason in a few words; extra: more in short, for a page whose chart shows the two limits.
     Two limits, never one: what holds standing still is far more than what can walk, and a single number would be read as "fine". */
 export function sentence(r) {
   const it = wordy(r.body), who = `${count(r.count, r.servo)}${r.strength < .995 ? ` with ${pct(r.strength)} of their strength` : ''}${r.volts && !r.sup ? ` at ${r.volts} V` : ''}`, {holds, race} = r.max || {}, legs = r.out ? `with its feet ${cm(r.at)} out` : `with ${cm(r.at)} legs`, more = [], two = r.feet < 3, c = r.check, sized = r.total || r.body.preset || r.body.yours
@@ -273,15 +273,15 @@ export function sentence(r) {
   const ours = r.body.preset || r.body.yours ? '' : !r.total && !r.leg ? `Our size, not yours: ${r.out ? `feet ${cm(r.at)} out from the servos that lift them` : `${cm(r.at)} legs`}, ${exact(r.mass)}.` : !r.total ? `The weight is ours, not yours: ${exact(r.mass)}.` : !r.leg ? r.out ? `How far out the feet stand is ours, not yours: ${cm(r.at)}.` : `The leg length is ours, not yours: ${cm(r.at)}.` : ''
   const danger = c?.verdict === 'danger' && c.dangers?.length ? risk(c.dangers[0], r) : null, fed = c && RANK[r.id] < RANK[r.alone], hot = !fed && r.id === 'doubtful' && r.load > .5, on = r.sup ? `On ${supplyName(r.sup)}${/,/.test(supplyName(r.sup)) ? ',' : ''}` : ''
   const id = danger ? 'danger' : hot ? 'hot' : depends(r) ? 'tight' : r.id === 'race' && two ? 'stands' : r.id, heat = `Just standing at ${exact(r.mass)} takes ${pct(r.load)} of their strength: they overheat within minutes.`
+  const less = []                             // said in the long answer only
   let head, brief
   if (danger) {                               // first what can burn; then what the servos could do on something else
     [head, brief] = danger
-    more.push(holds ? `On a supply that fits, ${still} ${room}` : `And ${who} are too weak for ${it}, on any supply.`)
+    if (holds) less.push(`On a supply that fits, ${still} ${room}`); more.push(holds ? less[0] : `And ${who} are too weak for ${it}, on any supply.`)
   } else if (fed) {                           // the supply decides, not the servos
     const when = r.id === 'sinks' ? 'stand' : c.walk.shuts_down || !c.peak?.shuts_down ? 'walk' : 'peak', w = strain(r, when)
     head = r.id === 'sinks' ? `${on} ${it} sinks.` : r.id === 'drops' ? `${on} ${it} goes down when it walks.` : `${on} ${it} stands, but has little left for walking.`
-    brief = w.brief; more.push(w.long, spread(r, r.sup))
-    more.push(r.alone === 'race' ? easy ? 'The servos are strong enough for standing: its legs stand like posts.' : `The servos are strong enough: with steady volts they hold up to ${upTo}, standing still.` : `Steady volts alone do not save it: even then ${r.alone === 'doubtful' ? 'little is left for walking' : 'it is too heavy'}.`)
+    brief = w.brief; less.push(spread(r, r.sup), r.alone === 'race' ? easy ? 'The servos are strong enough for standing: its legs stand like posts.' : `The servos are strong enough: with steady volts they hold up to ${upTo}, standing still.` : `Steady volts alone do not save it: even then ${r.alone === 'doubtful' ? 'little is left for walking' : 'it is too heavy'}.`); more.push(w.long, ...less)
   } else if (!holds && r.load < .5) {         // its servos hardly work, and still it does not stand: the body lies on the floor
     head = `${cap(legs)} ${it} does not get off the floor.`; brief = r.out ? 'its body lies on the floor' : 'the legs are too short for this body'
     more.push(`Its belly or its servos touch the ground, so strength does not matter here. ${r.out ? 'Closer to the body the feet lift it.' : `Is that the whole leg, upper and lower part?${r.least ? ` This body needs legs of about ${cm(r.least)} or more.` : ''}`}`)
@@ -307,7 +307,18 @@ export function sentence(r) {
   if (c && !danger && !fed && down(r.id) && c.verdict === 'no') more.push('And this supply is too weak as well.')
   if (r.unread) more.push('The battery is not counted: we could not read it, and that is not an all-clear.')
   if (r.sup && !c) more.push('We do not know how many volts and amps this servo needs, so we cannot check the supply. That is not an all-clear.')
-  return {id, badge: STATE[id], level: id === 'race' || id === 'stands' ? 'race' : id === 'doubtful' || id === 'hot' || id === 'tight' ? 'doubtful' : 'sinks', head, brief, more: more.filter(Boolean).join(' '), ours, honest: `${precedent(r, id) || 'Simulated in this pose.'} No real one built from this yet.`}
+  return {id, badge: STATE[id], level: id === 'race' || id === 'stands' ? 'race' : id === 'doubtful' || id === 'hot' || id === 'tight' ? 'doubtful' : 'sinks', head, brief, more: more.filter(Boolean).join(' '), extra: more.filter(t => t && (easy || t !== still && t !== room) && !less.includes(t)).join(' '), ours, honest: precedent(r, id) || 'Simulated in this pose.'}
+}
+
+/** The answer of the page to "Will these servos carry your robot?": yes, no, or only to stand, and why. s: sentence(r). -> {word, rest, level} */
+export function verdict(r, s = sentence(r)) {
+  const race = r.max?.race, walk = race ? `To walk, it may weigh up to ${kg(race)}.` : 'Little strength is left for walking.', fed = r.check && RANK[r.id] < RANK[r.alone], on = r.sup ? supplyName(r.sup) : '', say = (word, rest) => ({word, rest, level: s.level})
+  if (/^(danger|sinks|drops)$/.test(s.id)) return say('No.', s.head)
+  if (s.id === 'hot') return say('No.', 'It stands, but its servos overheat.')
+  if (s.id === 'doubtful') return say('Only to stand.', fed ? `On ${on} little strength is left for walking.` : walk)
+  if (s.id === 'tight') return say('Yes,', s.head.split(', ').at(-1))
+  if (s.id === 'stands') return say('Yes, to stand.', 'On two legs balance decides, and only learning shows that.')
+  return say('Yes.', posts(r) ? 'Its legs stand like posts, so its servos carry almost nothing.' : walk)
 }
 
 /** The heaviest total that holds with only a share of the strength, from the copies of limits(); what: 'race' for the heaviest that is worth a race. Below the weakest of them a straight line to nothing. */
@@ -378,9 +389,9 @@ export function shopping(c, find) {
 export const noHelp = (name, doing, a, falls) => ({text: `Stronger servos would ${falls ? 'change nothing' : 'make it worse'}.`, fine: `${name} on this supply: ${doing} asks for ${amps(a)} or more, and ${falls ? 'it goes down too' : 'then it goes down'}.`})
 export const parts = t => { const m = /^(.+?[.:])\s+(?=[A-Za-z])(.+)$/.exec(t); return m && m[1].length > 24 ? [m[1], m[2]] : [t, ''] }
 
-/** The answer to the first question, our dog on MG996R, so that it is there before the physics is. lab.test.mjs computes it again and prints the new
-    line if the engine has changed. */
-export const FIRST = {"res":{"servo":"MG996R","basis":"similar","mass":1.385,"leg":0.2163,"level":"race","load":0.201,"joint":"hind2_L","gets_up":true,"says":["In simulation 12 MG996R hold this robot up to 4.61 kg in all with 22 cm legs. Yours, at 1.39 kg, has enough left to make a race worthwhile."],"max_kg":{"holds":4.61,"race":2.598},"copies":[{"strength":1,"holds":4.61,"race":2.598},{"strength":0.7,"holds":3.434,"race":1.753},{"strength":0.5,"holds":2.556,"race":1.133},{"strength":0.3,"holds":1.566,"race":null}],"chart":[{"leg":0.1298,"holds":8.008,"race":3.973,"bare":0.81},{"leg":0.1731,"holds":5.883,"race":3.107,"bare":0.843},{"leg":0.2163,"holds":4.61,"race":2.598,"bare":0.875},{"leg":0.2596,"holds":3.726,"race":2.032,"bare":0.908},{"leg":0.3028,"holds":2.827,"race":1.566,"bare":0.941},{"leg":0.3461,"holds":2.002,"race":1.172,"bare":0.973}],"posts":false},"quick":{"volts":6,"stand":2.54,"stand_range":[0.93,2.54],"walk":[5.11,9.02],"peak":[7.31,13.06],"stall":24,"regulator":14,"cells":3,"notes":["An estimate. The shares for walking come from 51 trained walks of 8 robots in simulation; nobody measured a real one."]}}
+/** The first question, the dog of the front page, and its answer, so that it is there before the physics is. make_answers.mjs renews it; lab.test.mjs computes
+    it again and prints the new line if the engine or the dog has changed. leg: upper + lower part, m; res.leg counts every link. */
+export const FIRST = {"ask":{"servo":"DS3235","total":2.8,"leg":0.205},"res":{"servo":"DS3235","basis":"measured","mass":2.8,"leg":0.2498,"level":"race","load":0.242,"joint":"hind2_L","gets_up":true,"says":["In simulation 12 DS3235 hold this robot up to 7.33 kg in all with 25 cm legs. Yours, at 2.80 kg, has enough left to make a race worthwhile."],"max_kg":{"holds":7.334,"race":4.044},"copies":[{"strength":1,"holds":7.334,"race":4.044},{"strength":0.7,"holds":5.635,"race":2.909},{"strength":0.5,"holds":4.373,"race":2.124},{"strength":0.3,"holds":2.869,"race":1.356}],"chart":[{"leg":0.1499,"holds":13.697,"race":7.198,"bare":0.878},{"leg":0.1999,"holds":9.655,"race":5.222,"bare":0.916},{"leg":0.2498,"holds":7.334,"race":4.044,"bare":0.954},{"leg":0.2998,"holds":5.751,"race":3.258,"bare":0.991},{"leg":0.3497,"holds":4.544,"race":2.725,"bare":1.029},{"leg":0.3997,"holds":3.666,"race":2.294,"bare":1.067}],"posts":false},"quick":{"volts":7.4,"stand":4.84,"stand_range":[1.69,4.84],"walk":[7.35,9.84],"peak":[10.46,16.36],"stall":34.1,"regulator":19,"cells":3,"notes":["An estimate. The shares for walking come from 51 trained walks of 8 robots in simulation; nobody measured a real one."]}}
 
 // ------------------------------------------------------------------ an answer for a forum
 
@@ -392,6 +403,6 @@ export function forumText({r, s, copies = [], power, basis, tips = [], url}) {
     ...tips.length ? ['What would help: ' + tips.map(line).join(' ')] : [],
     ...weak.length ? ['If the servos are cheap or fake ones: ' + weak.map(c => `${c.holds ? `up to ${kg(c.holds)}` : 'too weak'} at ${pct(c.strength)} strength`).join(', ') + '.'] : [],
     ...power ? [`Current${r.servos ? ` of ${r.servos} servos` : ''}, an estimate: standing ${power.stand_range ? span(power.stand_range) : amps(power.stand)}, walking ${span(power.walk)}, all stalled ${amps(power.stall)}.`] : [],
-    `This is a simulation (itwalks). ${s.honest.replace(/^Simulated in this pose\. /, '')} ${r.servo}: ${line(basis)}`, url].join('\n')
+    `This is a simulation (itwalks). ${s.honest.replace(/^Simulated in this pose\.\s*/, '')} ${r.servo}: ${line(basis)}`, url].join('\n')
 }
 

@@ -347,8 +347,8 @@ def replay(text, stick, signals=None):
     return np.radians(np.clip((numbers("CENTER_") * .1 if "CENTER_[N]" in text else 180) + np.degrees(u), 0, 360) - 180)
 
 
-def same_walk(text, robot, gait):
-    """Play the sketch and controller.py through the same walk, with every command the robot knows. Problem if they part."""
+def same_walk(text, robot, gait, play=replay):
+    """Play the sketch and controller.py through the same walk, with every command the robot knows. Problem if they part. play: how the numbers in `text` become angles; for robot-NAME.json see robot_file.py."""
     code, dr = types.ModuleType("controller"), steers(gait)
     exec(controller(robot, gait), code.__dict__)
     can = dr or dict(back=0, side=0, turn=0)
@@ -374,7 +374,7 @@ def same_walk(text, robot, gait):
         u = code.act(t[k], qpos[k], qvel[k], **{a: v for a, v in zip(("forward", "side", "turn"), on) if a == "forward" or can[a]})
         want.append([u[n] for n in robot.names])
     want, mid, ratio = np.array(want), middles(robot), ratios(robot)
-    got, W = replay(text, stick, np.column_stack([roll, pitch, yaw, rates / 10])), robot.wiring
+    got, W = play(text, stick, np.column_stack([roll, pitch, yaw, rates / 10])), robot.wiring
     if W:                                                    # what each servo gets, turned back into the angle of its joint by the numbers that somebody wrote down
         no = not_reached(robot, want.min(0), want.max(0))
         if no:

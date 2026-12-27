@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "itwalks": {
+      "command": "uvx",
+      "args": ["--with", "manifold3d", "--from", "git+https://github.com/abdumutalipabay0/itwalks", "itwalks", "mcp"]
+    }
+  }
+}

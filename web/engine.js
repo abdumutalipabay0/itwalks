@@ -80,7 +80,7 @@
 
    The same seed gives the same gait on any number of workers: all random numbers are drawn here or from a seed that travels with each walk. */
 
-export const VERSION = '0.3.1'
+export const VERSION = '0.4.0'
 export const MUJOCO_JS = 'https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.2.0/mujoco.js'
 /** SHA-256 of its two files. viewer.html has the same two. They are those of the package whose checksum stands in the npm registry. */
 export const MUJOCO_SHA = {js: 'FWisJBLkEaBaD3adzO/X3q1L+vUDRr0E1lSWWp1NqhQ=', wasm: 'Zpt5eNrLW5WOncrPX9S4mZNTgSIXneyBjb7or9Q29Eo='}
@@ -2427,9 +2427,9 @@ const PACKS = [.5, 1, 1.5, 2.2, 3.3, 5, 8]     // Ah, common sizes
 const C_RATE = 15                             // a small lithium pack gives this many times its capacity in amps for a moment, whatever the label promises
 
 /** Lithium cells in series: even an empty pack must be above what the regulator needs. */
-function cellsFor(volts) { let c = 2; while (!(3.3 * c > volts + .7) && c < 19) c++; return c }
+export function cellsFor(volts) { let c = 2; while (!(3.3 * c > volts + .7) && c < 19) c++; return c }
 /** Battery volts for each volt at the Arduino's pin, so that a full battery gives less than 3.3 V: safe for every board. */
-function divider(cells) { let k = 2; while (!(4.2 * cells / k < 3.2)) k++; return k }
+export function divider(cells) { let k = 2; while (!(4.2 * cells / k < 3.2)) k++; return k }
 
 /** What the servos draw while they walk, and what has to feed them. Nobody agrees what a cheap servo draws just to turn, so currents come as a
     range (walking_range, peak_range: [least, most]); regulator and battery are chosen for its upper end. */
@@ -2633,12 +2633,12 @@ export function heavierTrunk(source, k) {
 }
 
 /** For the setup of the real robot: how far to move each joint out of the middle, and in words where that takes the leg. */
-function jointWays(r) {
+export function jointWays(r, turn = 30) {
   const {mj, model: m, data: d, nu} = r, q = r.home.slice(), T = (M, v) => [0, 1, 2].map(k => M[k] * v[0] + M[3 + k] * v[1] + M[6 + k] * v[2]), size = v => Math.sqrt(dot(v, v))
   q.fill(0, 7); d.qpos.set(q); mj.mj_kinematics(m, d)
   const R = Array.from(d.xmat.subarray(9, 18)), under = (c, b) => { while (c > 0) { if (c === b) return true; c = r.parent[c] } return false }      // words are the robot's own: its front, its left
   const out = range(nu).map(i => {
-    const [lo, hi] = [r.lo[i], r.hi[i]].map(v => v / RAD), deg = hi > 29.9 ? 30 : lo < -29.9 ? -30 : rint(hi >= -lo ? hi : lo), own = r.jbody[i]
+    const [lo, hi] = [r.lo[i], r.hi[i]].map(v => v / RAD), deg = hi > turn - .1 ? turn : lo < .1 - turn ? -turn : rint(hi >= -lo ? hi : lo), own = r.jbody[i]
     const moves = range(m.ngeom).filter(g => under(m.geom_bodyid[g], own)), touch = moves.filter(g => r.solid.includes(g)), solid = touch.length ? touch : moves, feet = r.feet.filter(f => under(f.b, own))
     let foot = null
     if (feet.length === 1) for (const g of r.solid.filter(g => m.geom_bodyid[g] === feet[0].b)) if (foot === null || lowest(m, d, g) < lowest(m, d, foot)) foot = g
@@ -3129,13 +3129,13 @@ bool posture(float *sig, float dt) {
 export const steers = gait => { const d = gait.drive; return d && (d.back || d.side || d.turn) ? d : null }
 
 /** As zlib.crc32: by it a sketch knows the setup that was saved for its own robot. */
-const crc32 = text => ~new TextEncoder().encode(text).reduce((c, b) => { c ^= b; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 && 0xedb88320); return c }, -1) >>> 0
+export const crc32 = text => ~new TextEncoder().encode(text).reduce((c, b) => { c ^= b; for (let k = 0; k < 8; k++) c = c >>> 1 ^ (c & 1 && 0xedb88320); return c }, -1) >>> 0
 
 const JUMP = {pwm: 'A servo that gets its first pulse jumps to it at full speed, wherever it stood before. No program can prevent that: keep your fingers away',
   bus: 'A servo that is switched on goes to its place at full speed, wherever it stood before: keep your fingers away'}
 
 /** In which pose the sketch switches the servos on, one after the other, and how many seconds pass until it stands. As `first_pose` in sketch.py of the tool. */
-function firstPose(r) {
+export function firstPose(r) {
   const home = Array.from(r.home.subarray(7)), pose = r.feet.length < 4 ? home : fold(r).poses.at(-1).map((v, j) => clip(rint(v * 100) / 100, r.lo[j], r.hi[j])), far = Math.max(...pose.map((v, j) => Math.abs(home[j] - v)))
   return {pose, seconds: Math.ceil(r.nu * .2 + 1.5 * far / .7), folded: far > .01 ? ' with the legs folded, then it stands up slowly' : ''}
 }

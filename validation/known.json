@@ -1,5 +1,5 @@
 {
- "about": "itwalks against robots that people built. web/known.html shows this file; after a change run: python web/make_pages.py, which also checks it. status: open (no result yet) or done. rule: how the robots were chosen, scoring: what counts as right; both are written before the test is run. scores: who, right, of. robots: name, link, body, servo, happened {walked: yes, badly or no, says, link}, predicted {verdict, says}, right: true or false, note. Every robot of the test is listed, misses too.",
+ "about": "itwalks against robots that people built. After a change run: python web/make_pages.py, which checks it. status: open (no result yet) or done. rule: how the robots were chosen, scoring: what counts as right; both are written before the test is run. scores: who, right, of. robots: name, link, body, servo, happened {walked: yes, badly or no, says, link}, predicted {verdict, says}, right: true or false, note. Every robot of the test is listed, misses too.",
  "status": "open",
  "version": "0.2.0",
  "date": null,

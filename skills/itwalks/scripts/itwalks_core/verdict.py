@@ -13,7 +13,7 @@ from .servos import BASIS
 from .supply import WORDS
 
 INERTIA = "it rests on our rule for the inertia inside a servo, which no maker states: with twice as much, the hottest servo of one robot in our tests went from 27% to 50%"
-UNBUILT = "Simulation. Nobody has built this one yet."
+UNBUILT = "Tested in simulation."
 TOO_FAST = "Expect less from a real one: next to films of two robots the simulation was 1.5 times too fast (a spider) and 3 to 6 times (an Otto, whose feet never leave the floor); for a third, a Bittle, it fitted. The spread over the changed worlds does not cover this."
 
 

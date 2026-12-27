@@ -1,0 +1,95 @@
+# The ready-made program for the board: compiled for every chip, tried on the emulated ones, and with every release the finished files.
+name: firmware
+on:
+  push:
+    branches: [main]
+    paths: [firmware/**, web/flash/**, web/flash.html, web/test/flash.test.mjs, tests/test_firmware.py, .github/workflows/firmware.yml]
+  pull_request:
+    paths: [firmware/**, web/flash/**, web/flash.html, web/test/flash.test.mjs, tests/test_firmware.py, .github/workflows/firmware.yml]
+  release:
+    types: [published]
+permissions:
+  contents: read
+env:
+  CLI: https://github.com/arduino/arduino-cli/releases/download/v1.6.1/arduino-cli_1.6.1_Linux_64bit.tar.gz
+  CLI_SUM: dfc19ec8da960ac5ab8b527a8964ce1ba9252b29bf025971c496efc3294f24c4
+  QEMU: https://github.com/espressif/qemu/releases/download/esp-develop-9.2.2-20261109/qemu-@@softmmu-esp_develop_9.2.2_20261109-x86_64-linux-gnu.tar.xz
+  QEMU_XTENSA_SUM: fbc3bffa9fa71192847969a627a584aabe2e86d85bed4902a096ff06c2b8a815
+  QEMU_RISCV32_SUM: afa59465495295b8aa4f804768983fa30b0bbf33d0f68a047f9caa436b9164c0
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: arduino-cli
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/cli.tgz" "$CLI"
+          echo "$CLI_SUM  $RUNNER_TEMP/cli.tgz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/cli" && tar xzf "$RUNNER_TEMP/cli.tgz" -C "$RUNNER_TEMP/cli" && echo "$RUNNER_TEMP/cli" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.arduino15
+          key: arduino-esp32-${{ hashFiles('firmware/build.py') }}
+      - name: Compile for every chip
+        run: python firmware/build.py
+      - name: The board in JavaScript
+        run: node --test firmware/sim/board.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: firmware/build
+          if-no-files-found: error
+      - name: The emulated chips
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgcrypt20 libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0
+          for x in "xtensa $QEMU_XTENSA_SUM" "riscv32 $QEMU_RISCV32_SUM"; do
+            set -- $x
+            curl -sSfL -o "$RUNNER_TEMP/$1.txz" "${QEMU/@@/$1-}"
+            echo "$2  $RUNNER_TEMP/$1.txz" | sha256sum -c
+            mkdir "$RUNNER_TEMP/$1" && tar xJf "$RUNNER_TEMP/$1.txz" -C "$RUNNER_TEMP/$1"
+          done
+          X="$RUNNER_TEMP/xtensa/qemu/bin/qemu-system-xtensa" R="$RUNNER_TEMP/riscv32/qemu/bin/qemu-system-riscv32"
+          python firmware/test/qemu.py --qemu "$X" firmware/sim/robot-dog.json
+          python firmware/test/qemu.py --qemu "$X" --release firmware/build/itwalks-*-esp32.bin firmware/sim/robot-dog.json
+          python firmware/test/qemu.py --qemu "$X" --chip esp32s3 firmware/test/robot-dog8.json
+          python firmware/test/qemu.py --qemu "$R" --chip esp32c3 firmware/test/robot-otto.json
+          python firmware/build.py site
+
+  # On a Mac, because only there GitHub has a graphics card for the robot on the page
+  phone:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The pages on a phone in headless Chrome, with a made-up robot and somebody who taps
+        run: node --test firmware/sim/pages.test.mjs
+
+  release:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware
+          path: firmware
+      - name: One file for each chip, and all of it as a folder for a website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('firmware/manifest.json'))['version'])")
+          zip -qr "itwalks-firmware-$version.zip" firmware -x "firmware/itwalks-*.bin"
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber firmware/itwalks-*.bin firmware/SHA256SUMS "itwalks-firmware-$version.zip"

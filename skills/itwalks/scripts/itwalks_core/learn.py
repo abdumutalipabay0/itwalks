@@ -223,6 +223,18 @@ def practise(robot, walks, feedback, seed=0, threads=None, start=None, once=Fals
     """Learn, then take the exam once. Whether to try again is decided on the selection worlds of `choose`: the exam's own worlds are drawn
     only at the end, so no gait can be picked because it was lucky there. A gait that is not sturdy gets up to two more tries, the last one
     twice as long; the sturdiest wins. What comes back is never worse in such worlds than `start` or than what the search had before its last round."""
+    if walks == 0:
+        if start is None:
+            raise Problem("--walks 0 examines a gait as it is: name it with --start")
+        best = {k: start[k] for k in (*WAVES, "fb", "freq", "mode")} | dict(idea="the gait you gave", history=[], evals=0, seconds=0.0)
+        if not feedback:
+            best["fb"] = np.zeros((robot.nu, len(SIGNALS))).tolist()
+        trial = Trial(robot, threads)
+        best["chosen"] = choose(trial, {k: as_batch(best)[k] for k in (*WAVES, "fb", "freq")}, np.random.default_rng([seed, 2]))[0]
+        trial.close()
+        best["score"] = best["chosen"]["score"]
+        log("  no search: this gait as it is")
+        return best, *evaluate(robot, best, threads, payload=False)
     n, best, spent, tried, pool = walks or effort(robot), None, 0, 0, []
     if start is not None:
         pool.append({k: start[k] for k in (*WAVES, "fb", "freq", "mode")} | ({} if feedback else dict(fb=np.zeros((robot.nu, len(SIGNALS))).tolist())) | dict(idea="the gait you gave", chosen={}, history=[]))

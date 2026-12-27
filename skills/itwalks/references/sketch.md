@@ -1,6 +1,9 @@
 # The program for the board: setup and driving
 
 Read this before you hand over `arduino/NAME/NAME.ino`, or when somebody asks how to set it up or drive the robot. `walk` writes the sketch; its top lists what this robot can do.
+
+**With an ESP32 nobody has to compile anything:** beside the sketch lies `robot-NAME.json`, for the [ready-made program](https://github.com/abdumutalipabay0/itwalks/tree/main/firmware). Open <https://abdumutalipabay0.github.io/itwalks/flash.html> in Chrome or Edge, drop the file on it,
+plug the board in and press the button; then the phone takes over. The servos plug in anywhere: it moves one after the other and asks what moved. Then the zero is set by looking, and the phone drives. It drives servos on PCA9685 boards, on the pins of the ESP32, and Feetech bus servos; for others, and for an Arduino, take the sketch below.
 `sketch robot.json folder/gait.json` writes it again in a second, without a new search: for other pins, another `--board`, `--phone` or `--button`. It takes `--servo`, `--stand` and `--power` as `walk` does.
 
 **Say this with it:** the sketch has only been compiled on a computer and run against simulated servo pulses and commands, never on a real board. On the first run hold the robot in the air, and go through the setup (`c`) first.

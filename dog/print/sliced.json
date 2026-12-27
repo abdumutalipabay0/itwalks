@@ -1,0 +1,704 @@
+{
+ "dd390d4bee209974": {
+  "name": "TEST_FIRST_servo",
+  "cm3": 30.97,
+  "grams": 38.78,
+  "minutes": 196.8
+ },
+ "2b1db58d2eedbbde": {
+  "name": "TEST_FIRST_plate",
+  "cm3": 12.658,
+  "grams": 13.32,
+  "minutes": 71.3
+ },
+ "5b602aab34842cc7": {
+  "name": "horn_jig",
+  "cm3": 16.756,
+  "grams": 21.26,
+  "minutes": 100.5
+ },
+ "044a0a076b32282b": {
+  "name": "thigh",
+  "cm3": 58.71,
+  "grams": 73.98,
+  "minutes": 355.9
+ },
+ "5447d953402263a7": {
+  "name": "fork_a",
+  "cm3": 72.067,
+  "grams": 62.94,
+  "minutes": 301.4
+ },
+ "7810fa39ca9366e4": {
+  "name": "fork_b",
+  "cm3": 72.067,
+  "grams": 62.93,
+  "minutes": 301.2
+ },
+ "0a0ca78bca426fc8": {
+  "name": "shin_left",
+  "cm3": 38.668,
+  "grams": 36.69,
+  "minutes": 178.8
+ },
+ "c93e39ecd30407b5": {
+  "name": "shin_right",
+  "cm3": 38.668,
+  "grams": 36.7,
+  "minutes": 178.8
+ },
+ "78691b287f331888": {
+  "name": "foot",
+  "cm3": 7.367,
+  "grams": 4.35,
+  "minutes": 24.8
+ },
+ "446ebbf07301ae45": {
+  "name": "bumper_knee",
+  "cm3": 1.255,
+  "grams": 1.27,
+  "minutes": 7.9
+ },
+ "8893cd562c2ea7f5": {
+  "name": "window",
+  "cm3": 3.533,
+  "grams": 4.32,
+  "minutes": 23.2
+ },
+ "6974789c900502b2": {
+  "name": "stop",
+  "cm3": 2.649,
+  "grams": 2.83,
+  "minutes": 16.5
+ },
+ "f985730227fa3db1": {
+  "name": "latch",
+  "cm3": 0.452,
+  "grams": 0.45,
+  "minutes": 3.2
+ },
+ "874e9971d1333edb": {
+  "name": "hull",
+  "cm3": 154.981,
+  "grams": 176.34,
+  "minutes": 862.0
+ },
+ "e42323b34d6ebb18": {
+  "name": "lid",
+  "cm3": 49.64,
+  "grams": 58.28,
+  "minutes": 312.0
+ },
+ "c0f042e7d386d28b": {
+  "name": "shoulder",
+  "cm3": 61.037,
+  "grams": 73.6,
+  "minutes": 362.6
+ },
+ "fd4ea13f8627d0d2": {
+  "name": "nose",
+  "cm3": 35.542,
+  "grams": 35.12,
+  "minutes": 158.2
+ },
+ "ec70a5bab7e8ac55": {
+  "name": "tail",
+  "cm3": 28.442,
+  "grams": 33.95,
+  "minutes": 168.3
+ },
+ "b46c6c71a06cb688": {
+  "name": "tray",
+  "cm3": 30.477,
+  "grams": 35.17,
+  "minutes": 177.4
+ },
+ "f0a8c88464f09bae": {
+  "name": "drawer",
+  "cm3": 12.854,
+  "grams": 16.9,
+  "minutes": 112.2
+ },
+ "ea3eb0c4b4013e1d": {
+  "name": "gauge_left",
+  "cm3": 29.627,
+  "grams": 30.0,
+  "minutes": 141.2
+ },
+ "c137fb016fde49d1": {
+  "name": "gauge_right",
+  "cm3": 29.627,
+  "grams": 30.01,
+  "minutes": 140.4
+ },
+ "d6ec4b23d7f8ca49": {
+  "name": "stand_along",
+  "cm3": 52.484,
+  "grams": 43.34,
+  "minutes": 163.3
+ },
+ "da7f4391d576ebfc": {
+  "name": "stand_across",
+  "cm3": 43.731,
+  "grams": 36.28,
+  "minutes": 137.7
+ },
+ "15ce1e748e65c361": {
+  "name": "TEST_FIRST_servo",
+  "cm3": 30.096,
+  "grams": 37.59,
+  "minutes": 202.8
+ },
+ "f1edb36d69848d88": {
+  "name": "horn_jig",
+  "cm3": 17.492,
+  "grams": 22.17,
+  "minutes": 104.5
+ },
+ "434bd22601b7b10d": {
+  "name": "thigh",
+  "cm3": 48.886,
+  "grams": 61.53,
+  "minutes": 311.9
+ },
+ "9c033195311b6650": {
+  "name": "fork_a",
+  "cm3": 70.501,
+  "grams": 61.81,
+  "minutes": 296.7
+ },
+ "55e8fafdfafde9cb": {
+  "name": "fork_b",
+  "cm3": 70.501,
+  "grams": 61.84,
+  "minutes": 297.0
+ },
+ "23da35e972596560": {
+  "name": "shin_left",
+  "cm3": 37.615,
+  "grams": 34.96,
+  "minutes": 170.2
+ },
+ "8df79c322a1c26ca": {
+  "name": "shin_right",
+  "cm3": 37.615,
+  "grams": 34.95,
+  "minutes": 170.2
+ },
+ "25bd6bd04f3e6283": {
+  "name": "foot",
+  "cm3": 7.376,
+  "grams": 4.41,
+  "minutes": 25.1
+ },
+ "84616bae03f42f73": {
+  "name": "hull",
+  "cm3": 157.245,
+  "grams": 179.27,
+  "minutes": 874.0
+ },
+ "9fa8eec6b3aa32b3": {
+  "name": "lid",
+  "cm3": 50.487,
+  "grams": 59.26,
+  "minutes": 315.5
+ },
+ "7ea84231c286c888": {
+  "name": "shoulder",
+  "cm3": 59.523,
+  "grams": 71.57,
+  "minutes": 352.9
+ },
+ "71765887be76ca0c": {
+  "name": "gauge_left",
+  "cm3": 22.513,
+  "grams": 23.71,
+  "minutes": 117.7
+ },
+ "ce34f83af9a30027": {
+  "name": "gauge_right",
+  "cm3": 22.513,
+  "grams": 23.73,
+  "minutes": 118.4
+ },
+ "8471ab731615584b": {
+  "name": "stand_along",
+  "cm3": 42.769,
+  "grams": 35.54,
+  "minutes": 135.4
+ },
+ "765774fe699a76c2": {
+  "name": "stand_across",
+  "cm3": 35.535,
+  "grams": 29.79,
+  "minutes": 114.0
+ },
+ "b6d9126ff010065b": {
+  "name": "hull",
+  "cm3": 154.481,
+  "grams": 175.72,
+  "minutes": 862.2
+ },
+ "85812e292c2f1d56": {
+  "name": "hull",
+  "cm3": 156.7,
+  "grams": 178.6,
+  "minutes": 870.3
+ },
+ "f0ac6af0ede4368c": {
+  "name": "thigh",
+  "cm3": 69.28,
+  "grams": 81.61,
+  "minutes": 396.6
+ },
+ "89fcacc9b30d677c": {
+  "name": "fork_a",
+  "cm3": 75.084,
+  "grams": 65.04,
+  "minutes": 313.7
+ },
+ "42496892fc2f13b0": {
+  "name": "shin_left",
+  "cm3": 45.766,
+  "grams": 38.89,
+  "minutes": 205.0
+ },
+ "75abf3242c590ae7": {
+  "name": "foot",
+  "cm3": 7.12,
+  "grams": 3.58,
+  "minutes": 21.9
+ },
+ "a05688292616c8e3": {
+  "name": "thigh",
+  "cm3": 59.875,
+  "grams": 75.58,
+  "minutes": 386.9
+ },
+ "c0730745315e5dbf": {
+  "name": "thigh",
+  "cm3": 63.219,
+  "grams": 79.88,
+  "minutes": 403.9
+ },
+ "cc0d625b7531a2ce": {
+  "name": "fork_a",
+  "cm3": 76.68,
+  "grams": 69.97,
+  "minutes": 329.3
+ },
+ "0b1997b36de9bd1f": {
+  "name": "shin_left",
+  "cm3": 45.203,
+  "grams": 39.78,
+  "minutes": 204.2
+ },
+ "8c8fa3c79c979d8f": {
+  "name": "TEST_FIRST_servo",
+  "cm3": 32.672,
+  "grams": 41.48,
+  "minutes": 207.7
+ },
+ "1f974a5b64433cac": {
+  "name": "TEST_FIRST_plate",
+  "cm3": 15.108,
+  "grams": 16.99,
+  "minutes": 93.1
+ },
+ "b8d9c37e321f3f3b": {
+  "name": "horn_jig",
+  "cm3": 16.756,
+  "grams": 21.26,
+  "minutes": 100.5
+ },
+ "7b1fcc2287997816": {
+  "name": "thigh",
+  "cm3": 63.293,
+  "grams": 79.99,
+  "minutes": 406.7
+ },
+ "a743c3ebd6ed9cab": {
+  "name": "fork_a",
+  "cm3": 76.523,
+  "grams": 69.77,
+  "minutes": 327.9
+ },
+ "0adf014dd0632604": {
+  "name": "fork_b",
+  "cm3": 76.523,
+  "grams": 69.78,
+  "minutes": 328.1
+ },
+ "23a9c82181b08294": {
+  "name": "shin_right",
+  "cm3": 45.203,
+  "grams": 39.84,
+  "minutes": 204.3
+ },
+ "e684ca0644272482": {
+  "name": "latch",
+  "cm3": 0.68,
+  "grams": 0.88,
+  "minutes": 6.2
+ },
+ "a80d8187a02b46b9": {
+  "name": "bumper_knee",
+  "cm3": 0.985,
+  "grams": 0.97,
+  "minutes": 5.8
+ },
+ "724607681249efc4": {
+  "name": "strip",
+  "cm3": 0.368,
+  "grams": 0.44,
+  "minutes": 7.2
+ },
+ "0eed55763b97de1a": {
+  "name": "usb_plug",
+  "cm3": 0.377,
+  "grams": 0.46,
+  "minutes": 3.5
+ },
+ "235dcbc91b0a10a5": {
+  "name": "cap",
+  "cm3": 1.047,
+  "grams": 1.29,
+  "minutes": 8.7
+ },
+ "95eb79765ef56110": {
+  "name": "window",
+  "cm3": 5.309,
+  "grams": 6.81,
+  "minutes": 29.7
+ },
+ "0c6a2057e7857e6a": {
+  "name": "window_camera",
+  "cm3": 5.457,
+  "grams": 6.99,
+  "minutes": 35.5
+ },
+ "19e2a6095798c8cd": {
+  "name": "back_plate",
+  "cm3": 3.54,
+  "grams": 4.56,
+  "minutes": 20.4
+ },
+ "e01a83f6bd649081": {
+  "name": "cover",
+  "cm3": 1.387,
+  "grams": 1.8,
+  "minutes": 7.2
+ },
+ "df6c629f146fa194": {
+  "name": "bay_cover",
+  "cm3": 2.752,
+  "grams": 2.86,
+  "minutes": 11.2
+ },
+ "e299214d12a5086d": {
+  "name": "hull",
+  "cm3": 150.362,
+  "grams": 170.0,
+  "minutes": 837.3
+ },
+ "8d8860072735360c": {
+  "name": "lid",
+  "cm3": 49.791,
+  "grams": 58.39,
+  "minutes": 312.2
+ },
+ "97f7da58af377c98": {
+  "name": "shoulder",
+  "cm3": 62.744,
+  "grams": 75.58,
+  "minutes": 365.2
+ },
+ "3eac847431c2f1bb": {
+  "name": "nose",
+  "cm3": 44.202,
+  "grams": 40.99,
+  "minutes": 193.3
+ },
+ "d92a59157de09312": {
+  "name": "tail",
+  "cm3": 33.307,
+  "grams": 38.21,
+  "minutes": 180.8
+ },
+ "7a077e5352dd1e85": {
+  "name": "drawer",
+  "cm3": 16.786,
+  "grams": 18.26,
+  "minutes": 112.8
+ },
+ "820e9918f30e2ded": {
+  "name": "gauge_left",
+  "cm3": 29.264,
+  "grams": 29.63,
+  "minutes": 140.0
+ },
+ "55f6ece336c13bf4": {
+  "name": "gauge_right",
+  "cm3": 29.264,
+  "grams": 29.65,
+  "minutes": 139.2
+ },
+ "30c2ad08be118f91": {
+  "name": "stand_along",
+  "cm3": 48.96,
+  "grams": 40.81,
+  "minutes": 155.3
+ },
+ "c4febd31a4575094": {
+  "name": "stand_along",
+  "cm3": 48.018,
+  "grams": 40.01,
+  "minutes": 151.9
+ },
+ "6701a96d52cc90c1": {
+  "name": "stand_across",
+  "cm3": 39.869,
+  "grams": 33.45,
+  "minutes": 127.8
+ },
+ "0c65a0aaeabf36d4": {
+  "name": "cover",
+  "cm3": 1.387,
+  "grams": 1.79,
+  "minutes": 7.2
+ },
+ "c561f146d32f1be0": {
+  "name": "stand_along",
+  "cm3": 47.783,
+  "grams": 39.83,
+  "minutes": 151.4
+ },
+ "1ecfa7a4251fe8c7": {
+  "name": "stand_across",
+  "cm3": 37.674,
+  "grams": 31.88,
+  "minutes": 122.7
+ },
+ "965cd48070fdacf5": {
+  "name": "gauge_left",
+  "cm3": 29.264,
+  "grams": 29.68,
+  "minutes": 137.6
+ },
+ "e559f66e91cef481": {
+  "name": "gauge_right",
+  "cm3": 29.264,
+  "grams": 29.69,
+  "minutes": 136.6
+ },
+ "57b4b8db4530105f": {
+  "name": "TEST_FIRST_servo",
+  "cm3": 31.987,
+  "grams": 40.65,
+  "minutes": 197.8
+ },
+ "30a195e008e1b01f": {
+  "name": "horn_jig",
+  "cm3": 17.492,
+  "grams": 22.18,
+  "minutes": 104.6
+ },
+ "fbbbf9073dc1b8d4": {
+  "name": "thigh",
+  "cm3": 54.394,
+  "grams": 68.64,
+  "minutes": 342.8
+ },
+ "dd2c6c4a9f04a48a": {
+  "name": "fork_a",
+  "cm3": 74.867,
+  "grams": 68.54,
+  "minutes": 322.6
+ },
+ "10588b921ce98fca": {
+  "name": "fork_b",
+  "cm3": 74.867,
+  "grams": 68.56,
+  "minutes": 322.7
+ },
+ "92329560851e6d44": {
+  "name": "shin_left",
+  "cm3": 51.337,
+  "grams": 43.94,
+  "minutes": 212.3
+ },
+ "c2b6ca8aa1606d64": {
+  "name": "shin_right",
+  "cm3": 51.337,
+  "grams": 43.98,
+  "minutes": 212.0
+ },
+ "fb18cd993252ab3f": {
+  "name": "foot",
+  "cm3": 7.168,
+  "grams": 3.58,
+  "minutes": 22.0
+ },
+ "268bcec9aa90c92a": {
+  "name": "cover",
+  "cm3": 0.58,
+  "grams": 0.76,
+  "minutes": 3.3
+ },
+ "ef4f45c6ed8f7e6e": {
+  "name": "bay_cover",
+  "cm3": 2.474,
+  "grams": 2.6,
+  "minutes": 10.3
+ },
+ "6b8193a2dcefad37": {
+  "name": "hull",
+  "cm3": 152.876,
+  "grams": 173.22,
+  "minutes": 855.0
+ },
+ "9f2fa57b39b07455": {
+  "name": "lid",
+  "cm3": 50.641,
+  "grams": 59.38,
+  "minutes": 315.9
+ },
+ "b93a8811679235be": {
+  "name": "shoulder",
+  "cm3": 61.157,
+  "grams": 73.47,
+  "minutes": 356.3
+ },
+ "86076a2cd2a8eda8": {
+  "name": "gauge_left",
+  "cm3": 22.147,
+  "grams": 23.34,
+  "minutes": 117.1
+ },
+ "0db9eb3a8ef7ac13": {
+  "name": "gauge_right",
+  "cm3": 22.147,
+  "grams": 23.36,
+  "minutes": 116.0
+ },
+ "80723dc229cf8dec": {
+  "name": "stand_along",
+  "cm3": 38.824,
+  "grams": 32.68,
+  "minutes": 125.6
+ },
+ "fe28d6222795af45": {
+  "name": "stand_across",
+  "cm3": 30.234,
+  "grams": 25.81,
+  "minutes": 100.5
+ },
+ "27957d13ae9b1053": {
+  "name": "TEST_FIRST_servo",
+  "cm3": 32.669,
+  "grams": 41.47,
+  "minutes": 207.2
+ },
+ "9ee4c500ded18d9c": {
+  "name": "thigh",
+  "cm3": 63.29,
+  "grams": 79.98,
+  "minutes": 406.3
+ },
+ "82aa2914bee101f6": {
+  "name": "heel",
+  "cm3": 0.396,
+  "grams": 0.5,
+  "minutes": 4.6
+ },
+ "a38fcf0879cecd99": {
+  "name": "TEST_FIRST_servo",
+  "cm3": 31.985,
+  "grams": 40.65,
+  "minutes": 197.7
+ },
+ "5f94f6698805b539": {
+  "name": "thigh",
+  "cm3": 54.392,
+  "grams": 68.64,
+  "minutes": 342.7
+ },
+ "9a24e13ac93f230f": {
+  "name": "heel",
+  "cm3": 0.36,
+  "grams": 0.46,
+  "minutes": 4.3
+ },
+ "d8997eb0e552f61c": {
+  "name": "cover",
+  "cm3": 1.05,
+  "grams": 1.34,
+  "minutes": 12.3
+ },
+ "89e2e2a121a5aad8": {
+  "name": "cover",
+  "cm3": 0.447,
+  "grams": 0.57,
+  "minutes": 4.8
+ },
+ "f5eeef05c03cf255": {
+  "name": "thigh",
+  "cm3": 63.315,
+  "grams": 80.02,
+  "minutes": 405.5
+ },
+ "4937857d76c53e8c": {
+  "name": "strip",
+  "cm3": 0.348,
+  "grams": 0.44,
+  "minutes": 2.8
+ },
+ "c594ea4a4d75d47b": {
+  "name": "thigh",
+  "cm3": 54.437,
+  "grams": 68.7,
+  "minutes": 342.2
+ },
+ "e2c1c900c283c60c": {
+  "name": "tail",
+  "cm3": 33.652,
+  "grams": 38.62,
+  "minutes": 187.2
+ },
+ "255ee89b0cf5b04c": {
+  "name": "cover",
+  "cm3": 1.521,
+  "grams": 1.97,
+  "minutes": 16.9
+ },
+ "9140b0400f09726a": {
+  "name": "cover",
+  "cm3": 0.627,
+  "grams": 0.81,
+  "minutes": 7.0
+ },
+ "810859a598562607": {
+  "name": "shin_left",
+  "cm3": 32.974,
+  "grams": 31.06,
+  "minutes": 165.6
+ },
+ "069e28c8b118c8e9": {
+  "name": "shin_right",
+  "cm3": 32.974,
+  "grams": 31.05,
+  "minutes": 165.9
+ },
+ "c99356bd24efdf0b": {
+  "name": "gauge_left",
+  "cm3": 22.145,
+  "grams": 23.33,
+  "minutes": 117.0
+ },
+ "29f852209f1becd7": {
+  "name": "gauge_right",
+  "cm3": 22.145,
+  "grams": 23.36,
+  "minutes": 116.5
+ }
+}

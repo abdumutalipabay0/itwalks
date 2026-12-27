@@ -543,10 +543,12 @@ class Commands(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             self.assertEqual(run("check", "dog", "-o", f"{t}/a/b")[0], 0)
             self.assertEqual(Path(t, "a/b/dog-check.png").is_file(), not w.NO_GRAPHICS)
-            for args in (("--seed", "-1"), ("--threads", "-1"), ("--threads", "0"), ("--walks", "0")):
+            for args in (("--seed", "-1"), ("--threads", "-1"), ("--threads", "0"), ("--walks", "-1")):
                 with self.assertRaises(SystemExit) as e:
                     run("walk", "dog", *args)
                 self.assertEqual(e.exception.code, 2)
+            code, _, err = run("walk", "dog", "--walks", "0", "-o", f"{t}/none")             # nothing to examine
+            self.assertEqual((code, "--start" in err, Path(t, "none").exists()), (2, True, False))
             Path(t, "run").mkdir()
             np.savez(Path(t, "run", "states.npz"), states=np.zeros((2, 2)), source=json.dumps(f"{t}/gone.xml"), terrain="flat", servo="MG90S")
             code, _, err = run("race", f"{t}/run")

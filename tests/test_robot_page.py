@@ -181,7 +181,7 @@ class Page(unittest.TestCase):
         D = data(left["page"])
         self.assertEqual(len(D["meshes"]), 1)                # four legs, one shape
         self.assertIn("Nothing here was measured on a real robot", D["sheet"]["note"])               # somebody's file: he may have built it long ago
-        self.assertIn("Nobody has built this one yet", w.unbuilt(w.load_robot("dog8")))
+        self.assertIn("Tested in simulation", w.unbuilt(w.load_robot("dog8")))
         for exists in ("sesame", "spotmicro"):                                                       # our drawings of robots that stand on many tables
             self.assertIn("not been tried on a real robot", w.unbuilt(w.load_robot(exists)))
         self.assertEqual(D["sheet"]["open"], "walk")

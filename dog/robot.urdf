@@ -1,0 +1,96 @@
+<?xml version="1.0"?>
+<!-- Written by dog.py. The same robot as robot.xml. -->
+<robot name="dog-DS3235">
+<link name="FL_thigh">
+<inertial><origin xyz="-0.0290517 0.000646317 -0.0401489"/><mass value="0.22469"/><inertia ixx="0.00031913" iyy="0.00043301" izz="0.00019535" ixy="-2.7095e-07" ixz="-0.00019048" iyz="-4.2311e-07"/></inertial>
+<visual><geometry><mesh filename="mesh/FL_thigh_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#50565e"><color rgba="0.314 0.337 0.369 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/FL_thigh_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1d1f23"><color rgba="0.114 0.122 0.137 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/FL_thigh_2.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+</link>
+<link name="FL_hip">
+<inertial><origin xyz="-0.00181935 0.0286546 0.0145655"/><mass value="0.0911"/><inertia ixx="9.7847e-05" iyy="3.2149e-05" izz="8.4784e-05" ixy="-1.0649e-06" ixz="-6.4749e-07" iyz="-9.4403e-06"/></inertial>
+<visual><geometry><mesh filename="mesh/FL_hip_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/FL_hip_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#8b9097"><color rgba="0.545 0.565 0.592 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/FL_hip_2.stl" scale="0.001 0.001 0.001"/></geometry><material name="#f2641a"><color rgba="0.949 0.392 0.102 1"/></material></visual>
+</link>
+<link name="FL_shin">
+<inertial><origin xyz="0.015878 -0.00120613 -0.0304515"/><mass value="0.05641"/><inertia ixx="7.2016e-05" iyy="6.6284e-05" izz="4.8716e-05" ixy="-1.0452e-06" ixz="2.8828e-05" iyz="1.8101e-06"/></inertial>
+<visual><geometry><mesh filename="mesh/FL_shin_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/FL_shin_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#8b9097"><color rgba="0.545 0.565 0.592 1"/></material></visual>
+<collision><origin xyz="0.0587785 0 -0.0870062"/><geometry><sphere radius="0.0115"/></geometry></collision>
+</link>
+<link name="trunk">
+<inertial><origin xyz="-0.00567335 -0.000374262 0.00992713"/><mass value="1.4656"/><inertia ixx="0.0021797" iyy="0.011978" izz="0.012042" ixy="2.9281e-05" ixz="-0.00011177" iyz="-8.3893e-06"/></inertial>
+<visual><geometry><mesh filename="mesh/trunk_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1d1f23"><color rgba="0.114 0.122 0.137 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/trunk_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#50565e"><color rgba="0.314 0.337 0.369 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/trunk_2.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+<collision><origin xyz="0.005 0 0.01825"/><geometry><box size="0.346 0.101 0.0505"/></geometry></collision>
+<collision><origin xyz="-0.0025 0 -0.022"/><geometry><box size="0.325 0.044 0.03"/></geometry></collision>
+</link>
+<link name="FR_thigh">
+<inertial><origin xyz="-0.0290517 -0.000646317 -0.0401489"/><mass value="0.22469"/><inertia ixx="0.00031913" iyy="0.00043301" izz="0.00019535" ixy="2.7095e-07" ixz="-0.00019048" iyz="4.2311e-07"/></inertial>
+<visual><geometry><mesh filename="mesh/FR_thigh_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#50565e"><color rgba="0.314 0.337 0.369 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/FR_thigh_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1d1f23"><color rgba="0.114 0.122 0.137 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/FR_thigh_2.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+</link>
+<link name="FR_hip">
+<inertial><origin xyz="-0.0018192 -0.0286548 0.0145659"/><mass value="0.09111"/><inertia ixx="9.7858e-05" iyy="3.2153e-05" izz="8.4793e-05" ixy="1.0645e-06" ixz="-6.4737e-07" iyz="9.4414e-06"/></inertial>
+<visual><geometry><mesh filename="mesh/FR_hip_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/FR_hip_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#8b9097"><color rgba="0.545 0.565 0.592 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/FR_hip_2.stl" scale="0.001 0.001 0.001"/></geometry><material name="#f2641a"><color rgba="0.949 0.392 0.102 1"/></material></visual>
+</link>
+<link name="FR_shin">
+<inertial><origin xyz="0.0158795 0.00120454 -0.0304568"/><mass value="0.05647"/><inertia ixx="7.2071e-05" iyy="6.6333e-05" izz="4.8757e-05" ixy="1.0449e-06" ixz="2.8849e-05" iyz="-1.8095e-06"/></inertial>
+<visual><geometry><mesh filename="mesh/FR_shin_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/FR_shin_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#8b9097"><color rgba="0.545 0.565 0.592 1"/></material></visual>
+<collision><origin xyz="0.0587785 0 -0.0870062"/><geometry><sphere radius="0.0115"/></geometry></collision>
+</link>
+<link name="RL_thigh">
+<inertial><origin xyz="-0.0290517 0.000646317 -0.0401489"/><mass value="0.22469"/><inertia ixx="0.00031913" iyy="0.00043301" izz="0.00019535" ixy="-2.7095e-07" ixz="-0.00019048" iyz="-4.2311e-07"/></inertial>
+<visual><geometry><mesh filename="mesh/RL_thigh_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#50565e"><color rgba="0.314 0.337 0.369 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/RL_thigh_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1d1f23"><color rgba="0.114 0.122 0.137 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/RL_thigh_2.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+</link>
+<link name="RL_hip">
+<inertial><origin xyz="0.0018192 0.0286548 0.0145659"/><mass value="0.09111"/><inertia ixx="9.7858e-05" iyy="3.2153e-05" izz="8.4793e-05" ixy="1.0645e-06" ixz="6.4737e-07" iyz="-9.4414e-06"/></inertial>
+<visual><geometry><mesh filename="mesh/RL_hip_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/RL_hip_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#8b9097"><color rgba="0.545 0.565 0.592 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/RL_hip_2.stl" scale="0.001 0.001 0.001"/></geometry><material name="#f2641a"><color rgba="0.949 0.392 0.102 1"/></material></visual>
+</link>
+<link name="RL_shin">
+<inertial><origin xyz="0.015878 -0.00120613 -0.0304515"/><mass value="0.05641"/><inertia ixx="7.2016e-05" iyy="6.6284e-05" izz="4.8716e-05" ixy="-1.0452e-06" ixz="2.8828e-05" iyz="1.8101e-06"/></inertial>
+<visual><geometry><mesh filename="mesh/RL_shin_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/RL_shin_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#8b9097"><color rgba="0.545 0.565 0.592 1"/></material></visual>
+<collision><origin xyz="0.0587785 0 -0.0870062"/><geometry><sphere radius="0.0115"/></geometry></collision>
+</link>
+<link name="RR_thigh">
+<inertial><origin xyz="-0.0290517 -0.000646317 -0.0401489"/><mass value="0.22469"/><inertia ixx="0.00031913" iyy="0.00043301" izz="0.00019535" ixy="2.7095e-07" ixz="-0.00019048" iyz="4.2311e-07"/></inertial>
+<visual><geometry><mesh filename="mesh/RR_thigh_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#50565e"><color rgba="0.314 0.337 0.369 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/RR_thigh_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1d1f23"><color rgba="0.114 0.122 0.137 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/RR_thigh_2.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+</link>
+<link name="RR_hip">
+<inertial><origin xyz="0.00181935 -0.0286546 0.0145655"/><mass value="0.0911"/><inertia ixx="9.7847e-05" iyy="3.2149e-05" izz="8.4784e-05" ixy="-1.0649e-06" ixz="6.4749e-07" iyz="9.4403e-06"/></inertial>
+<visual><geometry><mesh filename="mesh/RR_hip_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/RR_hip_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#8b9097"><color rgba="0.545 0.565 0.592 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/RR_hip_2.stl" scale="0.001 0.001 0.001"/></geometry><material name="#f2641a"><color rgba="0.949 0.392 0.102 1"/></material></visual>
+</link>
+<link name="RR_shin">
+<inertial><origin xyz="0.0158795 0.00120454 -0.0304568"/><mass value="0.05647"/><inertia ixx="7.2071e-05" iyy="6.6333e-05" izz="4.8757e-05" ixy="1.0449e-06" ixz="2.8849e-05" iyz="-1.8095e-06"/></inertial>
+<visual><geometry><mesh filename="mesh/RR_shin_0.stl" scale="0.001 0.001 0.001"/></geometry><material name="#1b1d21"><color rgba="0.106 0.114 0.129 1"/></material></visual>
+<visual><geometry><mesh filename="mesh/RR_shin_1.stl" scale="0.001 0.001 0.001"/></geometry><material name="#8b9097"><color rgba="0.545 0.565 0.592 1"/></material></visual>
+<collision><origin xyz="0.0587785 0 -0.0870062"/><geometry><sphere radius="0.0115"/></geometry></collision>
+</link>
+<joint name="FL_roll" type="revolute"><parent link="trunk"/><child link="FL_hip"/><origin xyz="0.13 0.035 0"/><axis xyz="1 0 0"/><limit lower="-0.24435" upper="0.24435" effort="2.24" velocity="7.6"/></joint>
+<joint name="FL_thigh" type="revolute"><parent link="FL_hip"/><child link="FL_thigh"/><origin xyz="0 0.0448 0"/><axis xyz="0 1 0"/><limit lower="-0.62832" upper="0.62832" effort="2.24" velocity="7.6"/></joint>
+<joint name="FL_knee" type="revolute"><parent link="FL_thigh"/><child link="FL_shin"/><origin xyz="-0.0587785 0 -0.0809017"/><axis xyz="0 1 0"/><limit lower="-1.3265" upper="0.90757" effort="2.24" velocity="7.6"/></joint>
+<joint name="FR_roll" type="revolute"><parent link="trunk"/><child link="FR_hip"/><origin xyz="0.13 -0.035 0"/><axis xyz="1 0 0"/><limit lower="-0.24435" upper="0.24435" effort="2.24" velocity="7.6"/></joint>
+<joint name="FR_thigh" type="revolute"><parent link="FR_hip"/><child link="FR_thigh"/><origin xyz="0 -0.0448 0"/><axis xyz="0 1 0"/><limit lower="-0.62832" upper="0.62832" effort="2.24" velocity="7.6"/></joint>
+<joint name="FR_knee" type="revolute"><parent link="FR_thigh"/><child link="FR_shin"/><origin xyz="-0.0587785 0 -0.0809017"/><axis xyz="0 1 0"/><limit lower="-1.3265" upper="0.90757" effort="2.24" velocity="7.6"/></joint>
+<joint name="RL_roll" type="revolute"><parent link="trunk"/><child link="RL_hip"/><origin xyz="-0.13 0.035 0"/><axis xyz="1 0 0"/><limit lower="-0.24435" upper="0.24435" effort="2.24" velocity="7.6"/></joint>
+<joint name="RL_thigh" type="revolute"><parent link="RL_hip"/><child link="RL_thigh"/><origin xyz="0 0.0448 0"/><axis xyz="0 1 0"/><limit lower="-0.62832" upper="0.62832" effort="2.24" velocity="7.6"/></joint>
+<joint name="RL_knee" type="revolute"><parent link="RL_thigh"/><child link="RL_shin"/><origin xyz="-0.0587785 0 -0.0809017"/><axis xyz="0 1 0"/><limit lower="-1.3265" upper="0.90757" effort="2.24" velocity="7.6"/></joint>
+<joint name="RR_roll" type="revolute"><parent link="trunk"/><child link="RR_hip"/><origin xyz="-0.13 -0.035 0"/><axis xyz="1 0 0"/><limit lower="-0.24435" upper="0.24435" effort="2.24" velocity="7.6"/></joint>
+<joint name="RR_thigh" type="revolute"><parent link="RR_hip"/><child link="RR_thigh"/><origin xyz="0 -0.0448 0"/><axis xyz="0 1 0"/><limit lower="-0.62832" upper="0.62832" effort="2.24" velocity="7.6"/></joint>
+<joint name="RR_knee" type="revolute"><parent link="RR_thigh"/><child link="RR_shin"/><origin xyz="-0.0587785 0 -0.0809017"/><axis xyz="0 1 0"/><limit lower="-1.3265" upper="0.90757" effort="2.24" velocity="7.6"/></joint>
+</robot>

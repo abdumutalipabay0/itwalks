@@ -9,6 +9,8 @@ import {derive, neutral, carry, pairChoices, countServos, pretty, stronger, legP
 import {fromHash, toHash, limits, raceToHash, raceFromHash} from './share.js'
 import {answer, judged, passes, holding, jointName, pickServos, lifted, ownServo, typical, unlucky, servoName, EXAMPLE} from './race.js'
 import {START} from './start.js'
+import {DOGS, KG, clothe, dogFor, fits, partsOf, robotOf, sketch, weights} from './printed.js'
+import {MODEL, SIZE} from './home/dog.js'
 import fs from 'node:fs'
 import * as Ask from './ask.js'
 import {steps} from './chart.js'
@@ -100,8 +102,8 @@ test('if nobody makes it: the longest distance that still passes, and which join
 })
 
 test('the example on the first page is a race of the dog that is there', async () => {
-  const got = await raceFromHash(EXAMPLE), E = got.entries(countServos(START.dog.robot))
-  assert.deepEqual(got.robot, START.dog.robot); assert.ok(E.length >= 3 && E.every(e => typeof e.servo === 'string')); assert.ok(answer('dog', E, got.need).pick >= 0); assert.ok(EXAMPLE.length < 6000)
+  const got = await raceFromHash(EXAMPLE), dog = robotOf('MG996R'), E = got.entries(countServos(dog)), light = r => ({...r, body: r.body.map(b => ({...b, mass: 0}))})
+  assert.deepEqual(light(got.robot), light(dog), 'the printed dog has changed: run web/make_answers.mjs'); assert.ok(E.length >= 3 && E.every(e => typeof e.servo === 'string')); assert.ok(answer('dog', E, got.need).pick >= 0); assert.ok(EXAMPLE.length < 6000)
 })
 
 test('what the example says is what its robots do', {skip: !process.env.ITWALKS_MUJOCO}, async () => {
@@ -144,6 +146,35 @@ const mg = Ask.takeServo('mg996r'), ids = [...Ask.BODIES.map(b => b.id), 'sesame
 test('the page fetches the physics that the engine asks for', () => {
   const html = fs.readFileSync(new URL('lab.html', import.meta.url), 'utf8'), url = fs.readFileSync(new URL('engine.js', import.meta.url), 'utf8').match(/MUJOCO_JS = '([^']+)'/)[1]
   for (const u of [url, url.replace(/mujoco\.js$/, 'mujoco.wasm')]) assert.ok(html.includes(`href="${u}"`), `lab.html preloads another version than ${u}: then everybody loads it twice`)
+})
+
+test('the printed dog: its joints, its weight, its parts, and which one fits the servos', async () => {
+  assert.deepEqual(['MG995', 'MG996R', 'HS-645MG', 'DS3218', 'DS3225', 'DS3235'].map(dogFor), ['MG996R', 'MG996R', 'MG996R', 'DS3235', 'DS3235', 'DS3235']); assert.equal(dogFor(Ask.takeServo('10kg').ref), 'MG996R'); assert.equal(dogFor(Ask.takeServo('25kg').ref), 'DS3235')
+  const was = {...KG}; await weights(async n => JSON.parse(fs.readFileSync(new URL(`home/model/${n}.json`, import.meta.url), 'utf8'))); assert.deepEqual(KG, was, 'the dog weighs something else now: run web/make_answers.mjs')
+  for (const n of DOGS) {
+    const r = robotOf(n), S = SIZE[n], f = fits(r), parts = partsOf(f); assert.equal(robotOf(n), r); assert.ok(Math.abs(measure(r).leg * 1000 - S.thigh - S.shin) < .1); assert.equal(f.name, n); assert.ok(parts.length > 20 && parts.every(p => MODEL.dogs[n].meshes[p.mesh.split('/')[1]] && p.L.every(Number.isFinite)), n); assert.deepEqual([...new Set(parts.map(p => p.b))].sort((a, b) => a - b), Array.from({length: 13}, (_, i) => i + 1), 'every body has a part')
+    assert.deepEqual(limits(r), undefined)
+  }
+  assert.ok(fits(START.dog.robot), 'the dog of the tool wears the same parts'); for (const b of Ask.BODIES.slice(1)) assert.equal(fits(b.robot), null, b.id); assert.equal(fits(derive(robotOf('DS3235'), {...neutral(robotOf('DS3235')), pairs: 3})), null)
+})
+
+test('the printed dog before the physics is there: as the engine builds it', {skip: !process.env.ITWALKS_MUJOCO}, async () => {
+  const e = createEngine({mujocoUrl: pathToFileURL(path.join(path.resolve(process.env.ITWALKS_MUJOCO), 'mujoco.js')).href, workers: 0}); await e.ready
+  for (const n of DOGS) { const r = robotOf(n), f = await e.build(r), s = sketch(r, f.mass); assert.deepEqual(s.names, f.names); assert.equal(s.servos, f.servos); assert.deepEqual(f.overlaps, []); assert.ok(f.notes.every(t => /closer to the hips/.test(t)), f.notes.join()); const near = f.eased ? .02 : 2e-3; for (const k of ['height', 'size', 'mass']) assert.ok(Math.abs(s[k] - f[k]) < near, `${n} ${k} ${s[k]} ${f[k]}`); f.bodies.xpos.forEach((v, i) => assert.ok(Math.abs(v - s.bodies.xpos[i]) < near)); assert.deepEqual(s.feet.map(x => [x.b, x.name]), f.feet.map(x => [x.b, x.name])) }
+  e.close()
+})
+
+test('the clothes for the page of the board: every joint stays, the parts come along', () => {
+  const n = 'MG996R', r = robotOf(n), at = a => a.map(v => v * 1000), leg = l => [1, -1].flatMap(s => [[0, at([l.at[0], s * l.at[1], 0])], [null, at([0, s * l.links[0].to[1], 0])], [null, at(l.links[1].to)]]), links = [{on: -1, shapes: []}]; for (const l of r.limbs) for (const [on, p] of leg(l)) links.push({on: on ?? links.length - 1, at: p, turned: [1, 0, 0, 0], turns: [], shapes: []})
+  const ready = JSON.parse(fs.readFileSync(new URL('flash/robots/dog-mg996r.json', import.meta.url), 'utf8')), got = clothe({links, meshes: []}, ready, fits(r)); assert.deepEqual(got.links.map(l => [l.on, l.at]), links.map(l => [l.on, l.at])); assert.ok(got.links.every(l => l.shapes.length)); assert.equal(got.meshes.length, ready.picture.meshes.length)
+  assert.ok(JSON.stringify(got).length < 1.2 * JSON.stringify(ready.picture).length, 'the board has little room')
+})
+
+test('yes, no, or only to stand', () => {
+  const v = o => { const r = reading(o), {word, rest} = Ask.verdict(r); return `${word} ${rest}` }
+  assert.equal(v({total: 1.39}), 'Yes. To walk, it may weigh up to 2.2 kg.'); assert.equal(v({total: 5, mass: 5}), 'No. At 5 kg this dog sinks.'); assert.equal(v({total: 2.4, mass: 2.4, load: .45}), 'Only to stand. To walk, it may weigh up to 2.2 kg.'); assert.equal(v({total: 2.4, mass: 2.4, load: .6}), 'No. It stands, but its servos overheat.')
+  assert.equal(v({total: 1.39, supply: '4 AA'}), 'No. On 4 AA this dog goes down when it walks.'); assert.equal(v({total: 1.39, supply: '2S LiPo 2200 mAh'}), 'No. 8.4 V is too much for MG996R.'); assert.match(v({feet: 2, total: 1}), /^Yes, to stand\./)
+  for (const supply of [undefined, '4 AA', '9 V block', '2S LiPo 2200 mAh through a 10 A buck', 'USB power bank']) for (const mass of [.9, 1.39, 2.4, 5]) for (const load of [.1, .6]) { const t = v({supply, mass, total: mass, load}); assert.ok(!/undefined|null|NaN|\bit walks\b(?<!when it walks)|  /.test(t), t); assert.match(t, /^(Yes|No|Only to stand)[.,] .+\.$/) }
 })
 
 test('the bodies of the front page are the robot files of the skill', () => {
@@ -252,8 +283,8 @@ test('the sentence: honest about whose size it is, and never sure that it walks'
   assert.equal(say_({total: 5, mass: 5}).head, 'At 5 kg this dog sinks.'); assert.match(say_({total: 2.4, mass: 2.4, load: .45}).head, /stands, but has little left/); assert.match(say_({total: 2.4, mass: 2.4, load: .6}).head, /its servos overheat/); assert.equal(say_({total: 2.4, mass: 2.4, load: .6}).badge, 'Stands, but overheats')
   const wide = o => say_({body: Ask.BODIES.find(b => b.id === 'hexapod18'), count: 18, out: true, at: .125, ...o}); assert.match(wide().ours, /^Our size, not yours: feet 12.5 cm out from the servos that lift them, 1.39 kg\.$/); assert.match(wide({total: 1.39}).ours, /^How far out the feet stand is ours/); assert.match(wide({total: 5, mass: 5, leg: .125}).more, /hold up to about 3.8 kg with its feet 12.5 cm out, standing still/)
   assert.match(wide({leg: .3, at: .3, load: .1, max: {holds: null, race: null}}).head, /^With its feet 30 cm out this hexapod does not get off the floor/); assert.match(say_({gets_up: false}).more, /cannot get up by itself/); assert.ok(!/get up/.test(say_({gets_up: null}).more + say_({gets_up: false, total: 5, mass: 5}).more))
-  assert.equal(plain.honest, 'Of 40 simulated robots with this much strength left 37 learned to walk. No real one built from this yet.'); assert.match(say_({total: 2.4, mass: 2.4, load: .45}).honest, /^Of 25 simulated robots with so little strength left 14 learned/); for (const o of [{feet: 2}, {total: 5, mass: 5}, {supply: '4 AA'}]) assert.match(say_(o).honest, /^Simulated in this pose\. No real one/)
-  const stay = {body: Ask.BODIES.find(b => b.id === 'hexapod18'), out: true, at: .085}; assert.equal(say_(stay).honest, 'Of 22 simulated robots with this much strength left, whose feet stayed out, all learned to walk. No real one built from this yet.'); assert.match(say_({...stay, total: 2.4, mass: 2.4, load: .45}).honest, /^Of 25 simulated/)
+  assert.equal(plain.honest, 'Of 40 simulated robots with this much strength left 37 learned to walk.'); assert.match(say_({total: 2.4, mass: 2.4, load: .45}).honest, /^Of 25 simulated robots with so little strength left 14 learned/); for (const o of [{feet: 2}, {total: 5, mass: 5}, {supply: '4 AA'}]) assert.match(say_(o).honest, /^Simulated in this pose\.$/)
+  const stay = {body: Ask.BODIES.find(b => b.id === 'hexapod18'), out: true, at: .085}; assert.equal(say_(stay).honest, 'Of 22 simulated robots with this much strength left, whose feet stayed out, all learned to walk.'); assert.match(say_({...stay, total: 2.4, mass: 2.4, load: .45}).honest, /^Of 25 simulated/)
   const border = fs.readFileSync(new URL('engine.js', import.meta.url), 'utf8').match(/LIMITS = \{border: ([\d.]+)/)[1]; assert.match(fs.readFileSync(new URL('ask.js', import.meta.url), 'utf8'), new RegExp(`TRAINED = \\{border: ${border},`), 'another border needs another count'); const told = fs.readFileSync(new URL('../skills/itwalks/references/limits.md', import.meta.url), 'utf8'); assert.match(told, new RegExp(`${Ask.TRAINED.below.of} fresh robots at or below the border\\. ${Ask.TRAINED.below.of - Ask.TRAINED.below.walked} of them failed`)); assert.match(told, new RegExp(`${Ask.TRAINED.stay.of} robots whose feet stayed where they were\\. All`))
   const posts = o => say_({load: .01, max: {holds: 7.9, race: 7.8}, ...o}); for (const o of [{total: 1}, {total: 1, supply: '4 AA'}, {total: 1, supply: '2S LiPo 2200 mAh'}]) assert.ok(!/7\.[89]/.test(posts(o).more + posts(o).head + posts(o).brief), 'the weight that legs like posts can bear is no payload'); assert.match(posts({total: 1}).more, /legs stand like posts/); assert.match(posts({mass: .285, total: .285, feet: 2, load: 0, max: {holds: 61043, race: 35878}}).more, /legs stand like posts/, 'a foot right under the hip')
   assert.equal(say_({volts: 6}).head, '12 MG996R at 6 V hold this dog up to about 3.8 kg, standing still.'); assert.equal(say_({volts: 6}).brief, '12 MG996R hold about 3.8 kg'); assert.ok(!/ at 6 V/.test(say_({volts: 6, supply: '4 AA'}).more), 'with a supply its volts count')
@@ -320,14 +351,14 @@ test('the robot in the scene: down on 4 AA, up again by its own strength when th
 test('an answer for a forum: short, plain, with the link', () => {
   for (const supply of [undefined, '4 AA', '2S LiPo 2200 mAh', '2S LiPo 2000 mAh through a 6 V 17 A BEC']) {
     const r = reading({supply}), text = Ask.forumText({r, s: Ask.sentence(r), copies: COPIES, power: QUICK, basis: Ask.servoLine('MG996R'), tips: r.check?.fix.slice(0, 2) || [], url: 'https://x/#ask=dog12,MG996R'}), lines = text.split('\n')
-    assert.match(lines[0], supply === '4 AA' ? /^Dog, 12 x MG996R on 4 AA, 22 cm legs, 1.39 kg in all \(itwalks' own size, not yours\)\.$/ : /^Dog, 12 x MG996R/); assert.equal(lines.at(-1), 'https://x/#ask=dog12,MG996R'); assert.match(text, /This is a simulation .*No real one built from this yet/); assert.match(text, /1.2 kg at 30% strength/); assert.ok(lines.length <= 8 && !/undefined|NaN|\u2014|\[object/.test(text), text)
+    assert.match(lines[0], supply === '4 AA' ? /^Dog, 12 x MG996R on 4 AA, 22 cm legs, 1.39 kg in all \(itwalks' own size, not yours\)\.$/ : /^Dog, 12 x MG996R/); assert.equal(lines.at(-1), 'https://x/#ask=dog12,MG996R'); assert.match(text, /This is a simulation/); assert.match(text, /1.2 kg at 30% strength/); assert.ok(lines.length <= 8 && !/undefined|NaN|\u2014|\[object/.test(text), text)
   }
   const r = reading({out: true, at: .085, body: Ask.BODIES.find(b => b.id === 'spider12'), servo: 'SG90'}); assert.match(Ask.forumText({r, s: Ask.sentence(r), copies: COPIES, power: QUICK, basis: 'listed', url: ''}), /^Spider, 12 x SG90, feet 8.5 cm out from the servos that lift them, 1.39 kg in all \(itwalks' own size, not yours\)\.\n/)
 })
 
 test('the stored first answer is what the engine says', {skip: !process.env.ITWALKS_MUJOCO}, async () => {
-  const e = createEngine({mujocoUrl: pathToFileURL(path.join(path.resolve(process.env.ITWALKS_MUJOCO), 'mujoco.js')).href, workers: 0}), res = await e.limits(START.dog.robot), quick = await e.quickPower(START.dog.robot), now = {res, quick}
-  e.close()
+  const e = createEngine({mujocoUrl: pathToFileURL(path.join(path.resolve(process.env.ITWALKS_MUJOCO), 'mujoco.js')).href, workers: 0}), {ask} = Ask.FIRST, dog = robotOf('DS3235'), {robot} = await e.sized(withServo(dog, ask.servo), {mass: ask.total}), res = await e.limits(robot), quick = await e.quickPower(robot), now = {ask, res, quick}
+  e.close(); assert.deepEqual(ask, {servo: 'DS3235', total: KG.DS3235, leg: +measure(dog).leg.toFixed(4)}, 'the first question is about the printed dog')
   const flat = (v, at = '') => typeof v === 'object' && v ? Object.entries(v).flatMap(([k, x]) => flat(x, `${at}.${k}`)) : [[at, v]], a = flat(now), b = new Map(flat(Ask.FIRST || {})), off = a.filter(([k, v]) => typeof v === 'number' ? !(Math.abs(v - b.get(k)) <= .02 * Math.abs(v) + 1e-6) : !/says|notes/.test(k) && v !== b.get(k))
   assert.equal(off.length, 0, `${off.slice(0, 3)}. In ask.js write:\nexport const FIRST = ${JSON.stringify(now)}`)
 })

@@ -3,7 +3,7 @@
 On 25 December 2026 we wrote six requests as a person might write them, and gave each to a fresh coding agent (Claude) with this skill and the web. It could not ask back.
 The cat came last, on the same day. Its agent was also told to draw the parts with our `solid.py` and to look for faults in it. It looked up no prices, so all of them are guesses.
 What it handed over is here: the body it drew, the walk that itwalks found (for the spider: the program the agent built on it), the request, and what it answered about money, time and problems.
-Nobody has built one of them.
+They are designs, tested in simulation: build a prototype first.
 
 Changed since:
 

@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1360 890" font-family="Helvetica, Arial, sans-serif" font-size="19"><rect width="1360" height="890" fill="#fff"/>
+<polyline points="150,330 590,330" fill="none" stroke="#d23c3c" stroke-width="6" stroke-linejoin="round"/>
+<polyline points="150,380 560,380" fill="none" stroke="#222529" stroke-width="6" stroke-linejoin="round"/>
+<polyline points="590,110 590,620" fill="none" stroke="#d23c3c" stroke-width="6" stroke-linejoin="round"/>
+<polyline points="560,160 560,670" fill="none" stroke="#222529" stroke-width="6" stroke-linejoin="round"/>
+<rect x="190" y="312" width="46" height="86" rx="8" fill="#e8c23a" stroke="#a8871b" stroke-width="2"/><path d="M213,312 v86" stroke="#a8871b" stroke-width="2"/>
+<text x="213" y="420" font-size="15" fill="#3a4048" text-anchor="middle">XT60E-M</text>
+<text x="213" y="440" font-size="15" fill="#3a4048" text-anchor="middle">in the back:</text>
+<text x="213" y="460" font-size="15" fill="#3a4048" text-anchor="middle">the switch</text>
+<rect x="320" y="312" width="46" height="86" rx="8" fill="#e8c23a" stroke="#a8871b" stroke-width="2"/><path d="M343,312 v86" stroke="#a8871b" stroke-width="2"/>
+<text x="343" y="420" font-size="15" fill="#3a4048" text-anchor="middle">XT60 pair</text>
+<text x="343" y="440" font-size="15" fill="#3a4048" text-anchor="middle">here the tail</text>
+<text x="343" y="460" font-size="15" fill="#3a4048" text-anchor="middle">comes off</text>
+<rect x="430" y="299" width="90" height="62" rx="6" fill="#f3f5f7" stroke="#aeb6bf" stroke-width="2"/><text x="475.0" y="327" text-anchor="middle" font-weight="700" fill="#15181c">Fuse</text>
+<text x="475.0" y="353" text-anchor="middle" font-size="16" fill="#3a4048">20 A</text>
+<polyline points="590,110 660,110" fill="none" stroke="#d23c3c" stroke-width="6" stroke-linejoin="round"/>
+<polyline points="560,160 660,160" fill="none" stroke="#222529" stroke-width="6" stroke-linejoin="round"/>
+<polyline points="850,105 1080,105" fill="none" stroke="#d23c3c" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="850,155 1080,155" fill="none" stroke="#222529" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="850,115 1080,115" fill="none" stroke="#d23c3c" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="850,165 1080,165" fill="none" stroke="#222529" stroke-width="4" stroke-linejoin="round"/>
+<rect x="962" y="124" width="46" height="22" rx="4" fill="#5b7fb0"/>
+<polyline points="985,110 985,124" fill="none" stroke="#d23c3c" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="985,146 985,160" fill="none" stroke="#222529" stroke-width="3" stroke-linejoin="round"/>
+<text x="985" y="96" font-size="15" fill="#3a4048" text-anchor="middle">2200 uF</text>
+<text x="1048" y="96" font-size="15" fill="#d23c3c" text-anchor="middle">6.0 V</text>
+<text x="888" y="96" font-size="15" fill="#3a4048" text-anchor="middle">both reds</text>
+<text x="896" y="188" font-size="15" fill="#3a4048" text-anchor="middle">both blacks</text>
+<rect x="660" y="80" width="190" height="110" rx="6" fill="#f3f5f7" stroke="#aeb6bf" stroke-width="2"/><text x="755.0" y="108" text-anchor="middle" font-weight="700" fill="#15181c">Regulator 1</text>
+<text x="755.0" y="134" text-anchor="middle" font-size="16" fill="#3a4048">10 A, set to 6.0 V</text>
+<text x="755.0" y="158" text-anchor="middle" font-size="16" fill="#3a4048">measure first</text>
+<polyline points="590,320 660,320" fill="none" stroke="#d23c3c" stroke-width="6" stroke-linejoin="round"/>
+<polyline points="560,370 660,370" fill="none" stroke="#222529" stroke-width="6" stroke-linejoin="round"/>
+<polyline points="850,315 1080,315" fill="none" stroke="#d23c3c" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="850,365 1080,365" fill="none" stroke="#222529" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="850,325 1080,325" fill="none" stroke="#d23c3c" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="850,375 1080,375" fill="none" stroke="#222529" stroke-width="4" stroke-linejoin="round"/>
+<rect x="962" y="334" width="46" height="22" rx="4" fill="#5b7fb0"/>
+<polyline points="985,320 985,334" fill="none" stroke="#d23c3c" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="985,356 985,370" fill="none" stroke="#222529" stroke-width="3" stroke-linejoin="round"/>
+<text x="985" y="306" font-size="15" fill="#3a4048" text-anchor="middle">2200 uF</text>
+<text x="1048" y="306" font-size="15" fill="#d23c3c" text-anchor="middle">6.0 V</text>
+<text x="888" y="306" font-size="15" fill="#3a4048" text-anchor="middle">both reds</text>
+<text x="896" y="398" font-size="15" fill="#3a4048" text-anchor="middle">both blacks</text>
+<rect x="660" y="290" width="190" height="110" rx="6" fill="#f3f5f7" stroke="#aeb6bf" stroke-width="2"/><text x="755.0" y="318" text-anchor="middle" font-weight="700" fill="#15181c">Regulator 2</text>
+<text x="755.0" y="344" text-anchor="middle" font-size="16" fill="#3a4048">10 A, set to 6.0 V</text>
+<text x="755.0" y="368" text-anchor="middle" font-size="16" fill="#3a4048">measure first</text>
+<polyline points="590,620 660,620" fill="none" stroke="#d23c3c" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="560,670 660,670" fill="none" stroke="#222529" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="850,620 910,620" fill="none" stroke="#d23c3c" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="850,670 910,670" fill="none" stroke="#222529" stroke-width="4" stroke-linejoin="round"/>
+<path d="M868,609 v22 l22,-11 z" fill="#15181c"/><path d="M892,608 v24" stroke="#15181c" stroke-width="4"/>
+<text x="880" y="600" font-size="15" fill="#3a4048" text-anchor="middle">1N5817</text>
+<polyline points="1050,630 1100,630" fill="none" stroke="#d23c3c" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="1050,670 1100,670" fill="none" stroke="#222529" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="1050,698 1100,698" fill="none" stroke="#e08a1e" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="1050,720 1100,720" fill="none" stroke="#e08a1e" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="1290,680 1330,680 1330,240 1290,240" fill="none" stroke="#e08a1e" stroke-width="5" stroke-linejoin="round"/>
+<polyline points="590,620 590,724" fill="none" stroke="#d23c3c" stroke-width="4" stroke-linejoin="round"/>
+<polyline points="590,804 590,816 690,816" fill="none" stroke="#d23c3c" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="690,816 890,816 890,740 910,740" fill="none" stroke="#e08a1e" stroke-width="3" stroke-linejoin="round"/>
+<rect x="579" y="724" width="22" height="80" rx="4" fill="#efe3c4" stroke="#aeb6bf"/><rect x="720" y="765" width="80" height="22" rx="4" fill="#efe3c4" stroke="#aeb6bf"/>
+<polyline points="560,670 560,706 704,706 704,776 720,776" fill="none" stroke="#222529" stroke-width="2" stroke-linejoin="round"/>
+<polyline points="800,776 830,776 830,816" fill="none" stroke="#e08a1e" stroke-width="3" stroke-linejoin="round"/>
+<text x="609" y="760" font-size="15" fill="#15181c" text-anchor="start">30k</text>
+<text x="609" y="780" font-size="15" fill="#3a4048" text-anchor="start">at the splice</text>
+<text x="760" y="781" font-size="15" fill="#15181c" text-anchor="middle">10k</text>
+<text x="714" y="757" font-size="15" fill="#3a4048" text-anchor="start">on the power board</text>
+<text x="884" y="806" font-size="15" fill="#e08a1e" text-anchor="end">pin 33</text>
+<polyline points="1130,420 1130,590" fill="none" stroke="#222529" stroke-width="3" stroke-linejoin="round"/>
+<text x="1120" y="510.0" font-size="15" fill="#3a4048" text-anchor="end">minus, from row F</text>
+<rect x="20" y="300" width="130" height="110" rx="6" fill="#f3f5f7" stroke="#aeb6bf" stroke-width="2"/><text x="85.0" y="328" text-anchor="middle" font-weight="700" fill="#15181c">Battery</text>
+<text x="85.0" y="354" text-anchor="middle" font-size="16" fill="#3a4048">3S LiPo</text>
+<text x="85.0" y="378" text-anchor="middle" font-size="16" fill="#3a4048">2200 mAh</text>
+<rect x="660" y="590" width="190" height="110" rx="6" fill="#f3f5f7" stroke="#aeb6bf" stroke-width="2"/><text x="755.0" y="618" text-anchor="middle" font-weight="700" fill="#15181c">5 V converter</text>
+<text x="755.0" y="644" text-anchor="middle" font-size="16" fill="#3a4048">set it to 5.0 V</text>
+<text x="755.0" y="668" text-anchor="middle" font-size="16" fill="#3a4048">before the ESP32</text>
+<rect x="1080" y="70" width="210" height="350" rx="6" fill="#f3f5f7" stroke="#aeb6bf" stroke-width="2"/><text x="1185.0" y="98" text-anchor="middle" font-weight="700" fill="#15181c">Power board</text>
+<text x="1185.0" y="124" text-anchor="middle" font-size="16" fill="#3a4048">group 1: left legs</text>
+<text x="1185.0" y="148" text-anchor="middle" font-size="16" fill="#3a4048">group 2: right legs</text>
+<text x="1185.0" y="172" text-anchor="middle" font-size="16" fill="#3a4048"></text>
+<text x="1185.0" y="196" text-anchor="middle" font-size="16" fill="#3a4048">plus and minus here,</text>
+<text x="1185.0" y="220" text-anchor="middle" font-size="16" fill="#3a4048">signals to the PCA9685</text>
+<rect x="910" y="590" width="140" height="180" rx="6" fill="#f3f5f7" stroke="#aeb6bf" stroke-width="2"/><text x="980.0" y="618" text-anchor="middle" font-weight="700" fill="#15181c">ESP32</text>
+<text x="980.0" y="644" text-anchor="middle" font-size="16" fill="#3a4048">5V, GND</text>
+<text x="980.0" y="668" text-anchor="middle" font-size="16" fill="#3a4048">3V3 to VCC</text>
+<text x="980.0" y="692" text-anchor="middle" font-size="16" fill="#3a4048">21 SDA, 22 SCL</text>
+<text x="980.0" y="716" text-anchor="middle" font-size="16" fill="#3a4048">33 battery</text>
+<rect x="1100" y="590" width="190" height="160" rx="6" fill="#f3f5f7" stroke="#aeb6bf" stroke-width="2"/><text x="1195.0" y="618" text-anchor="middle" font-weight="700" fill="#15181c">PCA9685</text>
+<text x="1195.0" y="644" text-anchor="middle" font-size="16" fill="#3a4048">VCC, GND, SDA, SCL</text>
+<text x="1195.0" y="668" text-anchor="middle" font-size="16" fill="#3a4048">V+ stays empty</text>
+<text x="1195.0" y="692" text-anchor="middle" font-size="16" fill="#3a4048">any 12 channels</text>
+<text x="1322" y="555" font-size="15" fill="#e08a1e" text-anchor="end">12 signals, row C</text>
+<text x="20" y="852" font-size="15" fill="#3a4048" text-anchor="start">All minus wires meet: battery, power board, ESP32, PCA9685. One plus wire splits into three behind the fuse, one minus wire behind the XT60 pair.</text>
+<text x="20" y="876" font-size="15" fill="#3a4048" text-anchor="start">14 AWG from the battery to the regulators, 18 AWG to the converter, jumpers for the rest. Regulators with two pairs of output wires: in parallel, use both.</text>
+<polyline points="30,40 62,40" fill="none" stroke="#d23c3c" stroke-width="6" stroke-linejoin="round"/>
+<text x="70" y="46" font-size="15" fill="#3a4048" text-anchor="start">plus</text>
+<polyline points="140,40 172,40" fill="none" stroke="#222529" stroke-width="6" stroke-linejoin="round"/>
+<text x="180" y="46" font-size="15" fill="#3a4048" text-anchor="start">minus</text>
+<polyline points="250,40 282,40" fill="none" stroke="#e08a1e" stroke-width="6" stroke-linejoin="round"/>
+<text x="290" y="46" font-size="15" fill="#3a4048" text-anchor="start">signal</text>
+</svg>

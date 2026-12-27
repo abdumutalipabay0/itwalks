@@ -6,8 +6,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "itwalks"
-version = "0.3.1"
-description = "Teaches small legged robots with hobby servos to walk in simulation, examines them, and writes a 3D page, a video and the program for the board"
+version = "0.4.0"
+description = "A 3D-printable robot dog for the servos you own, changed by one sentence to your agent; and a walk for any small robot with legs"
 requires-python = ">=3.11"
 dependencies = ["mujoco>=4.0.0,<5", "numpy>=1.26,<3", "pillow>=10,<14"]
 license = "MIT"

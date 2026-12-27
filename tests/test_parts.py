@@ -50,13 +50,13 @@ class Parts(unittest.TestCase):
     def test_the_list_says_who_runs_code_and_who_writes_files(self):
         """Whoever has to say whether this tool is safe looks there first."""
         says = " ".join(LIST.split())
-        for x in ("No part opens a network connection.", "Three run something else: controllers.py", "The commands, exports.py, sketch.py, page.py and pictures.py write files."):
+        for x in ("One part opens a network connection: cmd_dog.py", "Five run something else: controllers.py", "The commands, exports.py, sketch.py, robot_file.py, page.py and pictures.py write files."):
             self.assertIn(x, says)
         find = lambda pattern: sorted(n for n, t in {"itwalks": SCRIPT, **PARTS}.items() if re.search(pattern, t, re.M))
-        self.assertEqual(find(r"^\s*(import|from) (?!urllib\.parse\b)(socket|ssl|http|urllib|ftplib|smtplib|asyncio|webbrowser|requests)\b"), [])
+        self.assertEqual(find(r"^\s*(import|from) (?!urllib\.parse\b)(socket|ssl|http|urllib|ftplib|smtplib|asyncio|webbrowser|requests)\b"), ["cmd_dog"])
         self.assertEqual(find(r"(?<![.\w])(exec|eval|__import__)\("), ["controllers", "sketch"])
-        self.assertEqual(find(r"^\s*(import|from) (subprocess|multiprocessing|ctypes|pty)\b|\bos\.(system|exec|spawn|popen|fork)"), ["pictures"])
-        self.assertEqual(find(r"\.write_(text|bytes)\(|\bnp\.save|\.save\(|copyfile\(|\bopen\("), ["cmd_exam", "cmd_servo", "cmd_walk", "exports", "page", "pictures", "sketch"])
+        self.assertEqual(find(r"^\s*(import|from) (subprocess|multiprocessing|ctypes|pty)\b|\bos\.(system|exec|spawn|popen|fork)"), ["cmd_dog", "cmd_mcp", "pictures"])
+        self.assertEqual(find(r"\.write_(text|bytes)\(|\bnp\.save|\.save\(|copyfile\(|\bopen\("), ["cmd_dog", "cmd_exam", "cmd_mcp", "cmd_servo", "cmd_walk", "exports", "page", "pictures", "robot_file", "sketch"])
 
     def test_a_number_that_one_part_needs_stands_there(self):
         """As the top of rules.py says."""

@@ -1,0 +1,261 @@
+{
+ "supply": {
+  "text": "3S LiPo 2200 mAh 50C, two 6 V 10 A BEC",
+  "read": "3S LiPo 2200 mAh, through 2 x BEC 6 V 10 A",
+  "volts": [
+   5.45,
+   5.93
+  ],
+  "amps": 6.84,
+  "strength": [
+   0.89,
+   0.99
+  ],
+  "only": "",
+  "gives_up": false,
+  "limit": null,
+  "fails": [],
+  "warn": [],
+  "unsure": [],
+  "says": "5.5 to 5.9 V at 6.8 A on average while it walks: 89 to 99% of the strength (3S LiPo 2200 mAh, through 2 x BEC 6 V 10 A)"
+ },
+ "distance_10s": 1.726800796761724,
+ "speed": 0.1726800796761724,
+ "fell": false,
+ "drift": 0.08772711681681769,
+ "heading_off": 2.8,
+ "foot_on_ground": [
+  0.54,
+  0.55,
+  0.55,
+  0.55
+ ],
+ "trunk_drags": 0.0,
+ "slip": 0.00561591657674802,
+ "power_w": 1.6425415984393335,
+ "walk_looks": {
+  "lean": {
+   "forward": -1.4,
+   "left": -0.0
+  },
+  "lifts": {
+   "FL_shin": 0.005,
+   "FR_shin": 0.005,
+   "RL_shin": 0.0047,
+   "RR_shin": 0.0046
+  }
+ },
+ "peak_torque": {
+  "FL_roll": 0.757,
+  "FL_thigh": 0.464,
+  "FL_knee": 0.492,
+  "FR_roll": 0.557,
+  "FR_thigh": 0.427,
+  "FR_knee": 0.493,
+  "RL_roll": 0.585,
+  "RL_thigh": 0.503,
+  "RL_knee": 0.557,
+  "RR_roll": 0.663,
+  "RR_thigh": 0.516,
+  "RR_knee": 0.412
+ },
+ "fine_physics": {
+  "distance": 1.7122109109357337,
+  "fell": false
+ },
+ "sinks_in": null,
+ "knees": 0.0,
+ "drawn_into": [],
+ "begins": 0.0,
+ "disturbed": {
+  "worlds": 100,
+  "walked": 98,
+  "calm": 100,
+  "fell": 2,
+  "median_distance": 1.615637140610296,
+  "worst_distance": 0.7922127486377434
+ },
+ "heading": {
+  "low": -21.4,
+  "median": 5.4,
+  "high": 18.7
+ },
+ "load": {
+  "FL_roll": 0.2,
+  "FL_thigh": 0.17,
+  "FL_knee": 0.24,
+  "FR_roll": 0.2,
+  "FR_thigh": 0.17,
+  "FR_knee": 0.24,
+  "RL_roll": 0.2,
+  "RL_thigh": 0.2,
+  "RL_knee": 0.23,
+  "RR_roll": 0.19,
+  "RR_thigh": 0.2,
+  "RR_knee": 0.23
+ },
+ "rated": null,
+ "stop": {
+  "worlds": 40,
+  "upright": 40,
+  "again": 40,
+  "creep": 0.0007527508099539155,
+  "turn_rate": 42.690319001849204,
+  "fell_when": {
+   "walking": 0,
+   "stopping": 0,
+   "starting": 0,
+   "turning": 0
+  }
+ },
+ "bumps": {
+  "height": 0.006,
+  "worlds": 40,
+  "walked": 40
+ },
+ "stand": {
+  "held_no_grip": 1.0,
+  "held_grip": 1.0,
+  "held_no_grip_weak": 1.0,
+  "held_grip_weak": 1.0,
+  "load": {
+   "FL_roll": 0.05,
+   "FL_thigh": 0.15,
+   "FL_knee": 0.26,
+   "FR_roll": 0.05,
+   "FR_thigh": 0.15,
+   "FR_knee": 0.25,
+   "RL_roll": 0.07,
+   "RL_thigh": 0.15,
+   "RL_knee": 0.33,
+   "RR_roll": 0.08,
+   "RR_thigh": 0.14,
+   "RR_knee": 0.34
+  },
+  "rise": {
+   "from_floor": false,
+   "from_height": 0.63,
+   "slippery": 1.0,
+   "grippy": 1.0,
+   "slippery_weak": 0.375,
+   "grippy_weak": 0.625
+  }
+ },
+ "play": {
+  "2": 0.1725304078444931,
+  "4": 0.16771430370844148
+ },
+ "shove": 0.3,
+ "power": {
+  "volts": 6,
+  "walking": 6.84,
+  "peak": 10.95,
+  "walking_range": [
+   5.69,
+   7.99
+  ],
+  "peak_range": [
+   10.07,
+   11.82
+  ],
+  "all_stalled": 24.0,
+  "regulator": 14,
+  "cells": 3,
+  "watts": 49.8,
+  "battery_peak": 8.6,
+  "packs": [
+   {
+    "mah": 1000,
+    "grams": 100,
+    "minutes": 11,
+    "c": 8.6
+   },
+   {
+    "mah": 1500,
+    "grams": 140,
+    "minutes": 16,
+    "c": 5.7
+   },
+   {
+    "mah": 2200,
+    "grams": 200,
+    "minutes": 24,
+    "c": 3.9
+   },
+   {
+    "mah": 3300,
+    "grams": 290,
+    "minutes": 35,
+    "c": 2.6
+   },
+   {
+    "mah": 5000,
+    "grams": 440,
+    "minutes": 54,
+    "c": 1.7
+   },
+   {
+    "mah": 8000,
+    "grams": 690,
+    "minutes": 86,
+    "c": 1.1
+   }
+  ],
+  "ten_minutes": {
+   "mah": 930,
+   "grams": 90
+  },
+  "estimated": false
+ },
+ "weights": null,
+ "seconds_to_learn": 0.0,
+ "walks_tried": 0,
+ "mass": 2.80354,
+ "height": 0.16819065256949717,
+ "length": 0.3684209056191069,
+ "joints": 12,
+ "verdict": "WALKS, WITH PROBLEMS",
+ "problems": [
+  "It gets up from its lowest pose only with fresh servos and a full battery, not at 70% of their torque. Stronger servos or less weight."
+ ],
+ "spare_kg": 0.280354,
+ "spare_kg_more": false,
+ "spare_check": {
+  "walked": 47,
+  "worlds": 48
+ },
+ "copies": {
+  "worlds": 40,
+  "walked": 30,
+  "hottest": 0.55,
+  "works_down_to": 0.9
+ },
+ "steering": {
+  "back": 1,
+  "side": 1,
+  "turn": 1,
+  "back_speed": 0.11033493532882682,
+  "side_speed": 0.06540052228580008,
+  "turn_rate": 34.681357483870485,
+  "curve_rate": 19.496824071651286,
+  "seconds": 99.7,
+  "rides": 64,
+  "upright": 64
+ },
+ "must_lift": [
+  {
+   "servo": "MG996R",
+   "grams": 1100,
+   "arm": 8,
+   "volts": 6,
+   "counted": 1200,
+   "share": 0.9,
+   "kg_cm": 8.81
+  }
+ ],
+ "nearest": [],
+ "robot": "dog-MG996R",
+ "terrain": "flat",
+ "servos": "12x MG996R",
+ "imu": false
+}

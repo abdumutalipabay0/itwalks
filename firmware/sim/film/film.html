@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>film</title>
+<style>
+@font-face{font-family:"Instrument Sans";src:url(/web/home/font/instrument-sans-bold.woff2);font-weight:700}@font-face{font-family:"Instrument Sans";src:url(/web/home/font/instrument-sans-medium.woff2);font-weight:500}
+*{box-sizing:border-box;margin:0}html,body{width:1280px;height:720px;overflow:hidden;background:linear-gradient(#f6f6f4,#ececea 74%,#f1f1ef);font:500 18px/1.3 "Instrument Sans";color:#15171a;-webkit-font-smoothing:antialiased}
+#gl{position:fixed;left:0;top:0;width:1280px;height:720px}
+#page{position:fixed;left:0;top:0;width:1280px;height:720px;border:0;z-index:3}
+#phone{position:fixed;left:904px;top:26px;width:324px;height:668px;border-radius:44px;background:#0c0d0f;box-shadow:0 26px 60px #14181e40,0 0 0 1.5px #3a3d42 inset;z-index:4}#phone iframe{position:absolute;left:9px;top:9px;width:390px;height:829px;border:0;transform-origin:0 0;transform:scale(.7846);border-radius:44px;background:#f4f4f2}
+#phone::after{content:"";position:absolute;left:50%;top:18px;width:78px;height:20px;margin-left:-39px;border-radius:12px;background:#0c0d0f}
+#finger{position:fixed;left:-25px;top:-25px;width:50px;height:50px;border-radius:50%;background:#15171a40;border:3px solid #ffffffe0;box-shadow:0 2px 10px #0004;z-index:9;opacity:0}
+#arrow{position:fixed;left:0;top:0;z-index:9;opacity:0;width:30px}
+#words{position:fixed;left:57px;top:46px;z-index:5}#words h1{font-size:64px;line-height:1;letter-spacing:-.024em;opacity:0}#fast{position:fixed;left:57px;top:50px;z-index:5;font-weight:700;font-size:24px;background:#15171a;color:#fff;border-radius:12px;padding:8px 16px;opacity:0}
+#true{position:fixed;left:57px;bottom:44px;z-index:5;font-size:17px;opacity:0}
+#end{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:26px;background:linear-gradient(#f6f6f4,#ececea 74%,#f1f1ef);opacity:0}#end svg{width:430px}#end p{font-size:28px}
+</style>
+<canvas id="gl"></canvas><div id="words"><h1></h1></div><div id="fast"></div><div id="true">Simulated robot. The program and the pages are the real ones.</div>
+<iframe id="page"></iframe><div id="phone"><iframe id="screen"></iframe></div><div id="finger"></div>
+<svg id="arrow" viewBox="0 0 24 24"><path d="M5 2l14 11-6.500 1L17 21l-3 1.500-3.500-7L6 20z" fill="#15171a" stroke="#fff" stroke-width="1.500"/></svg>
+<div id="end"></div>
+<script type="module" src="/film/film.js"></script>

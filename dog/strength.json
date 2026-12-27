@@ -1,0 +1,145 @@
+{
+ "of": "dc9aead0fa8c",
+ "cases": [
+  {
+   "load": "fall",
+   "part": "shin",
+   "case": "foot hits the floor, outwards",
+   "along": 2.1,
+   "across": 2.5
+  },
+  {
+   "load": "fall",
+   "part": "shin",
+   "case": "foot hits the floor, inwards",
+   "along": 2.1,
+   "across": 2.6
+  },
+  {
+   "load": "fall",
+   "part": "hull",
+   "case": "one leg twists the closed body",
+   "along": 7.1,
+   "across": 2.1
+  },
+  {
+   "load": "side",
+   "part": "thigh",
+   "case": "falls on the hip",
+   "along": 4.0,
+   "across": 1.8
+  },
+  {
+   "load": "fall",
+   "part": "fork",
+   "case": "foot hits the floor, outwards",
+   "along": 3.0,
+   "across": 3.8
+  },
+  {
+   "load": "fall",
+   "part": "thigh",
+   "case": "knee servo pushes with all it has",
+   "along": 5.1,
+   "across": 3.6
+  },
+  {
+   "load": "fall",
+   "part": "shoulder",
+   "case": "one leg takes the whole fall",
+   "along": 10.8,
+   "across": 4.1
+  },
+  {
+   "load": "walk",
+   "part": "shin",
+   "case": "foot hits the floor, outwards",
+   "along": 7.5,
+   "across": 8.9
+  },
+  {
+   "load": "walk",
+   "part": "shin",
+   "case": "foot hits the floor, inwards",
+   "along": 7.6,
+   "across": 9.3
+  },
+  {
+   "load": "walk",
+   "part": "hull",
+   "case": "one leg twists the closed body",
+   "along": 24.7,
+   "across": 8.2
+  },
+  {
+   "load": "fall",
+   "part": "thigh",
+   "case": "push along the floor",
+   "along": 9.2,
+   "across": 5.7
+  },
+  {
+   "load": "walk",
+   "part": "fork",
+   "case": "foot hits the floor, outwards",
+   "along": 10.7,
+   "across": 14.3
+  },
+  {
+   "load": "fall",
+   "part": "fork",
+   "case": "foot hits the floor, inwards",
+   "along": 9.3,
+   "across": 8.2
+  },
+  {
+   "load": "walk",
+   "part": "thigh",
+   "case": "knee servo pushes with all it has",
+   "along": 17.3,
+   "across": 12.4
+  },
+  {
+   "load": "side",
+   "part": "fork",
+   "case": "and the axle of the roll joint",
+   "along": 30.8,
+   "across": 6.7
+  },
+  {
+   "load": "walk",
+   "part": "shoulder",
+   "case": "one leg takes the whole fall",
+   "along": 50.0,
+   "across": 19.1
+  },
+  {
+   "load": "side",
+   "part": "fork",
+   "case": "falls on the hip",
+   "along": 30.4,
+   "across": 11.2
+  },
+  {
+   "load": "walk",
+   "part": "thigh",
+   "case": "push along the floor",
+   "along": 39.9,
+   "across": 23.6
+  },
+  {
+   "load": "walk",
+   "part": "fork",
+   "case": "foot hits the floor, inwards",
+   "along": 26.0,
+   "across": 29.8
+  },
+  {
+   "load": "side",
+   "part": "shin",
+   "case": "falls on the knee",
+   "along": 39.3,
+   "across": 15.9
+  }
+ ]
+}

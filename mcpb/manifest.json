@@ -1,0 +1,94 @@
+{
+  "manifest_version": "0.4",
+  "name": "itwalks",
+  "display_name": "itwalks: robot dog and walking robots",
+  "version": "0.0.0",
+  "description": "A 3D-printable robot dog for the twelve servos you own, changed by one sentence; and a walk for any small robot with legs, found and examined in simulation.",
+  "long_description": "Say *make me the robot dog for my twelve MG996R*: in seconds there is a folder with print files, shopping list, guide with pictures, a walk and the program for an ESP32. Say *10 mm longer legs*: the dog is checked, and print files, walk and program are made new in two to five minutes. Say *does this robot.xml walk?*: a MuJoCo or URDF file is checked, gets a walk, and is examined in 100 changed worlds.\n\nAll of it is computed on your own machine. It reads and writes only in the folder that you choose, needs no account and uploads nothing. The first start downloads Python packages; the first dog downloads the finished files once.",
+  "author": {
+    "name": "abdumutalipabay0",
+    "url": "https://github.com/abdumutalipabay0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abdumutalipabay0/itwalks.git"
+  },
+  "homepage": "https://abdumutalipabay0.github.io/itwalks/",
+  "documentation": "https://github.com/abdumutalipabay0/itwalks/blob/main/docs/mcp.md",
+  "support": "https://github.com/abdumutalipabay0/itwalks/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "uv",
+    "entry_point": "server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "server.py",
+        "--folder",
+        "${user_config.folder}"
+      ]
+    }
+  },
+  "user_config": {
+    "folder": {
+      "type": "directory",
+      "title": "Folder for your robots",
+      "description": "itwalks reads and writes only in this folder. An empty one is best.",
+      "required": true
+    }
+  },
+  "tools": [
+    {
+      "name": "make_dog",
+      "description": "The finished robot dog for your twelve servos in a new folder"
+    },
+    {
+      "name": "change_dog",
+      "description": "Its numbers: longer legs, another battery, colors, your own parts"
+    },
+    {
+      "name": "rebuild_dog",
+      "description": "Check, print files, guide, walk, exam and program after a change"
+    },
+    {
+      "name": "look",
+      "description": "A picture of the dog or of one part"
+    },
+    {
+      "name": "check_robot",
+      "description": "Any robot from four sides, and what is wrong with it"
+    },
+    {
+      "name": "walk_robot",
+      "description": "Finds a walk for a robot with legs and examines it"
+    },
+    {
+      "name": "exam",
+      "description": "Examines a robot with a controller of your own"
+    }
+  ],
+  "keywords": [
+    "robotics",
+    "robot-dog",
+    "quadruped",
+    "3d-printing",
+    "mujoco",
+    "urdf",
+    "servo",
+    "esp32"
+  ],
+  "license": "MIT",
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "linux",
+      "win32"
+    ],
+    "runtimes": {
+      "python": ">=3.11"
+    }
+  }
+}

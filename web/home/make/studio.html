@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>itwalks: the studio</title>
+<!-- Where make/stills.mjs takes the pictures that are not the page itself: one servo, a step of the guide, the card for links, the icon.  (MIT) -->
+<style>@font-face{font-family:"Instrument Sans";src:url(../font/instrument-sans-bold.woff2) format("woff2");font-weight:700}
+body{margin:0;font:700 84px/1 "Instrument Sans";letter-spacing:-.024em;word-spacing:.05em;color:#15171a}canvas{position:absolute;left:0;top:0}#card{position:absolute;inset:0;width:1200px;height:630px;background:linear-gradient(#f7f7f6,#eeeeed 46%,#dfe1e3)}#card img{position:absolute;left:56px;top:50px;height:40px}#card p{position:absolute;left:54px;top:158px;margin:0;white-space:nowrap}#card b{position:absolute;left:56px;bottom:56px;font-size:40px;line-height:1;padding:19px 34px 21px;border-radius:16px;background:#ff762a;color:#0b0c0e;letter-spacing:-.012em}#card i{font-style:normal;display:inline-block;margin:0 .035em;transform:translateY(-.035em)}
+#names{position:absolute;left:0;top:0;letter-spacing:-.01em;word-spacing:0}#names b{position:absolute;font-size:26px;line-height:30px;white-space:nowrap}
+#icon{width:180px;height:180px;background:#ff762a;display:grid;place-items:center}#icon svg{width:122px}[hidden]{display:none!important}</style></head>
+<body><div id="card" hidden><img src="../../logo.svg" alt=""><p>3D<i>-</i>print this<br>robot dog.</p><b>Free</b></div><canvas></canvas><div id="names" hidden></div><div id="icon" hidden></div>
+<script type="module">
+import {MODEL, PAINT, PALETTE, PARTS, SIZE, matrix, posed} from '../dog.js'
+import {createDraw, unpack} from '../draw.js'
+import {STOPS, camera, cameras, rest} from '../stage.js'
+import {look, place} from '../math.js'
+const canvas = document.querySelector('canvas'), draw = createDraw(canvas), DOG = 'DS3235', bin = async (m, f, of) => draw.load(m, unpack(m, await new Response((await fetch('../model/' + f + '.bin.gz')).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), of)
+await document.fonts.load('700 20px "Instrument Sans"'); await bin(MODEL.things, 'things', ''); await bin(MODEL.dogs[DOG], DOG, DOG + '/')
+for (const n of Object.keys(MODEL.dogs)) draw.setPrint(n, await createImageBitmap(await (await fetch(`../model/${n}.webp`)).blob()))
+function shoot(items, cam, w, h, print = DOG) {
+  const d = devicePixelRatio; canvas.width = w * d; canvas.height = h * d; canvas.style.width = w + 'px'; canvas.style.height = h + 'px'
+  const near = Math.max(.08 * cam.dist, cam.dist - 3), far = Math.min(6 * cam.dist, cam.dist + 6), view = look(cam.eye, cam.at), proj = new Float32Array([2 * cam.S / w, 0, 0, 0, 0, 2 * cam.S / h, 0, 0, 1 - 2 * cam.cx / w, 2 * cam.cy / h - 1, -(far + near) / (far - near), -1, 0, 0, -2 * far * near / (far - near), 0])
+  draw.frame({view, proj, eye: cam.eye, items, focus: cam.focus, high: cam.high, light: cam.light, az: cam.az ?? 0, palette: PALETTE, top: cam.top ?? 1, print})
+}
+/** One servo on nothing, both in the same scale. */
+window.servo = (name, w, h) => {
+  const m = MODEL.things.meshes[name], az = -1.12, el = .32, dist = 1, S = h * .7 / .0505, C = [Math.cos(az), Math.sin(az)], R = [-C[1], C[0]]
+  shoot([{mesh: name, m: place([-(m.lo[0] + m.hi[0]) / 2000, 0, -m.lo[2] / 1000], [1, 0, 0, 0], .001), pal: PAINT[name]}], {eye: [dist * Math.cos(el) * C[0], dist * Math.cos(el) * C[1], dist * Math.sin(el)], at: [0, 0, 0], dist, S, cx: w * .48, cy: h * .875, focus: [0, 0, .034], high: .05, light: [C[0] * .42 - R[0] * .3, C[1] * .42 - R[1] * .3, .95]}, w, h, name)
+}
+/** The whole dog in a room of the picture. */
+window.whole = (w, h, room) => {
+  const D = SIZE[DOG], set = cameras({hero: room, film: room, laid: room, end: room, plug: room, roam: room, phone: room}, 'wide', DOG, {h: 0, w: {}}, 40), P = posed(rest(D).body, rest(D).joints, D, D, MODEL.dogs[DOG].places)
+  shoot(PARTS.filter(part => !part.way.deep).map(part => ({mesh: part.servo ? DOG : DOG + '/' + part.mesh, m: matrix(P.get(part.id)), pal: part.servo ? PAINT[DOG] : null, noShadow: !!part.way.inside, dim: part.way.dark ? .2 : 1})), camera(set, STOPS.at(-1)), w, h)
+}
+/** The step of the guide in which the legs come on, in the colours of the page: the open body, three legs in their places, the fourth on its way. */
+window.step = async (name, w, h) => {
+  if (name !== DOG) await bin(MODEL.dogs[name], name, name + '/')
+  const D = SIZE[name], room = {x: w * .13, y: h * .05, w: w * .72, h: h * .84}, set = cameras({hero: room, film: room, laid: room, end: room, plug: room, roam: room, phone: room}, 'tall', name, {h: 0, w: {}}, 40), P = posed(rest(D).body, rest(D).joints, D, D, MODEL.dogs[name].places)
+  const on = PARTS.filter(q => q.leg >= 0 || q.id === 'hull' || q.servo), items = on.map(q => { const g = P.get(q.id); return {mesh: q.servo ? name : name + '/' + q.mesh, m: matrix(q.leg === 0 ? {...g, p: [g.p[0] + .075, g.p[1], g.p[2]]} : g), pal: q.servo ? PAINT[name] : null} })
+  shoot(items, camera(set, STOPS.at(-1)), w, h, name)
+}
+/** Every print bed from above, four in a row: a plate of 210 x 210 mm, on it the parts as they lie in the file. beds: [{name, mat, parts: [{p, t}]}] */
+window.beds = async (beds, w, h) => {
+  const {Part, move, rbox} = await import('./mesh.mjs'), {MAT} = await import('../dog.js'), n = 4, px = w / n, S = 24 * px / .232, items = [], text = document.querySelector('#names'), high = Math.ceil(beds.length / n)
+  const own = (name, part) => { const V = part.v, k = .01, b = new ArrayBuffer(V.length * 16 + part.t.length * 2), d = new DataView(b); if (V.length > 65535) throw new Error(name + ' is too big'); V.forEach((v, i) => { for (let j = 0; j < 3; j++) { d.setInt16(16 * i + 2 * j, Math.round(v[j] / k), true); d.setInt8(16 * i + 8 + j, Math.round(v[3 + j] * 127)) } d.setUint8(16 * i + 11, v[6]) }); part.t.forEach((v, i) => d.setUint16(V.length * 16 + 2 * i, v, true)); draw.load({verts: V.length, index: part.t.length, meshes: {[name]: {v: [0, V.length], t: [0, part.t.length], k}}}, b, ''); return name }
+  own('plate', new Part().add(move(rbox(210, 210, 2, 9, .6, 2), 0, 0, -1), MAT.paper)); document.body.style.background = '#f1f1ef'; text.hidden = false; text.style.cssText = `width:${w}px;height:${h}px`
+  beds.forEach((bed, i) => {
+    const x = (i % n + .5 - n / 2) * .232, y = (high / 2 - (i / n | 0) - .5) * h / high / px * .232 + .009, m = place([x, y, .002], [1, 0, 0, 0], .001); items.push({mesh: 'plate', m, pal: null})
+    bed.parts.forEach((g, k) => items.push({mesh: own(`bed${i}.${k}`, new Part().add(move(g, -105, -105, 0), MAT[bed.mat])), m, pal: null}))
+    const t = document.createElement('b'); t.textContent = bed.name; t.style.cssText = `left:${w / 2 + x / .232 * px - .105 / .232 * px}px;top:${h / 2 - (y - .105) / .232 * px + 7}px`; text.append(t)
+  })
+  shoot(items, {S, dist: 24, eye: [0, 0, 24], at: [0, .0001, 0], cx: w / 2, cy: h / 2, focus: [0, 0, .62 * Math.hypot(n, high * h / high / px) * .232], high: .06, light: [-.34, .34, .95], az: -Math.PI / 2, top: 0}, w, h)
+}
+window.card = () => { document.querySelector('#card').hidden = false; window.whole(1200, 630, {x: 476, y: 30, w: 760, h: 580}) }
+window.icon = async () => { canvas.hidden = true; const i = document.querySelector('#icon'); i.hidden = false; i.innerHTML = (await (await fetch('../../icon.svg')).text()).replace(/@media.*?\}\}/, '') }
+window.ok = true
+</script></body></html>

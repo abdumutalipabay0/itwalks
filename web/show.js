@@ -4,7 +4,7 @@ import {Walker, EXAM} from './engine.js'
 import {TR, pose, poses, shape, ring, clip} from './scene.js'
 import {TICK} from './drive.js'
 
-const ORANGE = [.89, .34, .18]
+const ORANGE = [1, .463, .165]
 
 /** How far a robot reaches to each side of its path. */
 export function reach(facts) {
@@ -16,7 +16,7 @@ export function reach(facts) {
 /** Standing as drawn. */
 export function standing(parts, facts) {
   const nb = facts.bodies.xpos.length / 3, M = pose(poses(facts.bodies.xpos, facts.bodies.xquat, nb), nb)
-  return {frame: () => ({actors: [{parts, M}], aim: [M[1][12], M[1][13], facts.height * .62], far: 3.1 * facts.size, span: 2 * facts.size})}
+  return {frame: () => ({actors: [{parts, M}], aim: [M[1][12], M[1][13], facts.height * .62], far: 3.1 * facts.size})}
 }
 
 const UP = 1.1, HAND = .8      // seconds: to straighten the legs again, for a hand to put it back
@@ -26,7 +26,7 @@ const UP = 1.1, HAND = .8      // seconds: to straighten the legs again, for a h
 export function resting(mj, parts, facts, calm, from) {
   const nb = facts.bodies.xpos.length / 3, {live} = facts, w = new Walker(mj, {...live, xml: still(live.xml), balls: []}), k = w.model, d = w.data, {nu} = k, F = k.geom_friction, was = F.slice(), mass = k.body_mass.slice(), root = live.root ?? 1, high = live.qpos[2], names = live.names
   const inertia = k.body_inertia.slice(), motor = {force: k.actuator_forcerange.slice(), gain: k.actuator_gainprm.slice(), bias: k.actuator_biasprm.slice()}, ng = motor.gain.length / nu, nbias = motor.bias.length / nu, home = live.qadr.map(a => live.qpos[a])
-  let A = poses(w.xpos, w.xquat, nb), B = A, acc = 0, t = 0, asked = false, load = 1, more = 0, strength = 1, low = 0, bent = 0, slick = false
+  let A = poses(w.xpos, w.xquat, nb), B = A, acc = 0, t = 0, asked = false, load = 1, more = 0, strength = 1, low = 0, bent = 0, slick = false, tired = 0
   let way = null, step_ = null, hand = null      // {q, t}: from these angles to the standing pose. {t}: it tries to walk. {q, t}: somebody lifts it
   const sunk = () => w.qpos[2] < EXAM.held * high, ease = u => { u = clip(u, 0, 1); return u * u * (3 - 2 * u) }, legs = strides(k, d, facts)
   /** Where the servos are told to go. After a rest on the floor they get there slowly, as a sketch with a soft start does: at once would throw it on its back. */
@@ -40,6 +40,7 @@ export function resting(mj, parts, facts, calm, from) {
       q[2] += .12 * high * Math.sin(Math.PI * u); d.qpos.set(q); d.qvel.fill(0); mj.mj_forward(k, d)
       if (hand.t >= HAND) { hand = null; low = 0 }
     } else {
+      if (tired && !sunk()) { tired = Math.min(.9, tired + .16 * TICK); weaken(); t = Math.min(t, 6) }
       d.ctrl.set(aims()); for (let i = 0; i < w.nsub; i++) mj.mj_step(k, d)
       if (way && (way.t += TICK) >= UP) way = null
       if (step_ && ((step_.t += TICK) > 1.6 || sunk())) step_ = null
@@ -50,7 +51,7 @@ export function resting(mj, parts, facts, calm, from) {
     const now = Math.max(.02 * mass[root], mass[root] + more), q = now / mass[root]
     k.body_mass.set(mass.map((v, b) => load * (b === root ? now : v))); k.body_inertia.set(inertia.map((v, i) => load * (Math.floor(i / 3) === root ? q * v : v)))
   }
-  const weaken = () => { for (let j = 0; j < nu; j++) { k.actuator_gainprm[j * ng] = motor.gain[j * ng] * strength; k.actuator_biasprm[j * nbias + 1] = motor.bias[j * nbias + 1] * strength; for (const i of [2 * j, 2 * j + 1]) k.actuator_forcerange[i] = motor.force[i] * strength } }
+  const weaken = () => { const strong = strength * (1 - tired); for (let j = 0; j < nu; j++) { k.actuator_gainprm[j * ng] = motor.gain[j * ng] * strong; k.actuator_biasprm[j * nbias + 1] = motor.bias[j * nbias + 1] * strong; for (const i of [2 * j, 2 * j + 1]) k.actuator_forcerange[i] = motor.force[i] * strong } }
   const floor = () => { for (let i = 0; i < F.length; i += 3) F[i] = slick ? EXAM.no_grip : was[i] }
   const begin = () => { weigh(); w.reset(); t = acc = low = bent = 0; way = step_ = hand = null; A = B = poses(w.xpos, w.xquat, nb) }
   const settle = () => { if (calm) { for (let i = 0; i < 4 / TICK; i++) step(); A = B = poses(w.xpos, w.xquat, nb) } }      // for people who asked for less motion: only how it ends
@@ -65,18 +66,18 @@ export function resting(mj, parts, facts, calm, from) {
     /** Its middle of mass. */
     get middle() { const c = d.subtree_com; return [c[3 * root], c[3 * root + 1], c[3 * root + 2]] },
     /** How much heavier than drawn it is shown: 0, .1 or .2. */
-    get extra() { return +(load - 1).toFixed(2) }, get slick() { return slick },
+    get extra() { return +(load - 1).toFixed(2) }, get slick() { return slick }, get tired() { return !!tired },
     /** Change it while it stands there: kilograms more or less in the trunk, and what is left of the servos' strength. When strength comes back, it gets up by itself. */
     tune(o) {
       if (o.more !== undefined) more = o.more
       if (o.strength !== undefined) { if (o.strength > strength + .02) { slowly(); this.helped = false } strength = o.strength }
       if (sunk() && !way) slowly()
-      load = 1; slick = false; floor(); weigh(); weaken(); asked = false; t = Math.min(t, 2); settle()
+      load = 1; slick = false; tired = 0; floor(); weigh(); weaken(); asked = false; t = Math.min(t, 2); settle()
     },
     /** It tries to walk: one pair of feet after the other goes up. For a supply that breaks down when the servos ask for more. */
     walk() { step_ = {t: 0}; t = Math.min(t, 2) },
     /** Put it back on its feet, as a hand would. */
-    lift() { if (hand) return; asked = slick = false; load = 1; floor(); weigh(); way = step_ = null; hand = {q: Array.from(d.qpos), t: 0}; t = 0; settle() },
+    lift() { if (hand) return; asked = slick = false; load = 1; tired = 0; floor(); weigh(); weaken(); way = step_ = null; hand = {q: Array.from(d.qpos), t: 0}; t = 0; settle() },
     /** The exam says that it sinks. Some hold it just as drawn, but not every copy of them on every floor: find the smallest change, within the exam's, that
         brings this one down, and show that. slips: it sinks only where the floor has no grip. */
     fail(slips) {
@@ -84,7 +85,7 @@ export function resting(mj, parts, facts, calm, from) {
       asked = true; way = hand = null
       if (sunk()) return                      // it lies there already
       search: for (slick of slips ? [true] : [false, true]) for (load of [1, 1 + EXAM.mass / 2, 1 + EXAM.mass]) { floor(); begin(); while (t < 4 && !sunk()) step(); if (sunk()) break search }
-      if (!sunk()) { load = 1; slick = false; floor() }
+      if (!sunk()) { load = 1; slick = false; floor(); tired = .01 }      // they hold it, but only until they are too hot: then they get weaker and weaker
       begin(); settle()
     },
     /** Where a joint is, for a label. */
@@ -98,7 +99,7 @@ export function resting(mj, parts, facts, calm, from) {
     frame(dt) {
       acc += Math.min(dt, .06)
       while (acc >= TICK) { acc -= TICK; A = B; if (t < 12) { step(); B = poses(w.xpos, w.xquat, nb) } }      // by then nothing moves any more
-      return {actors: [{parts, M: pose(A, nb, B, clip(acc / TICK, 0, 1))}], aim: [0, 0, facts.height * .62], far: 3.1 * facts.size, span: 2 * facts.size}
+      return {actors: [{parts, M: pose(A, nb, B, clip(acc / TICK, 0, 1))}], aim: [0, 0, facts.height * .62], far: 3.1 * facts.size}
     },
     end() { w.delete() },
   }
@@ -124,9 +125,9 @@ const still = xml => xml.replace(/^ *<body name="ball\d+" pos="-50 .*<\/body>\n/
 
 /** Several gaits next to each other, the best one in the middle and in full color. start(list) begins a heat; each entry: {gait, name, world, push}. */
 export function heats(mj, scene, parts, facts, live, places) {
-  const nb = facts.bodies.xpos.length / 3, lane = 2 * reach(facts) + .22 * facts.size, xml = still(live.xml), W = Array.from({length: places}, () => new Walker(mj, {...live, xml, balls: []}))
+  const nb = facts.bodies.xpos.length / 3, lane = 2 * reach(facts) + .5 * facts.size, xml = still(live.xml), W = Array.from({length: places}, () => new Walker(mj, {...live, xml, balls: []}))
   const y = i => (i % 2 ? 1 : -1) * Math.ceil(i / 2) * lane, m = W[0].model, was = {friction: m.geom_friction.slice(), mass: m.body_mass.slice(), force: m.actuator_forcerange.slice(), gain: m.actuator_gainprm.slice(), bias: m.actuator_biasprm.slice()}
-  const mark = scene.vao(ring(.93, 1)), R = Math.max(reach(facts), .5 * facts.size) * 1.02, line = scene.vao(shape(6, [1, 1, 1]))
+  const mark = scene.vao(ring(.95, 1), 'ring'), R = Math.max(reach(facts), .5 * facts.size) * 1.02
   let run = [], acc = 0, t = 0
   const world = (w, o = {}) => {              // the same model on another floor, heavier, or with weak motors
     const {model: k} = w, F = k.geom_friction, G = k.actuator_gainprm, B = k.actuator_biasprm, C = k.actuator_forcerange, s = o.motor ?? 1, ng = G.length / k.nu, nbias = B.length / k.nu
@@ -158,11 +159,11 @@ export function heats(mj, scene, parts, facts, live, places) {
       while (acc >= TICK) { acc -= TICK; self.step() }
       const u = clip(acc / TICK, 0, 1)
       for (const r of run) { r.M = pose(r.A, nb, r.B, u); if (r.down) r.pale += (.86 - r.pale) * .05 }
-      const xs = run.map(r => r.M[1][12]), best = xs[0] ?? 0, wide = lane * Math.max(3, run.length), low = Math.min(0, best, ...xs), high = Math.max(0, best, ...xs), mid = .4 * clip(best, low, high) + .3 * (low + high), things = [{flat: true, m: line, c: [.62, .67, .73], M: new Float32Array([.004, 0, 0, 0, 0, wide / 2, 0, 0, 0, 0, .0006, 0, .62 * facts.size, 0, 0, 1])}]
-      if (run.length) { const a = run[0].M[1]; things.push({flat: true, m: mark, c: ORANGE, M: new Float32Array([R, 0, 0, 0, 0, R, 0, 0, 0, 0, 1, 0, a[12], a[13], .0015, 1])}) }
-      return {actors: run.map(r => ({parts, M: r.M, pale: r.pale})), things, aim: [mid, 0, facts.height * .4], far: Math.max(3.2 * facts.size, 1.42 * wide + 1.6 * facts.size) + .75 * (high - low), span: Math.max(2 * facts.size, .7 * wide + 1.4 * facts.size), run}
+      const xs = run.map(r => r.M[1][12]), best = xs[0] ?? 0, wide = lane * (run.length - 1), far_ = 1.5 * facts.size, low = Math.max(best - far_, Math.min(...xs, best)), high = Math.min(best + far_, Math.max(...xs, best)), v = scene.view, el = Math.sin(scene.cam.el), things = []
+      if (run.length) { const a = run[0].M[1]; things.push({flat: true, mesh: mark, c: ORANGE, M: new Float32Array([R, 0, 0, 0, 0, R, 0, 0, 0, 0, 1, 0, a[12], a[13], .0015, 1])}) }
+      return {actors: run.map(r => ({parts, M: r.M, pale: r.pale})), things, aim: [(low + high) / 2, 0, facts.height * .5], far: Math.max(1.2 * (wide * el + 1.7 * facts.size), (high - low + 1.75 * facts.size + .3 * wide) * 1.12 * (v ? v.H / v.W : 1)) / .619, run}
     },
-    end() { for (const w of W) w.delete(); scene.free(mark); scene.free(line) },
+    end() { for (const w of W) w.delete() },
   }
   return self
 }

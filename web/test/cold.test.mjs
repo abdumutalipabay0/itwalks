@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {missing, sleep, start} from './chrome.mjs'
 
-const LATE = 1500, FILES = {'lab.html': ['presets.json', 'power.json', 'mujoco.js', 'mujoco.wasm', 'worker.js'], 'servos.html': ['servos.json'], 'known.html': ['known.json', 'presets.json'], 'test-your-servo.html': ['servos.json']}
+const LATE = 1500, FILES = {'lab.html': ['presets.json', 'power.json', 'mujoco.js', 'mujoco.wasm', 'worker.js'], 'servos.html': ['servos.json'], 'known.html': ['presets.json'], 'test-your-servo.html': ['servos.json']}
 /** Each file at another time, always the same for one file: the order in which they arrive must not matter. */
 const SHUFFLED = [{file: p => /\.(js|json|wasm)$/.test(p), late: p => 80 + [...p.split('/').pop()].reduce((s, c) => (31 * s + c.charCodeAt(0)) % 997, 7)}]
 const CASES = Object.entries(FILES).flatMap(([page, files]) => [[page, 'as it is', []], [page, 'every file at its own time', SHUFFLED],
@@ -38,8 +38,8 @@ const CHECK = {
     await settled(); await sleep(LATE); await settled(); await p.js(() => lab.A.done)      // what came late may have asked again
     const {head, supply, power} = await p.js(() => Object.fromEntries(['head', 'supplySays', 'power'].map(id => [id.replace('Says', ''), document.getElementById(id).textContent.replaceAll('\u00a0', ' ')])))
     if (link) { assert.match(head, /spider/); return }
-    assert.match(head, /^(At 2\D*kg|On 4 AA) this dog/, head)
-    if (gone === 'power.json') assert.match(supply, /did not load/, 'a battery that was not checked is no all-clear: say why'); else assert.match(head, /^On 4 AA this dog/, 'the battery counts')
+    if (gone === 'power.json') assert.match(supply, /did not load/, 'a battery that was not checked is no all-clear: say why'); else assert.match(head, /^No\. On 4 AA this dog/, 'the battery counts')
+    if (gone === 'power.json') assert.match(head, /^Yes\. To walk, it may weigh/, head)
     assert.match(power, /Walking/)
   },
   async 'servos.html'(p, gone) {
@@ -47,7 +47,7 @@ const CHECK = {
     await p.until(() => document.querySelector('tbody th')?.textContent.startsWith('MG996R'), 10000, 'the MG996R first: what somebody typed before the table came counts')
   },
   async 'known.html'(p, gone) {
-    const want = [...gone === 'known.json' ? [] : ['/Version|no result/'], ...gone === 'presets.json' ? [] : ['/Sesame/']]
+    const want = [gone ? '/calculated/' : '/two servos each/']
     await p.until(new Function(`return ${want.map(w => `${w}.test(document.body.innerText)`).join(' && ')}${gone ? ' && /did not load/.test(document.body.innerText)' : ''}`), 10000, `${want.join(' and ')}${gone ? ' and why the rest is missing' : ''}`)
   },
   async 'test-your-servo.html'(p, gone) {
@@ -56,7 +56,7 @@ const CHECK = {
 }
 /** Somebody types while the page is still loading. */
 const VISITOR = {
-  async 'lab.html'(p) { await p.until(() => document.querySelector('#supply') && window.lab, 20000, 'the fields'); await p.type('#supply', '4 AA'); await p.type('#total', '2') },
+  async 'lab.html'(p) { await p.until(() => document.querySelector('#supply') && window.lab, 20000, 'the fields'); await p.js(() => document.querySelector('#full').click()); await p.type('#supply', '4 AA'); await p.type('#total', '2') },
   async 'servos.html'(p) { await p.until(() => document.readyState !== 'loading', 5000); await p.type('#q', 'mg 996r') },
   async 'known.html'() {},
   async 'test-your-servo.html'(p) { await p.until(() => document.readyState !== 'loading', 5000); await p.type('#servo', 'MG996R', false); await p.type('#g1', '850', false); await p.type('#arm', '10', false) },
