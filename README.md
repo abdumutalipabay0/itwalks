@@ -103,7 +103,7 @@ Will your servos carry it? Ask the [calculator](https://abdumutalipabay0.github.
 
 ## Listed in
 
-The [survey of AI for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group (case R171), the [survey on brain-body co-design](https://github.com/Yuxing-Wang-THU/SurveyBrainBody), [Awesome Quadrupedal Robots](https://github.com/curieuxjy/Awesome_Quadrupedal_Robots), [Awesome MuJoCo](https://github.com/Tadinu/awesome_mujoco), [Awesome Embodied AI](https://github.com/wadeKeith/Awesome-Embodied-AI) and more.
+The [survey of AI for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group (case R171), [Agentic Awesome Skills](https://github.com/sickn33/agentic-awesome-skills), the [survey on brain-body co-design](https://github.com/Yuxing-Wang-THU/SurveyBrainBody), [Awesome Quadrupedal Robots](https://github.com/curieuxjy/Awesome_Quadrupedal_Robots), [Awesome MuJoCo](https://github.com/Tadinu/awesome_mujoco), [Awesome Embodied AI](https://github.com/wadeKeith/Awesome-Embodied-AI), [Awesome Raspberry Pi](https://github.com/blackout314/awesome-raspberry-pi) and more. The [class resources](https://github.com/michaelshiloh/resourcesForClasses) of a robotics teacher use our [servo table](https://abdumutalipabay0.github.io/itwalks/servos.html).
 
 If you build one, we would love to hear how it went: [tell us](https://github.com/abdumutalipabay0/itwalks/issues).
 
