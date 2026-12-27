@@ -1,10 +1,10 @@
 """The parts of itwalks. ../itwalks.py is the command that calls them. Each one says at its top what it does and what it does not do.
 A part uses only parts that stand above it in this list, so it can be read from the top.
 
-No part opens a network connection. The page of a walk loads MuJoCo from the web when somebody presses "Drive it" in it.
-Three run something else: controllers.py the controller.py that somebody names, sketch.py the one that itwalks wrote, to compare it with the program for the board,
-and pictures.py starts ffmpeg, if there is one.
-The commands, exports.py, sketch.py, page.py and pictures.py write files. files.py says which ones they may write over.
+One part opens a network connection: cmd_dog.py fetches the finished robot dog from the page of itwalks, when somebody asks for a new one outside of a clone. It sends nothing. The page of a walk loads MuJoCo from the web when somebody presses "Drive it" in it.
+Five run something else: controllers.py the controller.py that somebody names, sketch.py the one that itwalks wrote, to compare it with the program for the board, pictures.py
+ffmpeg, if there is one, cmd_dog.py the scripts in the folder of a dog, which draw and check it, and cmd_mcp.py itwalks itself.
+The commands, exports.py, sketch.py, robot_file.py, page.py and pictures.py write files. files.py says which ones they may write over.
 
 What all of them use
 basics.py          What every other part may use: the two errors that are said without a traceback, numbers and weights as text, and names out of strange files made harmless.
@@ -49,6 +49,8 @@ What a walk leaves
 exports.py         What a walk leaves for MuJoCo: robot.xml with its shapes, and controller.py, which plays the gait without itwalks.
 board_code.py      The Arduino code as text with gaps: the program of a robot, that of one servo on the table, the drivers for each kind of servo, sensor, button and phone.
 sketch.py          Writes the program for the board out of the pieces in board_code.py, and plays it back against controller.py before anybody gets it.
+thin.py            The drawing of a robot with fewer triangles: without what nobody sees, and without the edges that change its shape least.
+robot_file.py      robot-NAME.json: everything that the ready-made program on the board (firmware/ in the repository) has to know of one robot, so that nobody compiles anything.
 papers.py          The two papers of a walk: report.md, how it did, and parts.md, what to buy, how to wire it and how to test a servo.
 pictures.py        Pictures and films of a robot.
 page.py            robot.html: puts a walk, its exam and the model into viewer.html, which lies beside itwalks.py.
@@ -58,5 +60,7 @@ cmd_walk.py        The commands `check`, `walk` and `sketch`: they ask the other
 cmd_exam.py        The commands `exam`, `motors` and `race`: they ask the other parts in order, write the files and say what came out.
 cmd_servo.py       The command `servo`: what the table knows about one servo, its numbers for a simulation (--model), and the program to test one (--test-sketch).
 cmd_limits.py      The command `limits`: puts the question of the command line together, and says the answer of limits.py in plain sentences or as JSON.
+cmd_dog.py         The command `dog`: the finished robot dog in a folder, its numbers, and everything new after a change, with change.py from that folder.
+cmd_mcp.py         The command `mcp`: the same tools for agents that speak the Model Context Protocol, over stdin and stdout.
 cmd_diagnose.py    The command `diagnose`: understands how somebody says what is wrong, asks fault_finder.py, and says the answer in plain sentences or as JSON.
 """

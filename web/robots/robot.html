@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>itwalks: one robot</title>
+<meta name="description" content="A walking robot, made from one sentence. Drive it.">
+<meta name="theme-color" content="#f6f6f4">
+<link rel="icon" href="../icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="preload" href="../home/font/instrument-sans-bold.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="../lab.css">
+<style>#side details{margin-top:18px}#side details p{margin-top:14px;text-wrap:pretty}#side .lead{max-width:22em}footer{padding-top:0}</style>
+</head><body data-mode="result">
+<header><a id="home" href="../index.html" aria-label="itwalks"><svg id="logo" aria-hidden="true" viewBox="55 -740 3412 752" fill="currentColor"><path transform="translate(0)" d="M60 0L60 -510L210 -510L210 0L60 0ZM55 -578L55 -740L215 -740L215 -578L55 -578Z"/><path transform="translate(256)" d="M302 11Q204 11 156.5 -36.5Q109 -84 109 -181L109 -624L259 -680L259 -176Q259 -142 278 -125Q297 -108 337 -108Q352 -108 365 -111Q378 -114 391 -118L391 -4Q378 3 354.5 7Q331 11 302 11ZM14 -396L14 -510L391 -510L391 -396L14 -396Z"/><path transform="translate(783)" d="M166 0L10 -510L168 -510L246 -154L242 -154L340 -510L480 -510L579 -154L575 -154L652 -510L806 -510L650 0L506 0L406 -355L410 -355L310 0L166 0Z"/><path transform="translate(1585)" d="M381 0Q375 -22 372.5 -47Q370 -72 370 -105L366 -105L366 -346Q366 -377 345.5 -394.5Q325 -412 285 -412Q247 -412 224.5 -399Q202 -386 195 -361L52 -361Q62 -430 123 -475Q184 -520 290 -520Q400 -520 458 -471Q516 -422 516 -330L516 -105Q516 -80 519.5 -54.5Q523 -29 531 0L381 0ZM203 10Q127 10 82 -28.5Q37 -67 37 -131Q37 -202 90.5 -245.5Q144 -289 240 -302L389 -323L389 -236L265 -217Q225 -211 206 -195Q187 -179 187 -151Q187 -126 205 -113Q223 -100 253 -100Q300 -100 333 -125.5Q366 -151 366 -185L380 -105Q358 -48 313 -19Q268 10 203 10Z"/><path transform="translate(2142)" d="M60 0L60 -720L210 -720L210 0L60 0Z"/><g transform="translate(2398)"><mask id="hip" maskUnits="userSpaceOnUse" x="0" y="-800" width="700" height="900"><path fill="#fff" d="M0-800H700V100H0z"/><path fill="#000" d="M414 -425A38 38 0 1 0 490 -425A38 38 0 1 0 414 -425Z"/></mask><path mask="url(#hip)" d="M60 0V-720H210V0ZM376.8 -484.6A96 96 0 1 1 512.9 -350.8L311.1 -185.4A68 68 0 0 1 214.7 -280.2ZM229.7 -189.2A62 62 0 1 1 308.5 -285.0L506.5 -114.4A56 56 0 0 1 435.4 -27.9ZM470.0 0.0A82 82 0 1 1 470.0 -164.0L471.0 -164.0A82 82 0 0 1 471.0 0.0Z"/></g><path transform="translate(2988)" d="M266 10Q154 10 88 -35Q22 -80 16 -159L150 -159Q155 -125 184.5 -107.5Q214 -90 266 -90Q313 -90 334.5 -103.5Q356 -117 356 -142Q356 -161 343.5 -171.5Q331 -182 298 -189L216 -206Q125 -225 82 -263.5Q39 -302 39 -363Q39 -437 96 -478.5Q153 -520 255 -520Q356 -520 416 -479.5Q476 -439 482 -367L348 -367Q344 -393 320 -406.5Q296 -420 252 -420Q212 -420 192.5 -408.5Q173 -397 173 -376Q173 -358 189 -347.5Q205 -337 242 -329L334 -310Q411 -294 450.5 -250.5Q490 -207 490 -148Q490 -73 431.5 -31.5Q373 10 266 10Z"/></svg></a></header>
+<main id="page">
+<div id="stage">
+ <div id="view"><canvas id="gl" aria-label="3D view of the robot; drag to look around, scroll to zoom"></canvas>
+  <svg id="band" aria-hidden="true"><g hidden><line stroke-linecap="round" stroke="#ff762a"/><circle r="5" fill="#ff762a"/><circle r="11" fill="none" stroke="#ff762a" stroke-width="2.5"/><text font-size="17" font-weight="700" fill="#15171a"></text></g></svg>
+  <p id="say" role="status"></p>
+ </div>
+ <div id="drive" hidden>
+  <div id="pad" role="group" aria-label="Steering">
+   <button data-go="sl" aria-label="Step left" title="Step left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg><small>Q</small></button>
+   <button data-go="f" aria-label="Walk forward" title="Walk forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><small>W</small></button>
+   <button data-go="sr" aria-label="Step right" title="Step right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><small>E</small></button>
+   <button data-go="l" aria-label="Turn left" title="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 7.2A7.5 7.5 0 1 1 5 14.5M5.5 3v5h5"/></svg><small>A</small></button>
+   <button data-go="b" aria-label="Walk back" title="Walk back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><small>S</small></button>
+   <button data-go="r" aria-label="Turn right" title="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.2 7.2A7.5 7.5 0 1 1 5 14.5M5.5 3v5h5" transform="matrix(-1 0 0 1 24 0)"/></svg><small>D</small></button>
+  </div>
+  <div id="acts"><button id="ball" class="dark">Throw a ball</button><button id="go">Stop</button></div>
+ </div>
+</div>
+<div id="side"><section>
+ <h1 id="name">&nbsp;</h1>
+ <p class="lead" id="sentence"></p>
+ <div class="take"><button type="button" id="driveIt" class="go" hidden>Drive it</button><a class="button" id="files" hidden>Files</a></div>
+ <p id="why"></p>
+ <details><summary>All numbers</summary><dl id="meters"></dl><p id="needs"></p><p id="note"></p><p><a id="whole">Its test, step by step</a></p></details>
+ <div class="take quiet"><a href="index.html">More robots</a></div>
+</section></div>
+</main>
+<footer><nav aria-label="More pages"><a href="../">Robot dog</a><a href="../lab.html">Calculator</a><a href="../servos.html">Servos</a><a href="../test-your-servo.html">Test yours</a><a href="index.html">More robots</a><a href="https://github.com/abdumutalipabay0/itwalks">GitHub</a></nav><p>Tested in simulation.</p></footer>
+<noscript>This page needs JavaScript.</noscript>
+<script type="module" src="robot.js"></script>
+</body></html>

@@ -1,5 +1,6 @@
 {
  "name": "Robot dog",
+ "tile": "Yellow dog",
  "sentence": "I want a robot dog with 12 servos, controlled by an ESP32, under 100 dollars all in. What do I need and can you make it walk?",
  "servo": "MG90S",
  "power": "4 AA NiMH 2000 mAh",

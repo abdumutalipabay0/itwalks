@@ -9,3 +9,10 @@ skills/itwalks/examples/*/*
 !skills/itwalks/examples/*/parts.py
 !skills/itwalks/examples/*/*.webp
 skills/itwalks/evals/results/
+firmware/build/
+firmware/build-work/
+dog/before/
+dog/.new/
+dog/.itwalks/
+/robot-dog-*/
+itwalks-*.mcpb

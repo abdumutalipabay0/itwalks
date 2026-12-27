@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""The robots of the front page: from gallery/NAME/ to pages, films and pictures.
+"""The robots of web/robots/: from gallery/NAME/ to pages, films and pictures.
 
     python gallery/make.py                       everything again, with the itwalks.py and the viewer.html of this repository
     python gallery/make.py turtle dino           only these; the pictures that show all of them are made again too
-    python gallery/make.py --pages               only the 3D pages and the front page (after a change of the exam)
+    python gallery/make.py --pages               only the 3D pages and the page with all of them (after a change of the exam)
     python gallery/make.py --stored              the same without a new exam: the results that lie in the pages of today, in the viewer.html of today (after a change of viewer.html)
     python gallery/make.py --take NAME robot.xml gait.json     copy a finished robot into gallery/NAME, its meshes packed small
 
 gallery/NAME/ holds robot.json or robot.xml with mesh/, gait.json, and about.json: the message, and what the agent answered. Nothing is learned again.
 The exam runs again; if its verdict is no longer the one in about.json, the script says so and stops, because then the caption is wrong.
 
-It writes web/robots/NAME/: index.html, walk.mp4 and still.webp, both also for a dark page; card.jpg, the picture that a link to it shows; the robots between the marks in web/index.html,
-assets/NAME.webp, assets/robots.webp and web/card.png. Needs mujoco, numpy, pillow and ffmpeg.
+It writes web/robots/NAME/: index.html, walk.mp4 and still.webp, both also for a dark page; card.jpg, the picture that a link to it shows; the robots between the marks in web/robots/index.html,
+assets/NAME.webp and assets/robots.webp. The front page is another thing: web/home/. Needs mujoco, numpy, pillow and ffmpeg.
 """
 import argparse
 import html
@@ -31,8 +31,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-MADE, ASSETS, FRONT = ROOT / "web/robots", ROOT / "assets", ROOT / "web/index.html"
-LIGHT, DARK, POOL = (233, 237, 241), (20, 23, 28), (52, 60, 71)      # the floor of web/front.css; on the dark page a lamp shines on the floor, or a black robot is lost
+MADE, ASSETS, ALL = ROOT / "web/robots", ROOT / "assets", ROOT / "web/robots/index.html"
+LIGHT, DARK, POOL = (233, 237, 241), (20, 23, 28), (52, 60, 71)      # the floor of web/robots/index.html; on a dark page a lamp shines on the floor, or a black robot is lost
 MOST = 9000                                             # triangles in one mesh
 W, H, FPS, FINE = 960, 720, 30, 2                       # FINE: every pixel is drawn this many times in both directions
 
@@ -141,7 +141,7 @@ def page(name, about, text):
     files = f'<a id="files" href="{FILES}/{name}/folder">Files to build it</a>' if (HERE / name / "folder").exists() else ""
     if (HERE / name / "controller.py").exists() and '"why":' not in text:      # said when a link asks for #live
         text = text.replace('"live":null', '"live":null,"why":"This one walks with a program of its own, so it can only be replayed here."', 1)
-    text = f'{text[:a]}<a id="home" href="../../index.html">All robots</a>{files}{text[a:b]}<p id="asked">\u201c{html.escape(about["sentence"])}\u201d</p>{text[b:]}'
+    text = f'{text[:a]}<a id="home" href="../index.html">All robots</a>{files}{text[a:b]}<p id="asked">\u201c{html.escape(about["sentence"])}\u201d</p>{text[b:]}'
     (MADE / name / "index.html").write_text(text, encoding="utf-8")
 
 
@@ -287,38 +287,16 @@ def films(name, about, robot, gait, states, keep):
 # ------------------------------------------------------------------ all of them
 
 def everybody():
-    """The robots in the order of the front page."""
+    """The robots in the order of their page."""
     return [(n, json.loads((HERE / n / "about.json").read_text(encoding="utf-8"))) for n in (HERE / "order.txt").read_text(encoding="utf-8").split()]
 
 
-ARROWS = "".join(f'<button type="button" data-go="{k}" aria-label="{says}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{d}"{more}/></svg></button>' for k, says, d, more in (
-    ("l", "Turn left", "M6.2 7.2A7.5 7.5 0 1 1 5 14.5M5.5 3v5h5", ""), ("f", "Walk forward", "M12 19V5M6 11l6-6 6 6", ""),
-    ("b", "Walk back", "M12 5v14M6 13l6 6 6-6", ""), ("r", "Turn right", "M6.2 7.2A7.5 7.5 0 1 1 5 14.5M5.5 3v5h5", ' transform="matrix(-1 0 0 1 24 0)"')))
-
-
-def front(robots):
-    """The robots in web/index.html, the first one beside the headline and live (web/live.js). The words are those of about.json."""
-    out = []
-    for i, (n, a) in enumerate(robots):
-        e = {k: html.escape(str(v)) for k, v in a.items()}
-        verdict = {"WALKS": "<b>Walks</b>", "WALKS, WITH PROBLEMS": '<b class="look">Walks, with problems</b>', "DOES NOT WALK": '<b class="no">Does not walk</b>'}[a["verdict"]]
-        drives, page = '"live":null' not in (MADE / n / "index.html").read_text(encoding="utf-8"), f"robots/{n}/index.html"
-        to, says = (page, "All its numbers") if i == 0 and drives else (page + "#live", "Drive it") if drives else (page, "Open in 3D")
-        bar = f'''
-<div class="drive" data-robot="{page}"><div><button type="button" class="go">Drive it</button><span class="pad" role="group" aria-label="Steering">{ARROWS}</span><button type="button" class="ball">Throw a ball</button></div>
-<p class="small" role="status">Steer it, pull it, throw balls at it: a physics engine runs in your browser, 1.7 MB.</p></div>''' if i == 0 and drives else ""
-        out.append(f'''<article{' class="first"' if i == 0 else ""}><a class="stage" href="{to}" data-film="robots/{n}/walk"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/{n}/still-dark.webp"><img src="robots/{n}/still.webp" width="{W}" height="{H}" alt="{e['name']}, walking in the simulation"{' fetchpriority="high"' if i == 0 else ' loading="lazy"'}></picture><span class="open">{says}</span></a>{bar}
-<blockquote>{e['sentence']}</blockquote>
-<p class="facts"><span><span>{verdict}, {a['worlds']} of 100 worlds</span> <span>{e['servos']}</span> <span>{e['money']}</span> <span>designed in {a['minutes']} minutes</span></span></p>
-<p class="mind">{e['mind']}</p></article>''')
-    if len(robots) % 2 == 0:                               # the others stand in pairs, and that leaves one place on the floor
-        out.append(f'''<article class="yours"><div class="stage"><picture><source media="(prefers-color-scheme:dark)" srcset="robots/floor-dark.webp"><img src="robots/floor.webp" width="{W}" height="{H}" alt="" loading="lazy"></picture></div>
-<p>This place is free. What should walk here?</p></article>''')
-    text = FRONT.read_text(encoding="utf-8")
-    for mark, some in (("first", out[:1]), ("robots", out[1:])):
-        a, b = text.index(f"<!-- {mark} -->") + len(f"<!-- {mark} -->"), text.index(f"<!-- /{mark} -->")
-        text = text[:a] + "\n" + "\n".join(some) + "\n" + text[b:]
-    FRONT.write_text(text, encoding="utf-8")
+def gallery(robots):
+    """The robots in web/robots/index.html: a picture, a name and the message each was made from. The picture light.webp comes from web/make_pictures.mjs; robot.html#NAME shows one of them in the look of the site."""
+    out = [f'''<li><a href="robot.html#{n}"><img src="{n}/light.webp" width="960" height="720" alt=""{' loading="lazy"' if i > 3 else ""}><h2>{html.escape(a.get("tile", a["name"]))}</h2><p>\u201c{html.escape(a["sentence"])}\u201d</p></a></li>''' for i, (n, a) in enumerate(robots)]
+    text = ALL.read_text(encoding="utf-8")
+    a, b = text.index("<!-- robots -->") + len("<!-- robots -->"), text.index("<!-- /robots -->")
+    ALL.write_text(text[:a] + "\n" + "\n".join(out) + "\n" + text[b:], encoding="utf-8")
 
 
 INK, DIM = (27, 31, 39), (92, 100, 113)
@@ -371,22 +349,6 @@ def together(robots, keep, seconds=6, fps=12, cols=4):
     out[0].save(ASSETS / "robots.webp", save_all=True, append_images=out[1:], duration=1000 // fps, loop=0, quality=58, method=4)
 
 
-def card(robots):
-    """The picture that a link to the site shows."""
-    im = Image.new("RGB", (1200, 630), LIGHT)
-    robot = Image.open(MADE / robots[0][0] / "still.webp").convert("RGB")
-    robot = robot.resize((840, 630), Image.LANCZOS)
-    im.paste(robot, (1200 - 800, 0))
-    draw = ImageDraw.Draw(im)
-    draw.text((64, 58), "itwalks", font=ImageFont.load_default(34), fill=RED, stroke_width=1, stroke_fill=RED)
-    for i, s in enumerate(("Say what robot", "you want.")):
-        draw.text((62, 158 + 76 * i), s, font=ImageFont.load_default(68), fill=INK, stroke_width=1, stroke_fill=INK)
-    for i, s in enumerate(("Your coding agent draws it,", "itwalks teaches it to walk.")):
-        draw.text((64, 346 + 42 * i), s, font=ImageFont.load_default(31), fill=DIM)
-    draw.text((64, 552), "Running in simulation.", font=ImageFont.load_default(23), fill=DIM)
-    im.save(ROOT / "web/card.png", optimize=True)
-
-
 def robot_card(name, about):
     """The picture that a link to one robot shows: the message, and the robot large."""
     im, robot = Image.new("RGB", (1200, 630), LIGHT), Image.open(MADE / name / "still.webp").convert("RGB")
@@ -435,8 +397,7 @@ def main():
         if not a.pages:
             films(n, about, r, gait, states, keep)
         robot_card(n, about)
-    front(robots)
-    card(robots)
+    gallery(robots)
     if not (a.pages or a.stored) and all((keep / f"{n}.npz").exists() for n, _ in robots):
         small_films([n for n, _ in robots], keep)
         together(robots, keep)

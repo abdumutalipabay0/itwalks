@@ -1,0 +1,91 @@
+{
+ "name": "itwalks",
+ "version": "0.4.0",
+ "source": "304212964c0813af7dfe15ecb95db84cadb500c93fa99f816b7b82a27ff21bdb",
+ "builds": [
+  {
+   "chipFamily": "ESP32",
+   "parts": [
+    {
+     "path": "esp32/bootloader.bin",
+     "offset": 4096
+    },
+    {
+     "path": "esp32/partitions.bin",
+     "offset": 32768
+    },
+    {
+     "path": "esp32/boot_app0.bin",
+     "offset": 57344
+    },
+    {
+     "path": "esp32/itwalks.bin",
+     "offset": 65536
+    }
+   ]
+  },
+  {
+   "chipFamily": "ESP32-S3",
+   "parts": [
+    {
+     "path": "esp32s3/bootloader.bin",
+     "offset": 0
+    },
+    {
+     "path": "esp32s3/partitions.bin",
+     "offset": 32768
+    },
+    {
+     "path": "esp32s3/boot_app0.bin",
+     "offset": 57344
+    },
+    {
+     "path": "esp32s3/itwalks.bin",
+     "offset": 65536
+    }
+   ]
+  },
+  {
+   "chipFamily": "ESP32-S2",
+   "parts": [
+    {
+     "path": "esp32s2/bootloader.bin",
+     "offset": 4096
+    },
+    {
+     "path": "esp32s2/partitions.bin",
+     "offset": 32768
+    },
+    {
+     "path": "esp32s2/boot_app0.bin",
+     "offset": 57344
+    },
+    {
+     "path": "esp32s2/itwalks.bin",
+     "offset": 65536
+    }
+   ]
+  },
+  {
+   "chipFamily": "ESP32-C3",
+   "parts": [
+    {
+     "path": "esp32c3/bootloader.bin",
+     "offset": 0
+    },
+    {
+     "path": "esp32c3/partitions.bin",
+     "offset": 32768
+    },
+    {
+     "path": "esp32c3/boot_app0.bin",
+     "offset": 57344
+    },
+    {
+     "path": "esp32c3/itwalks.bin",
+     "offset": 65536
+    }
+   ]
+  }
+ ]
+}

@@ -399,6 +399,16 @@ class Walking(unittest.TestCase):
             w.practise(r, 100, False, once=True, log=QUIET)
             self.assertEqual((made, sat), ([100], [0]))
 
+    def test_no_walks_means_that_a_given_gait_stays_as_it_is(self):
+        r, g = dog()
+        with unittest.mock.patch.object(w, "train", side_effect=AssertionError("it searched")):
+            kept, res, _ = w.practise(r, 0, False, 0, 4, g, log=QUIET)
+        for k in ("off", "sin", "cos", "sin2", "cos2", "freq"):
+            np.testing.assert_allclose(kept[k], g[k])
+        self.assertIn("verdict", res)
+        with self.assertRaisesRegex(w.Problem, "--start"):
+            w.practise(r, 0, False, log=QUIET)
+
     def test_a_body_without_feet_can_still_learn(self):
         joint = lambda i: dict(axis="pitch" if i % 2 else "yaw", to=[-.06, 0, 0], shape="box", size=[.05, .05, .04], range=[-60, 60])
         r = w.Robot(dict(name="snake", body=[dict(shape="box", size=[.06, .05, .04], mass=.1)], limbs=[dict(name="s", at=[-.03, 0, 0], links=[joint(i) for i in range(6)])]))

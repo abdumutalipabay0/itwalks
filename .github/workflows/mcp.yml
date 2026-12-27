@@ -1,0 +1,36 @@
+# Packs the MCP bundle, puts it at the release and tells the official MCP registry. By hand, after the release: Actions, mcp, Run workflow.
+name: mcp
+on:
+  workflow_dispatch:
+permissions:
+  contents: write        # the bundle goes to the release
+  id-token: write        # the registry sees by this that the repository is ours; no password, no account
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MCP_PUBLISHER_VERSION: v1.8.44
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: One file, and its hash in server.json
+        run: python mcpb/build.py && cat server.json
+      - name: To the release
+        run: gh release upload "v$(python -c 'import json; print(json.load(open("server.json"))["version"])')" itwalks-*.mcpb
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6      # v4.1.2
+      - name: The program of the registry, with its signature checked
+        run: |
+          set -euo pipefail
+          base="https://github.com/modelcontextprotocol/registry/releases/download/$MCP_PUBLISHER_VERSION"
+          curl -fsSLO "$base/mcp-publisher_linux_amd64.tar.gz"
+          curl -fsSLO "$base/mcp-publisher_linux_amd64.tar.gz.sigstore.json"
+          cosign verify-blob --bundle mcp-publisher_linux_amd64.tar.gz.sigstore.json \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$MCP_PUBLISHER_VERSION" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com mcp-publisher_linux_amd64.tar.gz
+          tar xzf mcp-publisher_linux_amd64.tar.gz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

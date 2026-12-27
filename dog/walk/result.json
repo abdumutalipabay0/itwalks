@@ -1,0 +1,259 @@
+{
+ "supply": {
+  "text": "3S LiPo 2200 mAh 50C, two 6 V 10 A BEC",
+  "read": "3S LiPo 2200 mAh, through 2 x BEC 6 V 10 A",
+  "volts": [
+   5.3,
+   5.91
+  ],
+  "amps": 8.73,
+  "strength": [
+   0.81,
+   0.9
+  ],
+  "only": "",
+  "gives_up": false,
+  "limit": null,
+  "fails": [],
+  "warn": [],
+  "unsure": [],
+  "says": "5.3 to 5.9 V at 8.7 A on average while it walks: 81 to 90% of the strength (3S LiPo 2200 mAh, through 2 x BEC 6 V 10 A)"
+ },
+ "distance_10s": 2.5215892129810125,
+ "speed": 0.25215892129810125,
+ "fell": false,
+ "drift": 0.18525618230602917,
+ "heading_off": -10.2,
+ "foot_on_ground": [
+  0.51,
+  0.53,
+  0.52,
+  0.54
+ ],
+ "trunk_drags": 0.0,
+ "slip": 0.007793263302511678,
+ "power_w": 4.999496670728046,
+ "walk_looks": {
+  "lean": {
+   "forward": 2.3,
+   "left": -0.2
+  },
+  "lifts": {
+   "FL_shin": 0.0203,
+   "FR_shin": 0.0188,
+   "RL_shin": 0.0097,
+   "RR_shin": 0.0086
+  }
+ },
+ "peak_torque": {
+  "FL_roll": 1.444,
+  "FL_thigh": 1.316,
+  "FL_knee": 1.088,
+  "FR_roll": 1.222,
+  "FR_thigh": 1.308,
+  "FR_knee": 1.138,
+  "RL_roll": 1.076,
+  "RL_thigh": 1.257,
+  "RL_knee": 1.789,
+  "RR_roll": 0.812,
+  "RR_thigh": 1.342,
+  "RR_knee": 1.456
+ },
+ "fine_physics": {
+  "distance": 2.526482477432718,
+  "fell": false
+ },
+ "sinks_in": null,
+ "knees": 0.0,
+ "drawn_into": [],
+ "begins": 0.0,
+ "disturbed": {
+  "worlds": 100,
+  "walked": 100,
+  "calm": 100,
+  "fell": 0,
+  "median_distance": 1.7178957429066557,
+  "worst_distance": 1.2830063026880323
+ },
+ "heading": {
+  "low": -25.8,
+  "median": 0.0,
+  "high": 29.0
+ },
+ "load": {
+  "FL_roll": 0.22,
+  "FL_thigh": 0.19,
+  "FL_knee": 0.27,
+  "FR_roll": 0.23,
+  "FR_thigh": 0.2,
+  "FR_knee": 0.27,
+  "RL_roll": 0.15,
+  "RL_thigh": 0.21,
+  "RL_knee": 0.26,
+  "RR_roll": 0.16,
+  "RR_thigh": 0.22,
+  "RR_knee": 0.25
+ },
+ "rated": null,
+ "stop": {
+  "worlds": 40,
+  "upright": 40,
+  "again": 40,
+  "creep": 0.0004951081710454142,
+  "turn_rate": 69.44198502746397,
+  "fell_when": {
+   "walking": 0,
+   "stopping": 0,
+   "starting": 0,
+   "turning": 0
+  }
+ },
+ "bumps": {
+  "height": 0.006,
+  "worlds": 40,
+  "walked": 40
+ },
+ "stand": {
+  "held_no_grip": 1.0,
+  "held_grip": 1.0,
+  "held_no_grip_weak": 1.0,
+  "held_grip_weak": 1.0,
+  "load": {
+   "FL_roll": 0.06,
+   "FL_thigh": 0.09,
+   "FL_knee": 0.19,
+   "FR_roll": 0.06,
+   "FR_thigh": 0.1,
+   "FR_knee": 0.19,
+   "RL_roll": 0.11,
+   "RL_thigh": 0.1,
+   "RL_knee": 0.27,
+   "RR_roll": 0.12,
+   "RR_thigh": 0.1,
+   "RR_knee": 0.27
+  },
+  "rise": {
+   "from_floor": false,
+   "from_height": 0.4,
+   "slippery": 1.0,
+   "grippy": 1.0,
+   "slippery_weak": 1.0,
+   "grippy_weak": 1.0
+  }
+ },
+ "play": {
+  "2": 0.22054596569849885,
+  "4": 0.1956296657198254
+ },
+ "shove": 0.4,
+ "power": {
+  "volts": 7.4,
+  "walking": 8.73,
+  "peak": 13.66,
+  "walking_range": [
+   8.73,
+   8.73
+  ],
+  "peak_range": [
+   13.66,
+   13.66
+  ],
+  "all_stalled": 34.1,
+  "regulator": 19,
+  "cells": 3,
+  "watts": 77.5,
+  "battery_peak": 12.2,
+  "packs": [
+   {
+    "mah": 1000,
+    "grams": 100,
+    "minutes": 7,
+    "c": 12.2
+   },
+   {
+    "mah": 1500,
+    "grams": 140,
+    "minutes": 10,
+    "c": 8.1
+   },
+   {
+    "mah": 2200,
+    "grams": 200,
+    "minutes": 15,
+    "c": 5.5
+   },
+   {
+    "mah": 3300,
+    "grams": 290,
+    "minutes": 23,
+    "c": 3.7
+   },
+   {
+    "mah": 5000,
+    "grams": 440,
+    "minutes": 34,
+    "c": 2.4
+   },
+   {
+    "mah": 8000,
+    "grams": 690,
+    "minutes": 55,
+    "c": 1.5
+   }
+  ],
+  "ten_minutes": {
+   "mah": 1460,
+   "grams": 130
+  },
+  "estimated": false
+ },
+ "weights": null,
+ "seconds_to_learn": 0.0,
+ "walks_tried": 0,
+ "mass": 2.9545399999999997,
+ "height": 0.18040790000000018,
+ "length": 0.3806381530496099,
+ "joints": 12,
+ "verdict": "WALKS",
+ "problems": [],
+ "spare_kg": 0.590908,
+ "spare_kg_more": false,
+ "spare_check": {
+  "walked": 48,
+  "worlds": 48
+ },
+ "copies": {
+  "worlds": 40,
+  "walked": 26,
+  "hottest": 0.65,
+  "works_down_to": 0.7
+ },
+ "steering": {
+  "back": 1,
+  "side": 1,
+  "turn": 1,
+  "back_speed": 0.16230676778572828,
+  "side_speed": 0.11177972672975803,
+  "turn_rate": 57.249339946265124,
+  "curve_rate": 22.68826446041954,
+  "seconds": 33.9,
+  "rides": 64,
+  "upright": 64
+ },
+ "must_lift": [
+  {
+   "servo": "DS3235",
+   "grams": 1100,
+   "arm": 15,
+   "volts": 7.4,
+   "counted": 1500,
+   "share": 0.7,
+   "kg_cm": 15.99
+  }
+ ],
+ "nearest": [],
+ "robot": "dog-DS3235",
+ "terrain": "flat",
+ "servos": "12x DS3235",
+ "imu": false
+}

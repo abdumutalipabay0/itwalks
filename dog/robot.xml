@@ -1,0 +1,181 @@
+<mujoco model="dog-DS3235">
+<!-- Written by dog.py. Weights: what the slicer says for the printed parts, data sheets for the rest, 150 g payload on top. Joint 0 = standing. -->
+<compiler angle="degree" meshdir="mesh"/>
+<custom>
+<!-- For the program on the board: it lies down after so many seconds without a command; its horns go on with the jig. -->
+<numeric name="rest_after" data="60"/>
+<numeric name="horn_jig" data="1"/>
+<!-- What the phone calls them: roll, as on the jig and in the guide. The shoulder is a printed part here. -->
+<text name="FL_roll" data="front left roll"/>
+<text name="FR_roll" data="front right roll"/>
+<text name="RL_roll" data="back left roll"/>
+<text name="RR_roll" data="back right roll"/>
+</custom>
+<asset>
+<mesh name="FL_thigh_0" file="FL_thigh_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FL_thigh_1" file="FL_thigh_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FL_thigh_2" file="FL_thigh_2.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FL_hip_0" file="FL_hip_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FL_hip_1" file="FL_hip_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FL_hip_2" file="FL_hip_2.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FL_shin_0" file="FL_shin_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FL_shin_1" file="FL_shin_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="trunk_0" file="trunk_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FR_thigh_0" file="FR_thigh_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FR_thigh_1" file="FR_thigh_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FR_thigh_2" file="FR_thigh_2.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FR_hip_0" file="FR_hip_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FR_hip_1" file="FR_hip_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FR_hip_2" file="FR_hip_2.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FR_shin_0" file="FR_shin_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="FR_shin_1" file="FR_shin_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RL_thigh_0" file="RL_thigh_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RL_thigh_1" file="RL_thigh_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RL_thigh_2" file="RL_thigh_2.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RL_hip_0" file="RL_hip_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RL_hip_1" file="RL_hip_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RL_hip_2" file="RL_hip_2.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RL_shin_0" file="RL_shin_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RL_shin_1" file="RL_shin_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RR_thigh_0" file="RR_thigh_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RR_thigh_1" file="RR_thigh_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RR_thigh_2" file="RR_thigh_2.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RR_hip_0" file="RR_hip_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RR_hip_1" file="RR_hip_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RR_hip_2" file="RR_hip_2.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RR_shin_0" file="RR_shin_0.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="RR_shin_1" file="RR_shin_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="trunk_1" file="trunk_1.stl" scale=".001 .001 .001" inertia="shell"/>
+<mesh name="trunk_2" file="trunk_2.stl" scale=".001 .001 .001" inertia="shell"/>
+</asset>
+<worldbody>
+<body name="trunk" pos="0 0 0.17941">
+<freejoint name="free"/>
+<inertial pos="-0.00567335 -0.000374262 0.00992713" mass="1.4656" fullinertia="0.0021797 0.011978 0.012042 2.9281e-05 -0.00011177 -8.3893e-06"/>
+<geom type="mesh" mesh="trunk_0" rgba="0.114 0.122 0.137 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="trunk_1" rgba="0.314 0.337 0.369 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="trunk_2" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="box" pos="0 0 0.0525" size="0.04 0.027 0.009" rgba=".5 .52 .55 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="box" pos="0.005 0 0.01825" size="0.173 0.0505 0.02525" mass="0" group="3"/>
+<geom  type="box" pos="-0.0025 0 -0.022" size="0.1625 0.022 0.015" mass="0" group="3"/>
+<body name="FL_hip" pos="0.13 0.035 0">
+<joint name="FL_roll" axis="1 0 0" range="-14 14"/>
+<inertial pos="-0.00181935 0.0286546 0.0145655" mass="0.0911" fullinertia="9.7847e-05 3.2149e-05 8.4784e-05 -1.0649e-06 -6.4749e-07 -9.4403e-06"/>
+<geom type="mesh" mesh="FL_hip_0" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="FL_hip_1" rgba="0.545 0.565 0.592 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="FL_hip_2" rgba="0.949 0.392 0.102 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="box" pos="0 0.03755 0.031" size="0.014 0.03255 0.006" mass="0" group="3"/>
+<geom  type="cylinder" fromto="0 0.0731 0 0 0.0845 0" size=".0124" mass="0" group="3"/>
+<body name="FL_thigh" pos="0 0.0448 0">
+<joint name="FL_thigh" axis="0 1 0" range="-36 36"/>
+<inertial pos="-0.0290517 0.000646317 -0.0401489" mass="0.22469" fullinertia="0.00031913 0.00043301 0.00019535 -2.7095e-07 -0.00019048 -4.2311e-07"/>
+<geom type="mesh" mesh="FL_thigh_0" rgba="0.314 0.337 0.369 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="FL_thigh_1" rgba="0.114 0.122 0.137 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="FL_thigh_2" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="capsule" fromto="-0.0105801 0 -0.0145623 -0.0540762 0 -0.0744296" size=".014" mass="0" group="3"/>
+<body name="FL_shin" pos="-0.0587785 0 -0.0809017">
+<joint name="FL_knee" axis="0 1 0" range="-76 52"/>
+<inertial pos="0.015878 -0.00120613 -0.0304515" mass="0.05641" fullinertia="7.2016e-05 6.6284e-05 4.8716e-05 -1.0452e-06 2.8828e-05 1.8101e-06"/>
+<geom type="mesh" mesh="FL_shin_0" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="FL_shin_1" rgba="0.545 0.565 0.592 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="cylinder" fromto="0 0.0283 0 0 0.0397 0" size=".0124" mass="0" group="3"/>
+<geom  type="capsule" fromto="0.0205725 0 -0.0304522 0.0499617 0 -0.0739553" size=".008" mass="0" group="3"/>
+<geom name="FL_foot" type="sphere" pos="0.0587785 0 -0.0870062" size="0.0115" rgba="0.106 0.114 0.129 1" mass="0" group="3"/>
+</body>
+</body>
+</body>
+<body name="FR_hip" pos="0.13 -0.035 0">
+<joint name="FR_roll" axis="1 0 0" range="-14 14"/>
+<inertial pos="-0.0018192 -0.0286548 0.0145659" mass="0.09111" fullinertia="9.7858e-05 3.2153e-05 8.4793e-05 1.0645e-06 -6.4737e-07 9.4414e-06"/>
+<geom type="mesh" mesh="FR_hip_0" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="FR_hip_1" rgba="0.545 0.565 0.592 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="FR_hip_2" rgba="0.949 0.392 0.102 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="box" pos="0 -0.03755 0.031" size="0.014 0.03255 0.006" mass="0" group="3"/>
+<geom  type="cylinder" fromto="0 -0.0731 0 0 -0.0845 0" size=".0124" mass="0" group="3"/>
+<body name="FR_thigh" pos="0 -0.0448 0">
+<joint name="FR_thigh" axis="0 1 0" range="-36 36"/>
+<inertial pos="-0.0290517 -0.000646317 -0.0401489" mass="0.22469" fullinertia="0.00031913 0.00043301 0.00019535 2.7095e-07 -0.00019048 4.2311e-07"/>
+<geom type="mesh" mesh="FR_thigh_0" rgba="0.314 0.337 0.369 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="FR_thigh_1" rgba="0.114 0.122 0.137 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="FR_thigh_2" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="capsule" fromto="-0.0105801 0 -0.0145623 -0.0540762 0 -0.0744296" size=".014" mass="0" group="3"/>
+<body name="FR_shin" pos="-0.0587785 0 -0.0809017">
+<joint name="FR_knee" axis="0 1 0" range="-76 52"/>
+<inertial pos="0.0158795 0.00120454 -0.0304568" mass="0.05647" fullinertia="7.2071e-05 6.6333e-05 4.8757e-05 1.0449e-06 2.8849e-05 -1.8095e-06"/>
+<geom type="mesh" mesh="FR_shin_0" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="FR_shin_1" rgba="0.545 0.565 0.592 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="cylinder" fromto="0 -0.0283 0 0 -0.0397 0" size=".0124" mass="0" group="3"/>
+<geom  type="capsule" fromto="0.0205725 0 -0.0304522 0.0499617 0 -0.0739553" size=".008" mass="0" group="3"/>
+<geom name="FR_foot" type="sphere" pos="0.0587785 0 -0.0870062" size="0.0115" rgba="0.106 0.114 0.129 1" mass="0" group="3"/>
+</body>
+</body>
+</body>
+<body name="RL_hip" pos="-0.13 0.035 0">
+<joint name="RL_roll" axis="1 0 0" range="-14 14"/>
+<inertial pos="0.0018192 0.0286548 0.0145659" mass="0.09111" fullinertia="9.7858e-05 3.2153e-05 8.4793e-05 1.0645e-06 6.4737e-07 -9.4414e-06"/>
+<geom type="mesh" mesh="RL_hip_0" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="RL_hip_1" rgba="0.545 0.565 0.592 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="RL_hip_2" rgba="0.949 0.392 0.102 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="box" pos="0 0.03755 0.031" size="0.014 0.03255 0.006" mass="0" group="3"/>
+<geom  type="cylinder" fromto="0 0.0731 0 0 0.0845 0" size=".0124" mass="0" group="3"/>
+<body name="RL_thigh" pos="0 0.0448 0">
+<joint name="RL_thigh" axis="0 1 0" range="-36 36"/>
+<inertial pos="-0.0290517 0.000646317 -0.0401489" mass="0.22469" fullinertia="0.00031913 0.00043301 0.00019535 -2.7095e-07 -0.00019048 -4.2311e-07"/>
+<geom type="mesh" mesh="RL_thigh_0" rgba="0.314 0.337 0.369 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="RL_thigh_1" rgba="0.114 0.122 0.137 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="RL_thigh_2" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="capsule" fromto="-0.0105801 0 -0.0145623 -0.0540762 0 -0.0744296" size=".014" mass="0" group="3"/>
+<body name="RL_shin" pos="-0.0587785 0 -0.0809017">
+<joint name="RL_knee" axis="0 1 0" range="-76 52"/>
+<inertial pos="0.015878 -0.00120613 -0.0304515" mass="0.05641" fullinertia="7.2016e-05 6.6284e-05 4.8716e-05 -1.0452e-06 2.8828e-05 1.8101e-06"/>
+<geom type="mesh" mesh="RL_shin_0" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="RL_shin_1" rgba="0.545 0.565 0.592 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="cylinder" fromto="0 0.0283 0 0 0.0397 0" size=".0124" mass="0" group="3"/>
+<geom  type="capsule" fromto="0.0205725 0 -0.0304522 0.0499617 0 -0.0739553" size=".008" mass="0" group="3"/>
+<geom name="RL_foot" type="sphere" pos="0.0587785 0 -0.0870062" size="0.0115" rgba="0.106 0.114 0.129 1" mass="0" group="3"/>
+</body>
+</body>
+</body>
+<body name="RR_hip" pos="-0.13 -0.035 0">
+<joint name="RR_roll" axis="1 0 0" range="-14 14"/>
+<inertial pos="0.00181935 -0.0286546 0.0145655" mass="0.0911" fullinertia="9.7847e-05 3.2149e-05 8.4784e-05 -1.0649e-06 6.4749e-07 9.4403e-06"/>
+<geom type="mesh" mesh="RR_hip_0" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="RR_hip_1" rgba="0.545 0.565 0.592 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="RR_hip_2" rgba="0.949 0.392 0.102 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="box" pos="0 -0.03755 0.031" size="0.014 0.03255 0.006" mass="0" group="3"/>
+<geom  type="cylinder" fromto="0 -0.0731 0 0 -0.0845 0" size=".0124" mass="0" group="3"/>
+<body name="RR_thigh" pos="0 -0.0448 0">
+<joint name="RR_thigh" axis="0 1 0" range="-36 36"/>
+<inertial pos="-0.0290517 -0.000646317 -0.0401489" mass="0.22469" fullinertia="0.00031913 0.00043301 0.00019535 2.7095e-07 -0.00019048 4.2311e-07"/>
+<geom type="mesh" mesh="RR_thigh_0" rgba="0.314 0.337 0.369 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="RR_thigh_1" rgba="0.114 0.122 0.137 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="RR_thigh_2" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="capsule" fromto="-0.0105801 0 -0.0145623 -0.0540762 0 -0.0744296" size=".014" mass="0" group="3"/>
+<body name="RR_shin" pos="-0.0587785 0 -0.0809017">
+<joint name="RR_knee" axis="0 1 0" range="-76 52"/>
+<inertial pos="0.0158795 0.00120454 -0.0304568" mass="0.05647" fullinertia="7.2071e-05 6.6333e-05 4.8757e-05 1.0449e-06 2.8849e-05 -1.8095e-06"/>
+<geom type="mesh" mesh="RR_shin_0" rgba="0.106 0.114 0.129 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom type="mesh" mesh="RR_shin_1" rgba="0.545 0.565 0.592 1" mass="0" contype="0" conaffinity="0" group="2"/>
+<geom  type="cylinder" fromto="0 -0.0283 0 0 -0.0397 0" size=".0124" mass="0" group="3"/>
+<geom  type="capsule" fromto="0.0205725 0 -0.0304522 0.0499617 0 -0.0739553" size=".008" mass="0" group="3"/>
+<geom name="RR_foot" type="sphere" pos="0.0587785 0 -0.0870062" size="0.0115" rgba="0.106 0.114 0.129 1" mass="0" group="3"/>
+</body>
+</body>
+</body>
+</body>
+</worldbody>
+<actuator>
+<position name="FL_roll" joint="FL_roll" kp="10"/>
+<position name="FL_thigh" joint="FL_thigh" kp="10"/>
+<position name="FL_knee" joint="FL_knee" kp="10"/>
+<position name="FR_roll" joint="FR_roll" kp="10"/>
+<position name="FR_thigh" joint="FR_thigh" kp="10"/>
+<position name="FR_knee" joint="FR_knee" kp="10"/>
+<position name="RL_roll" joint="RL_roll" kp="10"/>
+<position name="RL_thigh" joint="RL_thigh" kp="10"/>
+<position name="RL_knee" joint="RL_knee" kp="10"/>
+<position name="RR_roll" joint="RR_roll" kp="10"/>
+<position name="RR_thigh" joint="RR_thigh" kp="10"/>
+<position name="RR_knee" joint="RR_knee" kp="10"/>
+</actuator>
+</mujoco>

@@ -46,8 +46,10 @@ writes, sys.dont_write_bytecode = sys.dont_write_bytecode, True          # no __
 try:
     from itwalks_core.basics import Problem
     from itwalks_core.cmd_diagnose import cmd_diagnose, yes_no
+    from itwalks_core.cmd_dog import cmd_dog
     from itwalks_core.cmd_exam import cmd_exam, cmd_motors, cmd_race
     from itwalks_core.cmd_limits import cmd_limits
+    from itwalks_core.cmd_mcp import cmd_mcp
     from itwalks_core.cmd_servo import cmd_servo
     from itwalks_core.cmd_walk import cmd_check, cmd_sketch, cmd_walk
     from itwalks_core.fault_finder import CAUSES, SYMPTOMS
@@ -61,7 +63,7 @@ finally:
     del sys.path[0]
     sys.dont_write_bytecode = writes
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
 
 
 def __getattr__(name):
@@ -93,6 +95,21 @@ def main(argv=None):
                        q.add_argument("--button", metavar="PIN", help="a push button between this pin and ground: a press, and it walks for 10 seconds; a press while it walks, and it stops"))
     scale = lambda q: q.add_argument("--weigh", type=float, metavar="GRAMS", help="what the whole robot weighs on a kitchen scale, battery included. What the drawing has too little or too much is counted in the trunk")
     battery = lambda q: q.add_argument("--power", metavar="WHAT", help='what feeds the servos, like "4 AA NiMH" or "2S LiPo 2200 mAh, 6 V 10 A BEC": the walk pulls its volts down, and the servos get weaker with them')
+    q = sub.add_parser("dog", help="the finished robot dog for MG996R or DS3235: a folder with print files, wiring, program and walk, in seconds; and everything new after a change",
+                       description="The finished robot dog. With --servo: a new folder with everything. With a folder: you changed a number, and check, files, walk, program and strength are made new, side by side.")
+    q.set_defaults(fn=cmd_dog)
+    q.add_argument("folder", nargs="?", help="a dog that is there already")
+    q.add_argument("--servo", help="a new dog for these servos: MG996R or MG995, or the larger one: DS3235, DS3225, DS3218")
+    q.add_argument("-o", "--out", help="the folder for the new dog (default: robot-dog-SERVO)")
+    q.add_argument("--set", nargs="+", metavar="NAME=VALUE", help="change these numbers first: L1=110 L2=115 for longer legs, SERVO=DS3225, BATTERY=107,34,25,181, MINE=raspberry_pi,window_camera ...")
+    q.add_argument("--quick", action="store_true", help="only the check and the files, some seconds: no walk, no strength")
+    q.add_argument("--look", nargs="?", const="", metavar="WHAT", help="only a picture: of the dog, of a part such as thigh, or a view such as inside")
+    q.add_argument("--slice", action="store_true", help="weigh changed parts with PrusaSlicer, if it is there: some minutes more")
+    q.add_argument("--again", action="store_true", help="make everything new, even if nothing has changed")
+    q.add_argument("--threads", type=whole(1))
+    q = sub.add_parser("mcp", help="serve these tools to an agent that speaks MCP: Claude Desktop, Cursor and others", description="Speaks the Model Context Protocol over stdin and stdout.")
+    q.set_defaults(fn=cmd_mcp)
+    q.add_argument("--folder", default=".", help="the folder that it may work in (default: where it is started). Nothing outside is read or written")
     for name, fn, text in (("check", cmd_check, "draw the robot from four sides and look for mistakes"),
                            ("limits", cmd_limits, "how heavy it may be on a servo, for several leg lengths, and how many amps: seconds, no training"),
                            ("diagnose", cmd_diagnose, "a built robot sinks, shakes, resets, gets hot or falls: what to look at first, how to test it, and what to ask next"),
@@ -128,6 +145,7 @@ def main(argv=None):
             pose(q)
             battery(q)
             board(q)
+            q.add_argument("--only-ino", action="store_true", help="without the file for the ready-made program of an ESP32: some seconds less for a robot with a fine drawing")
             continue
         if name == "exam":
             q.add_argument("controller", help="a .py with act(t), act(t, qpos, qvel) or act(t, qpos, qvel, forward=1, turn=0) -> {joint: angle} or a list, in radians, 50 times a second; or a controller.py or gait.json of this tool")
@@ -173,7 +191,7 @@ def main(argv=None):
         if name == "motors":
             q.add_argument("--servos", metavar="NAMES", help="which servos to try, like \"SG90,MG90S,MG996R\", or all. Without it: at most eight that people really use and that can hold this robot")
         if name != "check":
-            q.add_argument("--walks", type=whole(1), help="how many walks to try (default 10000, or 24000 for fewer than four feet)")
+            q.add_argument("--walks", type=whole(0), help="how many walks to try (default 10000, or 24000 for fewer than four feet). 0 with --start: that gait stays as it is and is only examined, and it learns to steer")
             q.add_argument("--seed", type=whole(0), default=0)
             q.add_argument("--start", help="begin from this gait.json")
             g = q.add_mutually_exclusive_group()

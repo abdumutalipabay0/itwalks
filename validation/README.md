@@ -199,7 +199,7 @@ One judge, also Claude, read everything twice.
 | commands used | 47 | 147 | 175 |
 
 **Claude alone was better** (p = 0.016 and 0.012), with fewer commands. We repaired what the test showed, but nobody has tested the repaired text. So 0.2 is about making robots, and advice is no longer what the skill is for.
-Another miss, the verdict of 0.1 on 14 robots that people had built, is on [this page](https://abdumutalipabay0.github.io/itwalks/known.html).
+Another miss, the verdict of 0.1 on 14 robots that people had built, is in [known.json](known.json).
 
 ## Agents with and without itwalks, version 0.1
 

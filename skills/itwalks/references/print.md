@@ -28,7 +28,7 @@ Hand `parts.py` over with the STL files, so that the person can type in what the
 | A servo | shaft = z axis, ears rest on z = 0, long end to -x. `m.body`, `m.horn()`, `m.pocket()`, `m.cable()`, `m.seat()` for a limb whose inner face is at z = `m.low`, `m.test_piece()` |
 | Check | `s.clash(moving, still, range(-40, 31, 5), axis, at)` gives `[]` when nothing meets, `s.shared(a, b)` in mm3, `part.grams()`, `part.mesh().cuts(start, way)` measures a hole on the mesh |
 
-**Nobody has printed from the numbers on this page yet.** Say that, and let the person print the test piece first.
+Nobody has printed from the numbers on this page yet. Say that, and let the person print the test piece first.
 
 ## Servo sizes, in mm
 

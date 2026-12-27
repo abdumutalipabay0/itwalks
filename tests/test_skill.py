@@ -23,7 +23,7 @@ from tool import trusting, w  # noqa: E402
 mujoco = w.mujoco             # the tool loads it: on a Linux without a screen it first says how to draw
 
 TEXTS = [SKILL / "SKILL.md", *sorted((SKILL / "references").glob("*.md"))]
-NAMES = ("check", "limits", "diagnose", "walk", "sketch", "servo", "motors", "exam", "race")
+NAMES = ("dog", "check", "limits", "diagnose", "walk", "sketch", "servo", "motors", "exam", "race")
 # written for the contract of 0.2: these come with the other three parts. Whoever merges the last one empties this set
 PROMISED = {("walk", "--power"), ("walk", "--board"), ("walk", "--servos"), ("exam", "--power")}
 
@@ -142,12 +142,14 @@ class Texts(unittest.TestCase):
 
     def test_the_numbers_and_links_of_the_readme(self):
         """How many walks and servos it names, and every file of the repository that it links. The pictures are tested with the site."""
-        text = re.sub(r"<!--.*?-->", "", (ROOT / "README.md").read_text(encoding="utf-8"), flags=re.S)
+        pages = {f: re.sub(r"<!--.*?-->", "", (ROOT / f).read_text(encoding="utf-8"), flags=re.S) for f in ("README.md", "docs/any-robot.md")}
+        text = pages["docs/any-robot.md"]
         self.assertIn(f"has {len(w.SERVOS)} and says", text)
         four, two = (w.effort(unittest.mock.Mock(feet=[0] * n)) for n in (4, 2))
         self.assertIn(f"itwalks tries {four:,} of them, {two:,} for two legs", text)
-        for link in re.findall(r"\]\((?!https?:|#|assets/)([^)#]+)", text):
-            self.assertTrue((ROOT / link).exists(), link)
+        for page, text in pages.items():
+            for link in re.findall(r"\]\((?!https?:|#)([^)#]+)", text) + re.findall(r'src="(?!https?:)([^"]+)', text):
+                self.assertTrue(((ROOT / page).parent / link).exists(), f"{page}: {link}")
 
     def test_every_option_in_the_texts_exists(self):
         known = set().union(*map(options, NAMES)) | {"--version", "--help", "--require-hashes"}          # the last one is pip's
@@ -169,6 +171,12 @@ class Texts(unittest.TestCase):
             try:
                 for k, args in commands(TEXTS[0]):
                     with self.subTest(f"SKILL.md:{k} {shlex.join(args)}"):
+                        if args[0] == "dog":                    # what comes after the first command, minutes of it, is in test_dog_command.py
+                            with unittest.mock.patch.object(w, "run_in", return_value=(0, [])), unittest.mock.patch.object(w, "look_at", return_value=(0, [])):
+                                code, out, err = run(*args)
+                            self.assertEqual(code, 0, err[-300:])
+                            self.assertTrue(Path("my-dog/AGENTS.md").is_file())
+                            continue
                         gone, left = missing(args)
                         if args[0] == "exam" and not ready:
                             self.skipTest("exam takes a controller that returns a dict, and a folder after -o, with the exam part of 0.2")
@@ -219,10 +227,10 @@ class Texts(unittest.TestCase):
 
     def test_the_skill_is_read_in_seconds(self):
         text = TEXTS[0].read_text(encoding="utf-8")
-        self.assertLessEqual(len(text.split()), 700)
+        self.assertLessEqual(len(text.split()), 650)
         road = [args[0] for _, args in commands(TEXTS[0])]
-        self.assertEqual(road[:4], ["servo", "check", "walk", "exam"])
-        self.assertLess(commands(TEXTS[0])[2][0], 30, "the command that saves the most time stands on the first screen")
+        self.assertEqual(road[:8], [*["dog"] * 5, "servo", "check", "walk"])
+        self.assertLess(commands(TEXTS[0])[0][0], 30, "the command that saves the most time stands on the first screen")
 
     def test_head_of_the_skill(self):
         _, head, _ = TEXTS[0].read_text(encoding="utf-8").split("---\n", 2)
@@ -397,7 +405,7 @@ class Evals(unittest.TestCase):
 
 class Print(unittest.TestCase):
     """The sizes in print.md. Nobody measured them here, so each has to say where it comes from."""
-    ROWS = [[c.strip() for c in x.strip("| \n").split("|")] for x in (SKILL / "references/print.md").read_text(encoding="utf-8").splitlines() if re.match(r"\| [A-Z]+[\w-]*\d.* \|", x)]
+    ROWS = [[c.strip() for c in x.strip("| \n").split("|")] for x in (SKILL / "references/print.md").read_text(encoding="utf-8").split("\n| Screw |")[0].splitlines() if re.match(r"\| [A-Z]+[\w-]*\d.* \|", x)]          # the servos: screws, boards and batteries come after them
 
     def test_twelve_servos_each_number_with_its_source(self):
         names = [n for r in self.ROWS for n in re.sub(" ~", "", r[0]).split(", ")]

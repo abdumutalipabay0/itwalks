@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Checks and writes the two data files of the quiet pages.
+"""Checks validation/known.json, and writes the data file of known.html.
 
-    python web/make_pages.py            after a change of validation/known.json, references/presets.json or a preset's robot file
+    python web/make_pages.py            after a change of references/presets.json or a preset's robot file
     python web/make_pages.py --check    writes nothing, says what is wrong or out of date (the tests do this too)
 
-The website holds only the folder web/, so the page known.html cannot read the sources where they lie. web/known.json is a copy;
-web/presets.json is references/presets.json with each robot.json put into it as `robot`.
+The website holds only the folder web/, so its pages cannot read the sources where they lie: web/presets.json is references/presets.json with
+each robot.json put into it as `robot`.
 """
 import json
 import sys
@@ -20,7 +20,7 @@ whole = lambda v, top: isinstance(v, int) and not isinstance(v, bool) and 0 <= v
 
 
 def known_faults(k):
-    """What is wrong with known.json, in words. A page about our misses must not lose one on the way."""
+    """What is wrong with known.json, in words. A file about our misses must not lose one on the way."""
     out, n, done = [], len(k["robots"]), k["status"] == "done"
     if k["status"] not in ("open", "done"):
         out.append("status must be open or done")
@@ -58,13 +58,12 @@ def preset_faults(p):
 
 
 def files():
-    raw = KNOWN.read_text(encoding="utf-8")
     p = json.loads(PRESETS.read_text(encoding="utf-8"))
-    faults = known_faults(json.loads(raw)) + preset_faults(p)
+    faults = known_faults(json.loads(KNOWN.read_text(encoding="utf-8"))) + preset_faults(p)
     for r in p["presets"]:
         r["robot"] = json.loads((ROOT / f"skills/itwalks/robots/{r['id']}.json").read_text(encoding="utf-8"))
     p["about"] = "Written by web/make_pages.py from skills/itwalks/references/presets.json and robots/ID.json: do not edit here. " + p["about"]
-    return faults, {ROOT / "web/known.json": raw, ROOT / "web/presets.json": json.dumps(p, ensure_ascii=False) + "\n"}
+    return faults, {ROOT / "web/presets.json": json.dumps(p, ensure_ascii=False) + "\n"}
 
 
 def main():

@@ -1,6 +1,6 @@
 {
   "name": "itwalks",
-  "description": "itwalks: a skill that teaches small legged robots with hobby servos to walk in simulation.",
+  "description": "itwalks: a 3D-printable robot dog that your agent changes by one sentence, and a walk for any small robot with legs.",
   "owner": {
     "name": "abdumutalipabay0",
     "url": "https://github.com/abdumutalipabay0"
@@ -9,7 +9,7 @@
     {
       "name": "itwalks",
       "source": "./",
-      "description": "Say what robot you want. Your agent draws it, itwalks teaches it to walk in simulation, examines it with weak servos, loose gears and its real battery, and leaves a 3D page, a video and the program for its board."
+      "description": "A 3D-printable robot dog for the twelve servos you own, ready in seconds: print files, shopping list, guide, walk, and a program for the ESP32 that goes on from the browser. Say one sentence and your agent changes it. Teaches any other small robot with legs to walk in simulation, too."
     }
   ]
 }

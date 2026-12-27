@@ -223,9 +223,9 @@ def horn_pose(robot):
     return d.qpos.copy()
 
 
-def joint_ways(robot):
+def joint_ways(robot, turn=30):
     """For the setup of the real robot: how far to move each joint out of its middle, and in words where that takes the leg.
-    The servo turns 30 degrees, if its joint has so much room; behind a gear (`ratios`) the joint turns less than that."""
+    The servo turns 30 degrees (`turn`), if its joint has so much room; behind a gear (`ratios`) the joint turns less than that."""
     m, d, mid, gear = robot.model, mujoco.MjData(robot.model), middles(robot), ratios(robot)
     d.qpos[:] = robot.home
     d.qpos[robot.qadr] = mid
@@ -235,7 +235,7 @@ def joint_ways(robot):
     out = []
     for i, j in enumerate(robot.joint):
         lo, hi = np.degrees(robot.range[i] - mid[i])
-        most = round(30 / gear[i], 1)
+        most = round(turn / gear[i], 1)
         deg = most if hi > most - .1 else -most if lo < .1 - most else int(round(hi if hi >= -lo else lo))
         deg = int(deg) if deg == int(deg) else float(deg)
         own = m.jnt_bodyid[j]

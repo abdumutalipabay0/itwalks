@@ -29,7 +29,7 @@ and `report.md`: 0.75 m in 10 s, with cheap copies of the servo 27 of 40 worlds.
 > The 3D page is open in your browser; `walk.mp4` is the video.
 >
 > The largest risk is your servos: many MG90S are weak copies, and with those it walked in only 27 of 40 worlds. So buy or test one before the set; `parts.md` says how, with a stick and a bottle of water.
-> Nobody has built this dog yet. It is worth a prototype, no promise.
+> Tested in simulation: print and build one leg first.
 
 ## A no, and the nearest yes
 

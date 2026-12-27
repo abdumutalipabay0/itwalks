@@ -1,0 +1,9 @@
+/* A small ESP32 board and its cable, drawn like a robot (`picture` in firmware/PROTOCOL.md), in millimetres: 0 the board, 1 the BOOT button, 2 the plug, 3 the EN button.  (MIT) */
+const q = (x, y, z, a) => { const s = Math.sin(a * Math.PI / 360); return [Math.cos(a * Math.PI / 360), x * s, y * s, z * s] }, box = (at, size, color) => ({box: size.map(v => v / 2), at, color}), pins = y => Array.from({length: 15}, (_, i) => box([-17.8 + 2.54 * i, y, -4.6], [.65, .65, 6.5], '#d8b04a'))
+const DARK = '#1b1d21', CAN = '#c6c9ce', links = [
+  {on: -1, turns: [], shapes: [box([0, 0, 0], [54, 28, 1.6], DARK), box([14, 0, 1.2], [25.5, 18, .8], '#26282d'), box([11, 0, 3], [17.6, 15.8, 2.9], CAN), ...[-6, -3, 0, 3, 6].map(y => box([23.4, y, 1.75], [5.4, .7, .3], '#d8b04a')), box([25.8, 0, 1.75], [.7, 13, .3], '#d8b04a'),
+    box([-24.4, 0, 2.3], [6.2, 8, 3], CAN), box([-15, 0, 1.6], [5, 5, 1.2], '#0f1012'), box([-9, -5.5, 1.6], [6.5, 3.5, 1.7], '#0f1012'), box([-9.5, 6, 1.3], [2, 1.2, .9], '#e8e6df'), ...[-11.8, 11.8].flatMap(y => [box([0, y, -1.6], [38.2, 2.5, 2.4], '#0f1012'), ...pins(y)]), ...[-9, 9].map(y => box([-22.6, y, 1.7], [4.6, 3.6, 1.8], CAN))]},
+  {on: 0, at: [-22.6, 9, 2.6], turned: [1, 0, 0, 0], turns: [], shapes: [{cylinder: [1.15, .7], at: [0, 0, .5], color: '#101114'}]},
+  {on: 0, at: [-24.4, 0, 2.3], turned: [1, 0, 0, 0], turns: [], shapes: [box([-3.6, 0, 0], [6.4, 6.8, 1.9], '#e6e7ea'), box([-14.5, 0, 0], [16.5, 11, 7], '#24262b'), {cylinder: [2.7, 4], at: [-26, 0, 0], turned: q(0, 1, 0, 90), color: '#1a1b1f'}, {capsule: [1.8, 60], at: [-88, 0, 0], turned: q(0, 1, 0, 90), color: '#24262b'}]},
+  {on: 0, at: [-22.6, -9, 2.6], turned: [1, 0, 0, 0], turns: [], shapes: [{cylinder: [1.15, .7], at: [0, 0, .5], color: '#101114'}]}]
+export const BOARD = {name: 'board', joints: [], legs: [], picture: {up: [1, 0, 0, 0], high: 0, front: 0, links, meshes: []}}

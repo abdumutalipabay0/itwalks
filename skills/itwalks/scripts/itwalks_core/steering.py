@@ -115,9 +115,9 @@ def joint_basis(robot, mode, odd):
     return np.array(out)
 
 
-def learn_steering(robot, gait, threads=None, seed=77, log=print):
+def learn_steering(robot, gait, threads=None, seed=77, log=print, was=None):
     """Teach a walking robot to go backwards, turn and step sideways, then find how hard it may do each: every command must work, both
-    ways, in 16 changed worlds and without cooking a servo. Returns what goes into gait["drive"]."""
+    ways, in 16 changed worlds and without cooking a servo. was: the `drive` of an earlier walk, tried first. Returns what goes into gait["drive"]."""
     if len(robot.feet) < 2:
         return None
     t0, rng = time.time(), np.random.default_rng(seed)
@@ -255,6 +255,18 @@ def learn_steering(robot, gait, threads=None, seed=77, log=print):
             D[2] = T[int(np.argmax(f.mean(1) + f.min(1)))]
         search([dict(c=1, B=odd, start=0, sticks=[(0, 1, 0, 1)]), dict(c=2, B=odd, start=1, sticks=[(0, 0, 1, 1), (1, 0, 1, 1)] + [(-1, 0, 1, 1)] * (not legs2))], STEER["turn"] * (4 if legs2 else 1), "turning and stepping sideways")
 
+    rates = ("back_speed", "side_speed", "turn_rate")
+    knew = [k for k in rates if was and was.get(k, 0) > 0]
+
+    def mend(D_, missing):
+        """The old steering still works, but for some of it: only that is learned anew. Side steps and turns both build on the step on the spot, which stays, and not on each other."""
+        def learn():
+            D[:] = D_
+            D[[rates.index(k) for k in missing]] = start[[rates.index(k) for k in missing]]
+            jobs = dict(side_speed=dict(c=1, B=odd, start=0, sticks=[(0, 1, 0, 1)]), turn_rate=dict(c=2, B=odd, start=1, sticks=[(0, 0, 1, 1), (1, 0, 1, 1)] + [(-1, 0, 1, 1)] * (not legs2)))
+            search([jobs[k] for k in missing], STEER["turn"], " and ".join({"side_speed": "stepping sideways", "turn_rate": "turning"}[k] for k in missing))
+        return learn
+
     def attempt(learn):
         D[:] = start
         learn()
@@ -313,15 +325,31 @@ def learn_steering(robot, gait, threads=None, seed=77, log=print):
             loose.close()
             if ride["upright"] < .95 * ride["rides"] or sum(s["upright"] for s in stops) < .92 * sum(s["worlds"] for s in stops):
                 out = alone
+        tell(f"back {out['back_speed']:.2f} m/s, sideways {out['side_speed']:.2f}, turns {out['turn_rate']:.0f} degrees a second")
         got = [min(out["back_speed"] / speed / .8, 1), min(out["side_speed"] / speed / .5, 1), min(math.radians(out["turn_rate"]) / turn_to, 1)]
+        if knew:                                            # measured by what it could do before, not by what is possible
+            got = [min(out[k] / was[k], 1) if k in knew else .5 * g for k, g in zip(rates, got)]
         return (sum(g > 0 for g in got), sum(got)), out, D.copy()
 
     tries = [lambda: pivot(.75, .2), lambda: pivot(.5, .3), strides] if flat else [strides, strides]
-    best = attempt(tries[0])
+    if was and steers(dict(drive=was)) and np.shape(was["waves"]) == D.shape:       # how it steered before the walk or the body changed. Often that still works, and nothing has to be learned
+        best = attempt(lambda: D.__setitem__(slice(None), np.array(was["waves"])))
+        short = lambda: [k for k in knew if best[1][k] < .7 * was[k]]
+        if short() and not flat and "back_speed" not in short():
+            best = max(best, attempt(mend(best[2], short())), key=lambda b: b[0])
+        if not short():
+            tell("it steers as before")
+            tries = tries[:1]
+        else:
+            best = max(best, attempt(tries[0]), key=lambda b: b[0])
+            tries += [strides] * (not flat)                 # it can be done, so one more than usual
+    else:
+        best = attempt(tries[0])
     for learn in tries[1:]:                                 # a direction is missing: one more try from the start
-        if best[0][0] == 3 or flat and best[0][0] == 2 and (best[1]["turn_rate"] > 8 or learn is strides):       # side steps are out of the question there
+        lame = tries[1:] and was and best[0][0] == 3 and any(best[1][k] < .5 * was.get(k, 0) for k in ("back_speed", "side_speed", "turn_rate"))
+        if best[0][0] == 3 and not lame or flat and best[0][0] == 2 and (best[1]["turn_rate"] > 8 or learn is strides):       # side steps are out of the question there
             break
-        tell("a direction is missing, one more try")
+        tell("it steered better before, one more try" if lame else "a direction is missing, one more try")
         best = max(best, attempt(learn), key=lambda b: b[0])
     trial.close()
     _, out, D = best
@@ -346,7 +374,7 @@ def ride_it(robot, gait, drive, stop, speed, loose, threads=None):
         drive = dict(drive, turn=0.0, turn_rate=0.0, curve_rate=0.0, waves=(np.array(drive["waves"]) * left[:, None, None]).tolist())
 
 
-def finish(robot, gait, res, threads=None, steer=True, log=print):
+def finish(robot, gait, res, threads=None, steer=True, log=print, was=None):
     """For a gait that walks: how much more it can carry, and how to steer it. Adds gait["drive"] and fills in `res`."""
     if res["verdict"] == "DOES NOT WALK":
         return
@@ -354,7 +382,7 @@ def finish(robot, gait, res, threads=None, steer=True, log=print):
     loose = Sim(with_play(robot, robot.play, fine=False), threads)
     res["copies"] = weak_copies(robot, Own(gait), loose, res["speed"], np.random.default_rng(98), max(res["load"].values()), robot.supply, (res.get("supply") or {}).get("amps", 0.0))
     if steer:
-        drive = learn_steering(robot, gait, threads, log=log)
+        drive = learn_steering(robot, gait, threads, log=log, was=was)
         if drive:
             res["steering"], res["stop"] = ride_it(robot, gait, drive, res["stop"], res["speed"], loose, threads)
         log("  steering: " + steer_text(res))

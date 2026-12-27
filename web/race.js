@@ -9,7 +9,7 @@ import {TICK} from './drive.js'
 
 export const MAX_LANES = 4, HOT = EXAM.warm, SURE = EXAM.clean        // a servo may average about a third of its stall torque; the robot must make it in 9 of 10 worlds
 /** Lane colors. They tell the racers apart and mean nothing else. */
-export const COLORS = ['#7c5cc4', '#2f74c0', '#e08a1e', '#1f9c8b']
+export const COLORS = ['#ff762a', '#6f9fd0', '#d8c08c', '#5d656f']
 export const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
 
 // ------------------------------------------------------------------ servos
@@ -87,7 +87,7 @@ export function answer(name, entries, need) {
 
 // ------------------------------------------------------------------ painting on the floor
 
-const INK = [.45, .49, .55], DARK = [.13, .15, .19], WHITE = [.99, .99, .99]
+const INK = [.48, .485, .49], DARK = [.1, .105, .115], WHITE = [.99, .99, .99]
 const quad = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]]
 const SEG = [[0, 1.6, 1, 1.8], [.8, .9, 1, 1.8], [.8, 0, 1, .9], [0, 0, 1, .2], [0, 0, .2, .9], [0, .9, .2, 1.8], [0, .8, 1, 1]], ON = ['012345', '12', '01346', '01236', '1256', '02356', '023456', '012', '0123456', '012356']
 /** "1.5 m" as triangles, about 2 high, centered on x = 0. */
@@ -113,22 +113,21 @@ export const RACE = 10, READY = 1.1
 export const WORLDS = {good: {}, bad: {grip: .55, weight: 1.15, motor: .8}}
 const REST = nu => ({...Object.fromEntries(['off', 'sin', 'cos', 'sin2', 'cos2'].map(k => [k, Array(nu).fill(0)])), fb: Array.from({length: nu}, () => [0, 0, 0, 0, 0, 0]), freq: 1, drive: null})
 
-/** lanes: [{facts: engine.build(robot on this servo), color}], nearest first. The robots start with their noses on x = 0 and walk along x. */
-export function createRace(mj, scene, lanes) {
+/** lanes: [{facts: engine.build(robot on this servo), color}], nearest first. The robots start with their noses on x = 0 and walk along x. dress(facts, color) -> the parts of scene.js in that color. */
+export function createRace(mj, scene, lanes, dress) {
   const still = xml => xml.replace(/^ *<body name="ball\d+" pos="-50 .*<\/body>\n/gm, ''), size = Math.max(...lanes.map(l => l.facts.size)), high = Math.max(...lanes.map(l => l.facts.height))
   const R = lanes.map(({facts, color}, i) => {
-    const w = new Walker(mj, {...facts.live, xml: still(facts.live.xml), balls: []}), nb = facts.bodies.xpos.length / 3, m = w.model, jersey = rgb(color), body = rgb(facts.color), near = c => Math.hypot(...c.map((v, k) => v - body[k])) < .03
-    const parts = scene.parts(facts.geoms.map(g => near(g.c) ? {...g, c: jersey} : g)), P = poses(w.xpos, w.xquat, nb), M = pose(P, nb)
+    const w = new Walker(mj, {...facts.live, xml: still(facts.live.xml), balls: []}), nb = facts.bodies.xpos.length / 3, m = w.model, parts = dress(facts, color), P = poses(w.xpos, w.xquat, nb), M = pose(P, nb)
     let front = 0, side = 0
-    for (const p of parts) { const T = mul(M[p.b], p.L); for (let k = 0; k < p.a.length; k += 6) { const [x, y, z] = p.a.subarray(k, k + 3); front = Math.max(front, T[0] * x + T[4] * y + T[8] * z + T[12]); side = Math.max(side, Math.abs(T[1] * x + T[5] * y + T[9] * z + T[13])) } }
+    for (const p of parts.solid) { const T = mul(M[p.b], p.L); for (let k = 0; k < p.a.length; k += 6) { const [x, y, z] = p.a.subarray(k, k + 3); front = Math.max(front, T[0] * x + T[4] * y + T[8] * z + T[12]); side = Math.max(side, Math.abs(T[1] * x + T[5] * y + T[9] * z + T[13])) } }
     return {i, w, nb, parts, front, side, height: facts.height, facts, A: P, B: P, M, gait: null, down: 0, pale: 0, way: 0, lost: false,
       was: {friction: m.geom_friction.slice(), mass: m.body_mass.slice(), force: m.actuator_forcerange.slice(), gain: m.actuator_gainprm.slice(), bias: m.actuator_biasprm.slice()}}
   })
-  const front = Math.max(...R.map(r => r.front)), lane = 2 * Math.max(...R.map(r => r.side)) + .16 * size, wide = lane * R.length, y = i => (i - (R.length - 1) / 2) * lane
+  const front = Math.max(...R.map(r => r.front)), lane = 2 * Math.max(...R.map(r => r.side)) + .62 * size, wide = lane * R.length, y = i => (i - (R.length - 1) / 2) * lane
   // the track, painted once
-  const one = scene.vao(flatShape(quad(0, -.5, 1, .5))), box = lane / 6, rows = Math.max(4, Math.round(wide / box)), cell = wide / rows
-  const check = scene.vao(flatShape(Array.from({length: rows}, (_, k) => quad(k % 2 * cell, k * cell - wide / 2, (k % 2 + 1) * cell, (k + 1) * cell - wide / 2)).flat()))
-  const tall = clip(.3 * size, .05, .16), marks = new Map(), mark = x => { const k = (Number.isInteger(x) ? x : x.toFixed(1)) + ' m'; if (!marks.has(k)) marks.set(k, scene.vao(flatShape(digits(k)))); return marks.get(k) }
+  const one = scene.vao(flatShape(quad(0, -.5, 1, .5)), 'strip'), box = lane / 6, rows = Math.max(4, Math.round(wide / box)), cell = wide / rows
+  const check = scene.vao(flatShape(Array.from({length: rows}, (_, k) => quad(k % 2 * cell, k * cell - wide / 2, (k % 2 + 1) * cell, (k + 1) * cell - wide / 2)).flat()), `flag ${rows} ${wide.toFixed(4)}`)
+  const tall = clip(.3 * size, .05, .16), marks = new Map(), mark = x => { const k = (Number.isInteger(x) ? x : x.toFixed(1)) + ' m'; if (!marks.has(k)) marks.set(k, scene.vao(flatShape(digits(k)), 'says ' + k)); return marks.get(k) }
   let need = 1, unit = 1, t = 0, acc = 0, mode = 'rest', world = 'good', length = 4, done = null, eye = null
   const change = (r, o) => {                  // the same model on another floor, heavier, or with weak motors
     const {model: k} = r.w, {was} = r, F = k.geom_friction, G = k.actuator_gainprm, B = k.actuator_biasprm, C = k.actuator_forcerange, s = o.motor ?? 1, ng = G.length / k.nu, nb = B.length / k.nu
@@ -179,10 +178,9 @@ export function createRace(mj, scene, lanes) {
       // the floor
       unit = Math.max(need, length) > 3 ? 1 : .5
       const bar = .006 * Math.max(1, size / .3), things = [], long = Math.max(need, length) + 2 * size, last = Math.ceil(long / unit) * unit
-      if (need > 0) { things.push({flat: true, m: check, c: DARK, M: put(1, 1, need, 0, .0016)}, {flat: true, m: one, c: WHITE, M: put(2 * cell, wide, need, 0, .0012)}) }
-      things.push({flat: true, m: one, c: DARK, M: put(3 * bar, wide, -1.5 * bar, 0, .0012)})
-      for (let x = unit; x < last + .01; x += unit) things.push({flat: true, m: one, c: INK, M: put(bar, wide, x - bar / 2, 0)}, {flat: true, m: mark(x), c: INK, M: put(tall / 2, tall / 2, x, -wide / 2 - 1.5 * tall)})
-      for (let i = 0; i <= R.length; i++) things.push({flat: true, m: one, c: [.74, .78, .83], M: put(last, bar, 0, y(i) - lane / 2)})
+      if (need > 0) { things.push({flat: true, mesh: check, c: DARK, M: put(1, 1, need, 0, .0016)}, {flat: true, mesh: one, c: WHITE, M: put(2 * cell, wide, need, 0, .0012)}) }
+      things.push({flat: true, mesh: one, c: DARK, M: put(3 * bar, wide, -1.5 * bar, 0, .0012)})
+      for (let x = unit; x < last + .01; x += unit) things.push({flat: true, mesh: one, c: INK, M: put(bar, wide, x - bar / 2, 0)}, {flat: true, mesh: mark(x), c: INK, M: put(tall / 2, tall / 2, x, -wide / 2 - 1.5 * tall)})
       // the camera: whoever is still in the race, then everybody
       const xs = R.map(r => r.M[1][12]), on = over || t < READY + 1.6 ? xs : xs.filter((_, i) => !R[i].lost && !(R[i].down && t - R[i].down > 1.2)), top = Math.max(...on, ...on.length ? [] : xs), finish = need + cell
       let a = Math.min(...on.length ? on : xs) - .8 * size, b = top + 1.15 * size
@@ -193,17 +191,17 @@ export function createRace(mj, scene, lanes) {
       const goal = [(a + b) / 2, b - a], k = 1 - Math.exp(-dt * (over ? 1.8 : 3.2))
       eye = eye ? eye.map((v, i) => v + (goal[i] - v) * k) : goal
       const [W, H] = scene.view ? [scene.view.W, scene.view.H] : [16, 9], el = Math.sin(scene.cam.el), tight = 1 / .62, across = eye[1] * Math.min(1, Math.abs(Math.sin(scene.cam.az)) / .94)      // seen along the track it needs less room
-      return {actors: R.map(r => ({parts: r.parts, M: r.M, pale: r.pale})), things, aim: [eye[0], -.06 * wide, .35 * high], far: Math.max(across * tight * Math.min(H / W, .87) * (over ? 1.1 : 1.3), (wide * Math.max(.4, el) + 1.5 * high) * tight * 1.12), span: Math.max(.62 * eye[1] + size, .75 * wide + size), race: self}
+      return {actors: R.map(r => ({parts: r.parts, M: r.M, pale: r.pale})), things, aim: [eye[0], -.06 * wide, .35 * high], far: Math.max(across * tight * Math.min(H / W, 1.12) * (over ? 1.1 : 1.3), (wide * Math.max(.4, el) + 1.5 * high) * tight * 1.12), race: self}
     },
     /** Where the name of a racer belongs on the screen. */
     tag(r) { return scene.onto([r.M[1][12], y(r.i) + .1 * lane, Math.max(r.M[1][14] + .5 * r.height, .7 * r.height) + .12 * size]) },
     /** The racer under the pointer. */
     pick(px, py) { const v = scene.view; if (!v) return -1; const d = scene.ray(px, py); let best = -1, l = Infinity; for (const r of R) { const h = scene.cast(r.parts, r.M, v.eye, d); if (h) { const q = Math.hypot(...h.p.map((x, i) => x - v.eye[i])); if (q < l) { l = q; best = r.i } } } return best },
-    end() { for (const r of R) { r.w.delete(); scene.drop(r.parts) } for (const m of [one, check, ...marks.values()]) scene.free(m) },
+    end() { for (const r of R) r.w.delete() },
   }
   return self
 }
 
-// ---- the race on the first page: a link as this page makes it, learned from zero by engine.compare with seed 0. lab.test.mjs checks that it still fits the dog.
-// To renew it: open the page, press "Which servos do I need?" for the untouched dog, copy the link of the finished race.
-export const EXAMPLE = '#race=z5VXLkttGDPwV1-Q63Jr3Q-dU-ZRLfHTpQFlcSRVJ3KK0jpOt_fc0BmBMbtb-gRxIoodAAw0B1Iv6qjZWq0ltXtS1vwxqo_bjQWnV78bnO9Dt0p_PHx7H56k7D4fDsP_A72_D9HXE-98-1pp-x8GX8TyCRv3y6HbWB5zsxv1favP5Rd2O_RMx78ZvFHn6G-CzeXBOmwdT6Za2Wl36201tzEOIr_ptTH9vETZoQ-5xu6AxuTG8pTE_oSmRecKKx9ORj-2-JLILcW7n9sGpV7w_ny67W9MnjXscpwFJLqdpIuf79Dz8m1JkatMCr39wYP_tBENN4_mMwPtIrporgd_UXw9UWueN9mZLciTg6XT_cpwjOtIKPfTMcRmXjE4_jiP9c1x5J05D0HinwZibeHs6Dk3i1O9Pz9Ic_053XltSacvxdN2_35buf9gXpFVX7JwxWg28HfD49LEa6pHaFO99G9zlbuHc-hJBeaC8j4C1hqLVn1RWtdQHp7sa9BpYk2C5qm2o7r-wQE_KOHG-aEIdQUbobVcdGYWIAAl1DLNG_VUnlJCJFnZHwBa4eE_Za6QERRMiYMGbdU1LIwarrV1a2WsPHNzCspTXBaSwdgW2rTGqP9-H6drfB4XW7tEQm422iLcZBAmpM-Iyai6enxDPNt5Heg9_yOILvgU-OfB5ns8rcxYndmKb-IJw0_mcg2KSxCX4VqmBhAaKj-xDnGbmLMxJNTd_2zrKF_FWyVk4vyl8lgrXnSRvSaIjiL-V946fAVzVsx_V0XTNug33J895RH8S_VX00XnyUpeVnFJfs4W_5G0bU6fVEXdPc_-EDcEnQG1SjPOs__rJO1tk1kNYzbq3GDCe9eBo_DDCHU3RG-i8xfgZSIgVtbyBHf0cBn3rnIey1PYDsCFPexDBUWgzCBHoCFlskvXok8sRwbYtFuGuHURaICwdphLfsQ6QEAMa34Bt8ujuCliP8ixa7_zKDoUTpLWJ71EXLRWG9q3Qj3bAYVf4ooV2_MQ3yTnowN8o48q2S-KDJ3hbK20UzMWxjxe_wjzeCiddVrjCd_85T8sZObb5Grks-xk6q4scRvJUxo0j8znls7OeJHmqvBOtrZYo_E60RK7DuIVPaXy0a991Of79Zn8nfWhcnnN5IznnHgfpVZHaRYPJc69WO2BXO2BdzvhX-Ac'
+// ---- the race on the first page: a link as this page makes it, learned from zero by engine.compare. The body is the printed dog for MG996R (printed.js). lab.test.mjs checks that it still fits.
+// make_answers.mjs renews it.
+export const EXAMPLE = '#race=z5VZNb-M2EP0rgXqlAnL4JflcoKde2t4WOThrJzbWsQLZ2d02yH_vezP0rhw0v6AJKM8jOZ98Q-m1-9qtguvmbvXaHddP227VbabHznXr--nlDPTXbnvzPO-P5-3mZp7up_MN1m-mh5v9-dv68OWEraft_HXC1t9_G8fyByY-T4cJFrtfHh5qkTVm7qfN393q02t32q2f6eR--k4n8PDJO_zfeh_jHWzt_9ly7jbmgtngA9cGn7H2tD6dEO3tEGssNcZYJAyplDesHfZP9yf10LJ4mOYtPDzt55mxnOeX7cXfbYg0GrPzqnn8Yprr73sI3TwdDtA8TxbbrU8x6c55fXxkcH30Lvq7N_dD5Xl__ry76PRQkQoVR6lmWaoW78rHqlealvQ7TYfEpjNP61LJ0_Nuq6nO683-BSahGkJenILcyyZJ9_amflt9dvvj5r_r0_-fCwTP3REk8951W2PsktlP3Uqq5-IjXTwAhjFF131jBDkPrg8ibkTp3qEUCxAe0df4HsYxuhC9uF5SDa4n7nXCcBjwKJBEUFoigt4QB_6cDFWV8CDsFceKR6rYUuELgHJPEBiVGk7jNRgGGMRPXkgF60KxLkVkjhig5BfinZapWx_O2_m4Pm87lHSD8oScXMjiQgoYSDjBOro8ZCaBGFLGqO23tPVqOkySccJTyMH2ZdhAeUNglNn2J9GI1QbXaTdynXJsNpqeNNuhtvkFzqPZwQkFpBWCmJ7GyeIhl1jNt8YXmx-sBcQopeXYYud-xl6A_SXXaLlQLyWLNw-2xhg05mD10b3QZQ2j_MxP88-mx3gYb2pxZ8yXYDrc8yN_2hvulLTiul23ikrpZ7QG7oBuVb2wAcn8X_-MuGQvzC9L5ocSh2LMD-NAvpORiGEJcgWpE6KVjDJcI5C0ILde6L0nZQkNRXR5P3hkMaIURAS9IpxFRR7SGsz1RL3CAQKOByZJfiAAlYPHAHMTD3UhU19AfmuLnzI7Jti5LkQJycF6LEvxQ76zFpfzG9qvnnFq_IbRgVxBSGW0eeHA3jEZh9iBPNvCDs6shsmcwxUQBu7BPDob70LrLfogP0bYL4Pp1cFsRcqtB8k7ZKLrMlgs5L3aTBrPMBqNSB260PYTvUzC6M0cw2b4rDIxKT4WoynrxjCG1lqspdK0tTbpyTLwoOmebaCptrWxpZ1aylo2Uqy1FuMTb6VI7VqgbfphCWKLuYQruucrumNXWvI95g_4LiCf8l30GJEQeIovlHewF_IKlMXXS3qHgo88ME4lXs3EvU4YTiMeheVLqCkRQa-oF5xmQTmiIGeCnqhXqP0i2gdVW8IRKRAcLl44LuGyXcreZtCuPyW-VhLSERB2KevdbrdrvgIfsV9w4wmPAkwWUERSG5n6Y1uD4cSBdHgr4FLQtcxGrOgxro0qG3PrYn9pa1GbVudZFlBA4oUmQWmor0nVkRZLMD92i5jMQqnfAWMRA94qFrcVUi526D8Uk5kr41cczGZu8zqyxqTzvtnMbS-H58sz2F5egdHi49vF7F18Rosph1ZP1gSxSra8mQ_ORu3TH_daDkv6y3h9248Jnz3_Ag'

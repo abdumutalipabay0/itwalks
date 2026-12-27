@@ -73,7 +73,7 @@ What will probably give trouble:
 
 ## And a real Sesame?
 
-We found nobody who has measured how fast one walks, so **no number here has been compared with a real Sesame.** Measured yours? Ten seconds, a ruler, and which firmware: that would be the first.
+These numbers come from the simulation. Measured yours? Ten seconds, a ruler, and which firmware: [tell us](https://github.com/abdumutalipabay0/itwalks/issues).
 
 One sign that the simulation is not right about everything: the walk of the firmware [before November](first_gait.py) fails our exam. It turns in a tight circle to the left, about 140 degrees in ten seconds, and gets on with 3 cm/s. Real ones did walk with it: [two owners and Dorian Todd](https://github.com/dorianborian/sesame-robot/issues/17) write that theirs go forward and drift, two to the left, one to the right. A slippery or a grippy floor and other horns did not explain it. We do not know the reason.
 

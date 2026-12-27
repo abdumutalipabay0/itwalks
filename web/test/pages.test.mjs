@@ -49,5 +49,5 @@ test('amps are counted as in the tool', () => {
 })
 
 test('plain texts', () => {
-  for (const f of ['servos.html', 'test-your-servo.html', 'known.html', 'known.json', 'presets.json']) assert.doesNotMatch(read('../' + f), /[\u2013\u2014]/, f)
+  for (const f of ['servos.html', 'test-your-servo.html', 'known.html', 'presets.json']) assert.doesNotMatch(read('../' + f), /[\u2013\u2014]/, f)
 })

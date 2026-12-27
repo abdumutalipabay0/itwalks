@@ -1,0 +1,71 @@
+{
+ "knee": {
+  "stall": 0.96,
+  "walk, front": 0.3,
+  "walk, rear": 0.35,
+  "eight bad worlds, front": 0.52,
+  "eight bad worlds, rear": 0.59,
+  "standing up": 1.05
+ },
+ "foot in the walk": 19,
+ "parts": {
+  "walk": {
+   "roll": [
+    495,
+    603,
+    24
+   ],
+   "hip": [
+    578,
+    1104,
+    26
+   ],
+   "knee": [
+    585,
+    636,
+    30
+   ],
+   "foot": 31
+  },
+  "fall": {
+   "roll": [
+    2805,
+    4196,
+    108
+   ],
+   "hip": [
+    3991,
+    6177,
+    120
+   ],
+   "knee": [
+    3026,
+    3822,
+    136
+   ],
+   "foot": 143
+  },
+  "table": {
+   "roll": [
+    7051,
+    15519,
+    442
+   ],
+   "hip": [
+    14333,
+    24547,
+    476
+   ],
+   "knee": [
+    16353,
+    14586,
+    540
+   ],
+   "foot": 272
+  },
+  "side": {
+   "hip": 95,
+   "knee": 79
+  }
+ }
+}

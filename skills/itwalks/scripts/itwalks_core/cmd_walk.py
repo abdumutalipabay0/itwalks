@@ -27,6 +27,7 @@ from .pictures import snapshot
 from .pose import kneels, scissors, stance, stand_so
 from .robot import weights
 from .robot_json import with_servo
+from .robot_file import draw_ahead, file_of, write_robot
 from .rules import EXAM, HOT, OFF
 from .servos import own_strength, servo_asked, servo_list
 from .simulation import Sim, with_play
@@ -64,6 +65,17 @@ def tell_program(r, ino, board, a, imu):
         text = ino.read_text(encoding="utf-8")
         net, line = re.search(r'WIFI_NAME\[\] = "(.*?)"', text)[1], text[:text.index("const char WIFI_PASSWORD")].count("\n") + 1
         print(f"  Phone: an ESP32 with this program opens the WiFi \"{net}\", page http://192.168.4.1. Its password stands in line {line} of {ino.name}. phone.h beside it belongs to it. Not yet tried on a real ESP32, only against stand-ins")
+
+
+READY = "which nobody has to compile: drop this file on https://abdumutalipabay0.github.io/itwalks/flash.html"
+
+
+def tell_ready(path, why):
+    """Where the file for the ready-made program lies, or why there is none."""
+    if path:
+        print(f"Robot file: {path}\n  for the ready-made program of an ESP32, {READY}")
+    elif why:
+        print(f"No robot file for the ready-made program: {why}")
 
 
 def cmd_check(a):
@@ -158,6 +170,8 @@ def cmd_check(a):
 
 def cmd_walk(a):
     beside("viewer.html", *["phone.h"] * a.phone)
+    if a.walks == 0 and not a.start:
+        raise Problem("--walks 0 examines a gait as it is: name it with --start")
     asked = servo_asked(a)
     r = load_robot(a.robot, a.terrain, asked, a.servo_test, a.stand, a.wiring, a.weigh and a.weigh / 1000, a.leg, a.feet)
     weighed(r)
@@ -168,7 +182,7 @@ def cmd_walk(a):
         raise Problem("fewer than two feet reach the floor in the standing pose (--stand, else the key `home`, else all joints at 0). " + stand_so(r))
     out = Path(a.out or f"{r.name}-walk")
     same = lambda p, f: p.is_file() and p.read_bytes() == (f if isinstance(f, bytes) else f.is_file() and f.read_bytes())
-    not_over(out, "walk", [*WALKED, ino_of(r), ino_of(r).rpartition("/")[0] + "/phone.h", *(f"mesh/{n}" for n, f in drawings(r)[1].items() if not same(out / "mesh" / n, f))], a.robot)
+    not_over(out, "walk", [*WALKED, file_of(r), ino_of(r), ino_of(r).rpartition("/")[0] + "/phone.h", *(f"mesh/{n}" for n, f in drawings(r)[1].items() if not same(out / "mesh" / n, f))], a.robot)
     if a.power:                                      # it practises with the volts that are left; the exam then counts with the amps of the walk that was found
         r.supply = a.power                           # until then as in `quick_power`: servos in the middle of what trained walks asked of them
         first, fed = feeding(r, a.power, 0.0 if r.amps is None else float((r.amps * (r.idle + (1 - r.idle) * sum(QUICK["walk"]) / 2)).sum()))
@@ -185,6 +199,7 @@ def cmd_walk(a):
         print("\n".join(nearest_says(instead(r, a.power, a.threads), a)))
         return 1
     out.mkdir(parents=True, exist_ok=True)
+    draw_ahead(r)
     imu = a.imu or (len(r.feet) < 4 and not a.no_imu)
     print(f"{r.name}: {r.nu} servos, {r.mass:.2f} kg, {len(r.feet)} feet, terrain {a.terrain}, "
           f"{'with' if imu else 'without'} a motion sensor. Learning...", flush=True)
@@ -194,7 +209,7 @@ def cmd_walk(a):
     r.max_load = a.max_load
     gait, res, states = practise(r, a.walks, imu, a.seed, a.threads, start, a.once, lambda s: print(s, flush=True))
     fall = res.pop("_fall", None)
-    finish(r, gait, res, a.threads, not a.no_steer, lambda s: print(s, flush=True))
+    finish(r, gait, res, a.threads, not a.no_steer, lambda s: print(s, flush=True), (start or {}).get("drive"))
     res["nearest"] = instead(r, a.power, a.threads, res)
     res.update(robot=r.name, terrain=a.terrain, servos=servo_list(r), imu=imu, **({"weighed": r.weighed} if r.weighed else {}))
     if r.changed:
@@ -209,6 +224,7 @@ def cmd_walk(a):
     mute = own or any(v.get("bus", "pwm") not in DRIVERS for v in r.servos.values())       # no sketch for these
     ino, no_ino = write_sketch(r, gait, out, board, a.phone, a.button) if not mute else (None, "" if own else "itwalks cannot speak the bus of these servos")
     mute = ino is None
+    ready, no_ready = write_robot(r, gait, out, board)
     left = leave_page(out, r, states, res, fall, live(r, gait), not a.no_video, ino_of(r) if ino else "")
     video = left["video"] and left["video"].name
     (out / "controller.py").write_text(controller(r, gait), encoding="utf-8")
@@ -235,7 +251,7 @@ def cmd_walk(a):
         exam="".join(f"| {a} | {b} |\n" for a, b in exam_rows(res)[1:]), fine=res["fine_physics"]["distance"],
         finefell=", but it falls" if res["fine_physics"]["fell"] else "", sensor=sens, video=f"- `{video}`: the walk as a video\n" if video else "",
         buy="the joints in their order; no shopping list, because the robot has its own motors" if own else "what to buy, which servo goes on which channel, how to wire it",
-        ino=(f"- No program for the board: {no_ino}\n" if no_ino else "") if mute else f"- `{ino.relative_to(out).as_posix()}`: the gait for real servos, with remote control over the serial port{' and a page for the phone (an ESP32 opens its own WiFi; not yet tried on a real one)' * a.phone}\n",
+        ino=((f"- No program for the board: {no_ino}\n" if no_ino else "") if mute else f"- `{ino.relative_to(out).as_posix()}`: the gait for real servos, with remote control over the serial port{' and a page for the phone (an ESP32 opens its own WiFi; not yet tried on a real one)' * a.phone}\n") + (f"- `{ready.name}`: this robot for the ready-made program of an ESP32, {READY}\n" if ready else ""),
         steers="not tried (--no-steer)" if a.no_steer else steer_text(res) if "steering" in res or res["verdict"] != "DOES NOT WALK" else "not tried",
         weak=how_weak(res), slower=TOO_FAST, inertia=INERTIA, feeding=power_table(res, r)), encoding="utf-8")
     print(f"\n{verdict_line(res)}: {res['speed']:.2f} m/s, {res['disturbed']['walked']}/{res['disturbed']['worlds']} changed worlds, "
@@ -267,6 +283,7 @@ def cmd_walk(a):
         tell_program(r, ino, board, a, imu)
     elif no_ino:
         print(f"No board program: {no_ino}")
+    tell_ready(ready, "" if no_ino or own else no_ready)
     print(f"Open this for the person: {left['page']}" + (f"\nTo send to a friend: {left['video']}" if video else ""))
     print(f"See {out}/report.md, {out}/parts.md")
     return 0 if res["verdict"] != "DOES NOT WALK" else 1
@@ -298,5 +315,7 @@ def cmd_sketch(a):
         old.write_bytes(had)
         print(f"There was another program. It is now {old.name}")
     tell_program(r, ino, board, a, imu)
+    if not a.only_ino:
+        tell_ready(*write_robot(r, gait, out, board))
     print("Nothing was examined here: `exam` with the same two files says how this gait walks.")
     return 0
