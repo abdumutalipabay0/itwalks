@@ -88,6 +88,8 @@ One message made each of these. Click one and drive it. [What to say, what comes
 
 A [Petoi Bittle](examples/bittle), an [Otto](examples/otto), a [Sesame](examples/sesame), the [spider with 12 SG90](examples/spider-regis), or one of your own: itwalks finds it a walk for its weight and its servos, and writes the program for the wires that are there.
 
+You also get a page where anybody can drive your robot and throw balls at it. It is one file, so you can send it or put it on your site: [this is Leika Mini](https://abdumutalipabay0.github.io/itwalks/robots/friends/leika/), the robot of Rune Harlyk, from the files in its repository.
+
 MuJoCo files work, and so do most URDF files as people publish them. If you have [uv](https://docs.astral.sh/uv/) and git, one line tries it:
 
 ```bash

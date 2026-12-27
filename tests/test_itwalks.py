@@ -1732,6 +1732,36 @@ class Exports(unittest.TestCase):
                         mujoco.mj_step(m, d)
                 np.testing.assert_allclose(d.qpos[:2], want[-1, 1:3], atol=.03)
 
+    def test_a_robot_with_meshes_that_collide_can_be_driven_in_the_page(self):
+        """Most robots that people publish touch the floor with meshes. The page cannot read files, so their hulls go along in the model."""
+        def stl(path, lo, hi):
+            c = np.array([[(lo, hi)[i >> k & 1][k] for k in range(3)] for i in range(8)], "<f4")
+            f = [(0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4), (2, 6, 3), (3, 6, 7), (0, 4, 2), (2, 4, 6), (1, 3, 5), (3, 7, 5)]
+            path.write_bytes(bytes(80) + len(f).to_bytes(4, "little") + b"".join(bytes(12) + c[list(i)].tobytes() + bytes(2) for i in f))
+        with tempfile.TemporaryDirectory() as t:
+            stl(Path(t, "trunk.stl"), (-60, -40, 10), (100, 40, 50))              # millimetres, and not around their middle
+            stl(Path(t, "shin.stl"), (-5, -8, -70), (9, 8, 0))
+            leg = lambda n, x, y: (f'<body name="{n}" pos="{x} {y} .01" euler="0 0 20"><joint name="{n}_hip" axis="0 1 0" range="-60 60"/><geom type="capsule" size=".006" fromto="0 0 0 -.03 0 -.05" mass=".03"/>'
+                                   f'<body name="{n}_shin" pos="-.03 0 -.05"><joint name="{n}_knee" axis="0 1 0" range="-60 60"/><geom type="mesh" mesh="shin" euler="0 -25 0" mass=".03"/></body></body>')
+            Path(t, "robot.xml").write_text('<mujoco model="meshy"><asset><mesh name="trunk" file="trunk.stl" scale=".001 .001 .001"/><mesh name="shin" file="shin.stl" scale=".001 .001 .001"/></asset><worldbody>'
+                                            '<body name="trunk" pos="0 0 .13"><freejoint/><geom type="mesh" mesh="trunk" mass=".4"/>'
+                                            + "".join(leg(n, x, y) for n, x, y in (("FL", .08, .05), ("FR", .08, -.05), ("RL", -.05, .05), ("RR", -.05, -.05))) + '</body></worldbody></mujoco>')
+            r = w.load_robot(str(Path(t, "robot.xml")), servo_name="MG90S")
+            g = dict(gait_for(r), fb=np.zeros((r.nu, 6)).tolist())
+            L = json.loads(json.dumps(w.live(r, g)))
+            self.assertNotIn("file=", L["xml"])
+            self.assertNotIn(t, L["xml"])
+        m = mujoco.MjModel.from_xml_string(L["xml"])
+        self.assertAlmostEqual(float(m.body_subtreemass[L["root"]]), r.mass, places=4)
+        a, b = mujoco.MjData(r.model), mujoco.MjData(m)
+        for model, d in ((r.model, a), (m, b)):
+            d.qpos[:len(L["qpos"])] = L["qpos"]
+            for i in range(100):
+                d.ctrl[:] = law(r, g, i)
+                for _ in range(4):
+                    mujoco.mj_step(model, d)
+        np.testing.assert_allclose(b.qpos[:7], a.qpos[:7], atol=.01)
+
     def test_sketch_leaves_out_what_the_robot_cannot_do(self):
         r = w.load_robot("dog")
         text = w.sketch(r, gait_for(r, drive=drive_for(r, side=0.0, back=0.0)))

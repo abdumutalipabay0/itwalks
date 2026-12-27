@@ -23,6 +23,7 @@ from .verdict import INERTIA, TOO_FAST, figures, heading_says, how_weak, in_word
 from .wiring import at_place, horns, joint_ways, middles
 
 MUJOCO_JS = "https://cdn.jsdelivr.net/npm/@mujoco/mujoco@4.2.0/mujoco.js"      # DeepMind's own browser build, 1.5 MB; loaded on click
+HULL = 160                                      # directions in which the corners of a mesh are looked for
 
 
 def fps_frames(robot, states, fps=30):
@@ -92,8 +93,32 @@ def scene_robot(robot, states, facts, meshes, lane=0.0):
                            on="".join("1" if v else "0" for v in on[:, i])) for i, (b, _, _) in enumerate(robot.feet)])
 
 
+def hulls(spec):
+    """The meshes that touch something, written into the model itself as points: the page cannot read files. MuJoCo collides with the convex hull of a mesh anyway,
+    and the corners that lie farthest out in some hundred directions are that hull, but for a hair."""
+    m = spec.compile()
+    k = np.arange(HULL) + .5
+    z, a = 1 - 2 * k / HULL, np.pi * (1 + 5 ** .5) * k
+    look = np.stack([np.sqrt(1 - z * z) * np.cos(a), np.sqrt(1 - z * z) * np.sin(a), z], 1)
+    made = {}
+    for g in spec.geoms:
+        if g.type != G.mjGEOM_MESH:
+            continue
+        i = int(m.geom_dataid[g.id])
+        if i not in made:
+            v = m.mesh_vert[m.mesh_vertadr[i]:m.mesh_vertadr[i] + m.mesh_vertnum[i]].astype(float)
+            v = v[np.unique((v @ look.T).argmax(0))]
+            turn = np.zeros(9)
+            mujoco.mju_quat2Mat(turn, m.mesh_quat[i])                 # MuJoCo has turned the mesh along its main axes and moved it to its middle: back
+            made[i] = f"hull{i}"
+            h = spec.add_mesh(name=made[i])
+            h.uservert, h.inertia = (v @ turn.reshape(3, 3).T + m.mesh_pos[i]).round(6).ravel().tolist(), mujoco.mjtMeshInertia.mjMESH_INERTIA_CONVEX
+        g.meshname = made[i]
+    return set(made.values())
+
+
 def live(robot, gait, balls=3):
-    """What the 3D page needs to simulate this robot by itself: the model as XML and the gait. None if the model needs mesh files."""
+    """What the 3D page needs to simulate this robot by itself: the model as XML and the gait. None if it cannot be written without files."""
     s, m = robot.spec.copy(), robot.model
     for b in s.bodies[1:]:                       # weights stay as they are when the decoration goes
         i = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, b.name)
@@ -103,11 +128,14 @@ def live(robot, gait, balls=3):
     for g in list(s.geoms):
         if g.type == G.mjGEOM_MESH and not (g.contype or g.conaffinity):
             s.delete(g)
-    if any(g.type == G.mjGEOM_MESH for g in s.geoms):
+    try:
+        kept = hulls(s) if any(g.type == G.mjGEOM_MESH for g in s.geoms) else ()
+    except ValueError:
         return None
     for things in (s.meshes, s.sensors, s.keys, s.lights, s.textures, s.materials):
         for x in list(things):
-            s.delete(x)
+            if x.name not in kept:
+                s.delete(x)
     s.meshdir = s.texturedir = ""                # no name of a folder on this computer in a page that is sent to friends
     for g in s.geoms:
         g.material = ""
