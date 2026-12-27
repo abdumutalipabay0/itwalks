@@ -12,7 +12,7 @@ license: MIT
 uv run scripts/itwalks.py --help          # path relative to this file
 ```
 
-Without uv: Python 3.11+, `pip install --require-hashes -r scripts/requirements.txt`, for the dog also `pip install "manifold3d>=4,<5"`. `itwalks.py` below is this command.
+Without uv: Python 3.11+, `pip install --require-hashes -r scripts/requirements.txt`, for the dog also `pip install manifold3d==4.0.0`. `itwalks.py` below is this command.
 
 ## A robot dog
 
