@@ -8,7 +8,7 @@ itwalks.py dog . --set L1=110 --quick     # check and print files only: 10 secon
 itwalks.py dog . --look thigh             # a picture of a part; without a name: of the dog; compare: before and now
 ```
 
-`itwalks.py` is in the skill itwalks. Not installed? `uvx --with "manifold3d>=4,<5" --from git+https://github.com/abdumutalipabay0/itwalks itwalks dog .` is the same. One change at a time in a folder. Stopped, or not good? Set the old numbers again, and the old files are back at once.
+`itwalks.py` is in the skill itwalks. Not installed? `uvx --with "manifold3d==4.0.0" --from git+https://github.com/abdumutalipabay0/itwalks itwalks dog .` is the same. One change at a time in a folder. Stopped, or not good? Set the old numbers again, and the old files are back at once.
 
 ## The numbers, at the top of `dog.py`, in mm, grams, degrees
 

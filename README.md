@@ -7,6 +7,7 @@
 [![test](https://github.com/abdumutalipabay0/itwalks/actions/workflows/test.yml/badge.svg)](https://github.com/abdumutalipabay0/itwalks/actions/workflows/test.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-e4572e)](LICENSE)
 [![Agent skill](https://img.shields.io/badge/agent-skill-17191f)](skills/itwalks/SKILL.md)
+[![Glama score](https://glama.ai/mcp/servers/abdumutalipabay0/itwalks/badges/score.svg)](https://glama.ai/mcp/servers/abdumutalipabay0/itwalks)
 
 [![The robot dog](assets/robot-dog.webp)](https://abdumutalipabay0.github.io/itwalks/)
 
@@ -15,8 +16,6 @@
 Case R171 in the [survey of frontier models for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group
 
 </div>
-
-[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-abdumutalipabay0-itwalks-23334d27/badge.svg)](https://www.tensorblock.co/mcp/servers/github-abdumutalipabay0-itwalks-23334d27)
 
 You need a 3D printer, 12 servo motors, an ESP32 board, a battery, screws and a phone. The [shopping list](dog/parts.md) has every part, with prices.
 
@@ -66,7 +65,7 @@ Seven tools do the same without a skill: `make_dog`, `change_dog`, `rebuild_dog`
 ```json
 {"mcpServers": {"itwalks": {
   "command": "uvx",
-  "args": ["--with", "manifold3d", "--from", "git+https://github.com/abdumutalipabay0/itwalks", "itwalks", "mcp", "--folder", "/path/to/robots"]}}}
+  "args": ["--with", "manifold3d==4.0.0", "--from", "git+https://github.com/abdumutalipabay0/itwalks", "itwalks", "mcp", "--folder", "/path/to/robots"]}}}
 ```
 
 [Where this goes, and what each tool does](docs/mcp.md).
@@ -105,9 +104,12 @@ Will your servos carry it? Ask the [calculator](https://abdumutalipabay0.github.
 
 ## Listed in
 
-The [survey of AI for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group (case R171), [Agentic Awesome Skills](https://github.com/sickn33/agentic-awesome-skills), the [survey on brain-body co-design](https://github.com/Yuxing-Wang-THU/SurveyBrainBody), [Awesome Quadrupedal Robots](https://github.com/curieuxjy/Awesome_Quadrupedal_Robots), [Awesome MuJoCo](https://github.com/Tadinu/awesome_mujoco), [Awesome Embodied AI](https://github.com/wadeKeith/Awesome-Embodied-AI), [Awesome Raspberry Pi](https://github.com/blackout314/awesome-raspberry-pi) and more. The [class resources](https://github.com/michaelshiloh/resourcesForClasses) of a robotics teacher use our [servo table](https://abdumutalipabay0.github.io/itwalks/servos.html).
+The [survey of AI for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group (case R171), [Agentic Awesome Skills](https://github.com/sickn33/agentic-awesome-skills), the [survey on brain-body co-design](https://github.com/Yuxing-Wang-THU/SurveyBrainBody), [Awesome Quadrupedal Robots](https://github.com/curieuxjy/Awesome_Quadrupedal_Robots), [Awesome MuJoCo](https://github.com/Tadinu/awesome_mujoco), [Awesome Embodied AI](https://github.com/wadeKeith/Awesome-Embodied-AI), [Awesome Raspberry Pi](https://github.com/blackout314/awesome-raspberry-pi) and more. In Chinese, the [Robotics Notebooks](https://github.com/ImChong/Robotics_Notebooks/blob/main/wiki/entities/itwalks.md) explain how itwalks works, step by step. The [class resources](https://github.com/michaelshiloh/resourcesForClasses) of a robotics teacher use our [servo table](https://abdumutalipabay0.github.io/itwalks/servos.html).
 
-If you build one, we would love to hear how it went: [tell us](https://github.com/abdumutalipabay0/itwalks/issues).
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-abdumutalipabay0-itwalks-23334d27/badge.svg)](https://www.tensorblock.co/mcp/servers/github-abdumutalipabay0-itwalks-23334d27)
+[![Listed in Awesome Agent Skills](https://sagargupta.online/awesome-skills/badge.svg)](https://github.com/Sagargupta16/awesome-skills)
+
+If you build one, we would love to hear how it went: [tell us](https://github.com/abdumutalipabay0/itwalks/issues). Do you want to help? [This is how](CONTRIBUTING.md).
 
 Tested in simulation.
 

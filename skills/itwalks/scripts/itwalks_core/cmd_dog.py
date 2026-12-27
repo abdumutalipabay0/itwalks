@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import hashlib
 import http.client
 import importlib.metadata
 import importlib.util
@@ -27,7 +28,7 @@ import zlib
 from pathlib import Path
 
 from .basics import Problem, harmless
-from .files import HERE
+from .files import HERE, alone
 from .servo_table import SERVOS
 from .servos import find_servo, plain
 
@@ -107,6 +108,14 @@ def fetch(url):
     return raw
 
 
+def checksum(zipped):
+    """What the download must be, byte for byte. It is written into references/ together with the ZIP, so it comes with the skill and not from the page."""
+    f = HERE.parent / "references" / "dog-downloads.json"
+    if not f.is_file():
+        raise alone("no references/dog-downloads.json, which holds the checksum of the dog")
+    return json.loads(f.read_text(encoding="utf-8"))[zipped]
+
+
 def unpack(raw, to):
     """A ZIP with one folder in it, into `to`. Every name is looked at first: nothing may lie outside, no links, not too much."""
     try:
@@ -170,7 +179,8 @@ def new_dog(text, out=None):
             if p.returncode:
                 raise Problem(f"the dog could not be copied: {p.stderr.strip().splitlines()[-1] if p.stderr.strip() else 'no reason given'}")
         else:
-            url = f"{SITE}{zipped}.zip"
+            sha = checksum(zipped)
+            url = f"{SITE}{zipped}-{sha[:12]}.zip"          # its own address for each state of the dog, so that a skill of last month finds its own one
             try:
                 raw = fetch(url)
             except urllib.error.HTTPError as e:
@@ -178,6 +188,8 @@ def new_dog(text, out=None):
             except (http.client.HTTPException, OSError, ValueError) as e:                              # URLError is an OSError; no HTTP at all, or half of it
                 why = f"what answers there is no web server ({type(e).__name__})" if isinstance(e, http.client.HTTPException) else getattr(e, "reason", e)
                 raise Problem(f"the finished dog could not be fetched: {harmless(why, 160) or type(e).__name__}. It needs the network once. Or load {url} in a browser, unpack it, and go on with `itwalks.py dog FOLDER`.")
+            if hashlib.sha256(raw).hexdigest() != sha:
+                raise Problem(f"what came from {url} is not the dog that belongs to this version of itwalks: its checksum is another one. Nothing was written. Try it once more; if it stays so, take the dog from a clone: git clone https://github.com/abdumutalipabay0/itwalks, then the same command with the itwalks.py in there")
             made.mkdir()
             unpack(raw, made)
             flat(made)
@@ -406,7 +418,7 @@ def runner(folder, script):
     uv = os.environ.get("UV") or shutil.which("uv")
     if uv:
         return [uv, "run", "--no-project", "--quiet", "--script", str(folder / script)]
-    raise Problem(f"the drawing of the dog needs the small package manifold3d, version 4{f', and here is {have}' if have else ''}. Once: {sys.executable} -m pip install 'manifold3d>=4,<5'. With uv (https://docs.astral.sh/uv) it comes by itself")
+    raise Problem(f"the drawing of the dog needs the small package manifold3d, version 4{f', and here is {have}' if have else ''}. Once: {sys.executable} -m pip install manifold3d==4.0.0. With uv (https://docs.astral.sh/uv) it comes by itself")
 
 
 @contextlib.contextmanager

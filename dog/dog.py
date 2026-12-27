@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["numpy>=2", "manifold3d>=4,<5"]
+# dependencies = ["numpy==2.4.6; python_version < '3.12'", "numpy==2.5.5; python_version >= '3.12'", "manifold3d==4.0.0"]
 # ///
 """A robot dog for twelve standard servos. Every part comes from the numbers below.
 

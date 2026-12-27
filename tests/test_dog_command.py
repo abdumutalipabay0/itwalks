@@ -119,13 +119,14 @@ class FromThePage(Folder):
     """As the installed skill has it: no folder dog/, only the download."""
     LEAST = {"x/dog.py": 'SERVO = "MG996R"', "x/own.py": "MINE = []", "x/change.py": "", "x/AGENTS.md": "", "x/print/a.stl": "", "x/walk/gait.json": "{}"}
 
-    def fetched(self, raw, servo="MG996R", out="d"):
+    def fetched(self, raw, servo="MG996R", out="d", sum_=None):
         def fetch(url):
             self.asked = url
             if isinstance(raw, Exception):
                 raise raw
             return raw
-        with unittest.mock.patch.object(w, "clone", lambda: None), unittest.mock.patch.object(w, "fetch", fetch):
+        self.sum = sum_ or hashlib.sha256(raw if isinstance(raw, bytes) else b"").hexdigest()
+        with unittest.mock.patch.object(w, "clone", lambda: None), unittest.mock.patch.object(w, "fetch", fetch), unittest.mock.patch.object(w, "checksum", lambda name: self.sum):
             return run("dog", "--servo", servo, "-o", self.at / out)
 
     @staticmethod
@@ -148,15 +149,26 @@ class FromThePage(Folder):
                 files["robot-dog-MG996R/Start here.html"] = b"<p>"       # the page of the download would grow old: it does not come along
             code, out, err = self.fetched(self.zipped(files), "MG995", "zip" + inner[:3])
             self.assertEqual((code, err), (0, ""))
-            self.assertEqual(self.asked, "https://abdumutalipabay0.github.io/itwalks/dog/MG996R.zip")
+            self.assertEqual(self.asked, f"https://abdumutalipabay0.github.io/itwalks/dog/MG996R-{self.sum[:12]}.zip")
             got = self.at / ("zip" + inner[:3])
             self.assertEqual({p.relative_to(f) for p in names}, {p.relative_to(got) for p in got.rglob("*") if p.is_file()})
 
     def test_a_ds3225_gets_the_large_dog_with_its_name(self):
         raw = self.zipped({**self.LEAST, "x/dog.py": (ROOT / "dog/dog.py").read_bytes()})
         self.assertEqual(self.fetched(raw, "DS3225")[0], 0)
-        self.assertTrue(self.asked.endswith("/DS3235.zip"))
+        self.assertTrue(self.asked.endswith(f"/DS3235-{self.sum[:12]}.zip"))
         self.assertEqual(w.read_numbers(self.at / "d")["SERVO"], "DS3225")
+
+    def test_another_zip_than_ours_is_not_opened(self):
+        """Whoever changes the ZIP on the page, or on the way, gets no script of theirs onto this computer."""
+        code, _, err = self.fetched(self.zipped(self.LEAST), sum_="0" * 64)
+        self.assertEqual(code, 2)
+        self.assertIn("its checksum is another one. Nothing was written", err)
+        self.assertEqual(list(self.at.iterdir()), [])
+
+    def test_the_checksums_are_those_of_the_downloads(self):
+        for name in ("DS3235", "MG996R"):
+            self.assertEqual(w.checksum(name), hashlib.sha256((ROOT / f"web/dog/{name}.zip").read_bytes()).hexdigest(), "then: node web/home/make/zips.mjs dog")
 
     def test_a_download_that_the_next_command_could_not_change_is_none(self):
         for gone in ("change.py", "own.py", "AGENTS.md"):
@@ -209,7 +221,7 @@ class FromThePage(Folder):
     def test_without_a_network_it_says_what_to_do(self):
         code, _, err = self.fetched(urllib.error.URLError("no route to host"))
         self.assertEqual(code, 2)
-        for part in ("no route to host", "dog/MG996R.zip", "itwalks.py dog FOLDER"):
+        for part in ("no route to host", "dog/MG996R-", "itwalks.py dog FOLDER"):
             self.assertIn(part, err)
         code, _, err = self.fetched(urllib.error.HTTPError("u", 404, "Not Found", {}, None))
         self.assertEqual(code, 2)
@@ -313,7 +325,7 @@ class Numbers(Folder):
     def test_without_what_draws_the_dog_it_says_one_line(self):
         with unittest.mock.patch("importlib.util.find_spec", return_value=None), unittest.mock.patch("shutil.which", return_value=None), unittest.mock.patch.dict("os.environ", clear=False) as env:
             env.pop("UV", None)
-            with self.assertRaisesRegex(w.Problem, "pip install 'manifold3d>=4,<5'"):
+            with self.assertRaisesRegex(w.Problem, "pip install manifold3d==4.0.0"):
                 w.runner(self.at, "change.py")
             with unittest.mock.patch("importlib.util.find_spec", return_value=1), unittest.mock.patch("importlib.metadata.version", return_value="3.5.5"), self.assertRaisesRegex(w.Problem, "version 4, and here is 3.5.5"):
                 w.runner(self.at, "change.py")

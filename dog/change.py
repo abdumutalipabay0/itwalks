@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["numpy>=2", "manifold3d>=4,<5", "mujoco>=4,<5", "pillow>=10"]
+# dependencies = ["numpy==2.4.6; python_version < '3.12'", "numpy==2.5.5; python_version >= '3.12'", "manifold3d==4.0.0", "mujoco==4.2.0", "pillow==13.0.0"]
 # ///
 """You changed a number in dog.py or a part in own.py: this makes everything else new, in the right order.
 
@@ -679,7 +679,7 @@ def change(d, new, quick, cores, force, tell):
     changed = changed or ["no number, all files made new"]
     bed = [k for k, *_ in apart] == ["BED"] and len(changed) == 1 and done.get("whole") and not force      # another printer: the dog stays as it is
     if not (quick or bed) and not tool():
-        raise SystemExit("change.py needs itwalks for the walk. In this folder: uvx --with 'manifold3d>=4,<5' --from git+https://github.com/abdumutalipabay0/itwalks itwalks dog .")
+        raise SystemExit("change.py needs itwalks for the walk. In this folder: uvx --with 'manifold3d==4.0.0' --from git+https://github.com/abdumutalipabay0/itwalks itwalks dog .")
 
     # the check, and beside it all files into a folder of their own
     (new / "pictures").mkdir(parents=True)

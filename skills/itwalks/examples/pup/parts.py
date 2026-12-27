@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["numpy>=1.26"]
+# dependencies = ["numpy==2.4.6; python_version < '3.12'", "numpy==2.5.5; python_version >= '3.12'"]
 # ///
 """Pup: a small dog with 8 MG90S. Print files, test piece, clash check and robot.xml from the same numbers.
 

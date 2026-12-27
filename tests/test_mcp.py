@@ -318,7 +318,7 @@ class Page(unittest.TestCase):
         self.assertEqual(lines["command"], "uvx")
         for args in (lines["args"], re.search(r"-- uvx (.*)$", text, re.M)[1].split()):
             words = args[args.index("itwalks") + 1:]
-            self.assertEqual([x.strip('"') for x in args[:4]], ["--with", "manifold3d>=4,<5", "--from", "git+https://github.com/abdumutalipabay0/itwalks"])
+            self.assertEqual([x.strip('"') for x in args[:4]], ["--with", "manifold3d==4.0.0", "--from", "git+https://github.com/abdumutalipabay0/itwalks"])
             with unittest.mock.patch.object(w, "cmd_mcp", return_value=0) as go:
                 self.assertEqual(w.main(words), 0)
             self.assertEqual(go.call_args.args[0].cmd, "mcp")

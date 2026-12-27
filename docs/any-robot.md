@@ -97,6 +97,6 @@ A walk is a few waves per joint, so it fits on an Arduino. itwalks tries 10,000 
 
 Its servos get weaker with speed and with the battery, as real ones do. The [table](../skills/itwalks/references/servos.md) has 69 and says where each number comes from.
 
-To read the code, start with the [list of its parts](../skills/itwalks/scripts/itwalks_core/__init__.py). How we test, and everything that came out: [validation](../validation/).
+To read the code, start with the [list of its parts](../skills/itwalks/scripts/itwalks_core/__init__.py). How we test, and everything that came out: [validation](../validation/). In Chinese, ImChong's [Robotics Notebooks](https://github.com/ImChong/Robotics_Notebooks/blob/main/wiki/entities/itwalks.md) go through the code with a diagram of every step.
 
 It is made for small robots with legs and hobby servos. For wheels, drones, arms or full-size humanoids take another tool.

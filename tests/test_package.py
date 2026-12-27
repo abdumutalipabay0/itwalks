@@ -20,7 +20,7 @@ SCRIPT = SKILL / "scripts/itwalks.py"
 TEXT = SCRIPT.read_text(encoding="utf-8")
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 CORE = SKILL / "scripts/itwalks_core"
-UVX = "uvx --from git+https://github.com/abdumutalipabay0/itwalks itwalks"
+UVX = f"uvx --from git+https://github.com/abdumutalipabay0/itwalks@v{PROJECT['project']['version']} itwalks"
 
 
 class Package(unittest.TestCase):

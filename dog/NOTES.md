@@ -134,4 +134,4 @@ The simulation has no cable drag and no bending parts. For three real robots tha
 
 ## Without `uv`
 
-`python -m pip install numpy "manifold3d>=4,<5"`, then `python dog.py`. Pillow makes the pictures smaller, `mujoco` is for walk and loads, PrusaSlicer for weights and hours of changed parts; without it they are estimates. manifold3d is a package of 3 MB that cuts and joins solids. For a CAD program there are the STL files, no STEP. `BLENDER=yes` before `look` or `guide` takes the pictures with Blender.
+`python -m pip install numpy "manifold3d==4.0.0"`, then `python dog.py`. Pillow makes the pictures smaller, `mujoco` is for walk and loads, PrusaSlicer for weights and hours of changed parts; without it they are estimates. manifold3d is a package of 3 MB that cuts and joins solids. For a CAD program there are the STL files, no STEP. `BLENDER=yes` before `look` or `guide` takes the pictures with Blender.

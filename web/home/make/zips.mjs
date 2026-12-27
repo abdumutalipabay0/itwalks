@@ -2,9 +2,11 @@
      Start here.html   the shopping list, what to print, the program, the guide with its pictures: one file that anybody can open (sheets.mjs)
      print/, program/  the parts for the printer, the sketches for the board
      for changes/      a project of its own for that servo, with everything that dog.py needs
+   The same dog gives the same bytes. The checksums go into skills/itwalks/references/dog-downloads.json: the skill takes no other ZIP. On the site each ZIP lies twice, as NAME.zip and as NAME-(first 12 of its checksum).zip, and the second kind stays there for good.
    And web/dog/NAME.html, the same page for the site, with its pictures in web/dog/pictures/.
    It refuses what a buyer would miss: no print files, no program, no guide, no list, a gap in a text, a picture that is not there.  (MIT) */
 import {execFileSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -12,6 +14,7 @@ import {fileURLToPath} from 'node:url'
 import {DOGS} from './dog.mjs'
 import {calm, loud, page} from './sheets.mjs'
 const web = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), out = path.join(web, 'dog'), from = path.resolve(process.argv[2] || '.'), mark = path.join(out, 'STAND-IN.txt'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zips-')), faults = []
+const DAY = new Date('2026-01-01T00:00:00Z'), sums = {}
 const CHANGES = 'for changes', NEEDS = {'the page to start with': /^Start here\.html$/, 'parts for the printer': /^print\/.*\.stl$/, 'the program': /^program\/.*\.ino$/, 'the guide': /^for changes\/build\.md$/, 'the shopping list': /^for changes\/parts\.md$/, 'the drawing': /^for changes\/dog\.py$/, 'what makes all new after a change': /^for changes\/change\.py$/, 'what an agent reads': /^for changes\/AGENTS\.md$/, 'the file for flash.html': /^for changes\/robot-dog-\w+\.json$/, 'the model': /^for changes\/robot\.xml$/, 'the walk': /^for changes\/walk\/gait\.json$/}
 const logo = fs.readFileSync(path.join(web, 'index.html'), 'utf8').match(/<!--logo-->([\s\S]*?)<!--\/logo-->/)[1], inside = f => `data:${{'.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'}[path.extname(f)]};base64,${fs.readFileSync(f).toString('base64')}`
 const FONT = {700: 'home/font/instrument-sans-bold.woff2', 500: 'home/font/instrument-sans-medium.woff2'}, shown = path.join(out, 'pictures')
@@ -41,7 +44,9 @@ for (const name of Object.keys(DOGS)) {
   }
   const list = read('parts.md'); if (!list.includes(`${name} servo`)) faults.push(`${name}: parts.md does not name the servo`)
   if (name === 'MG996R' && /coreless|blue case/.test(list)) faults.push(`${name}: parts.md describes and prices the DS3235 instead`)
-  fs.rmSync(zip, {force: true}); execFileSync('zip', ['-q', '-r', '-X', '-9', zip, path.basename(whole)], {cwd: tmp}); console.log(path.basename(zip), files.length, 'files', fs.statSync(zip).size, 'bytes')
+  const packed = fs.readdirSync(whole, {recursive: true}).map(f => path.join(path.basename(whole), String(f))).filter(f => fs.statSync(path.join(tmp, f)).isFile()).sort(); for (const f of packed) fs.utimesSync(path.join(tmp, f), DAY, DAY)
+  fs.rmSync(zip, {force: true}); execFileSync('zip', ['-q', '-X', '-9', '-@', zip], {cwd: tmp, input: packed.join('\n') + '\n', env: {...process.env, TZ: 'UTC'}}); sums[name] = createHash('sha256').update(fs.readFileSync(zip)).digest('hex'); console.log(path.basename(zip), files.length, 'files', fs.statSync(zip).size, 'bytes')
 }
 if (faults.length) { fs.writeFileSync(mark, `Do not publish the front page yet. The downloads here are not whole:\n${faults.join('\n')}\nAfter that is mended: node web/home/make/zips.mjs DOG\n`); console.log(faults.join('\n')) } else fs.rmSync(mark, {force: true})
+fs.writeFileSync(path.join(web, '../skills/itwalks/references/dog-downloads.json'), JSON.stringify(sums, null, 1) + '\n')
 fs.rmSync(tmp, {recursive: true, force: true})

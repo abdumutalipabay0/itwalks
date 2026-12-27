@@ -3,6 +3,7 @@ Files of the user are read elsewhere: robot files in load.py, foreign.py and urd
 from __future__ import annotations
 
 import json
+import re
 import shlex
 import sys
 from pathlib import Path
@@ -12,10 +13,18 @@ from .basics import Problem
 HERE = Path(__file__).resolve().parent.parent          # the folder of itwalks.py, viewer.html and phone.h; robots/ and references/ lie beside that folder
 
 
+def version():
+    """It stands in itwalks.py. Empty if somebody has only this folder."""
+    try:
+        return re.search(r'^__version__ = "(.+)"$', (HERE / "itwalks.py").read_text(encoding="utf-8"), re.M)[1]
+    except (OSError, TypeError):
+        return ""
+
+
 def alone(what):
     """For somebody who has only the scripts, without what belongs beside them: the same command with everything. Without itwalks_core/ itwalks.py says it by itself."""
     return Problem(f"{what}: this is only a part of itwalks, without the files that belong beside it. The same with all of them (needs git and uv, https://docs.astral.sh/uv):\n"
-                   f"  uvx --from git+https://github.com/abdumutalipabay0/itwalks itwalks {shlex.join(sys.argv[1:])}")
+                   f"  uvx --from git+https://github.com/abdumutalipabay0/itwalks{'@v' * bool(version())}{version()} itwalks {shlex.join(sys.argv[1:])}")
 
 
 def beside(*names):

@@ -11,7 +11,7 @@ Replace `/path/to/robots` by a folder of yours. The tools take and write files o
 ```json
 {"mcpServers": {"itwalks": {
   "command": "uvx",
-  "args": ["--with", "manifold3d>=4,<5", "--from", "git+https://github.com/abdumutalipabay0/itwalks", "itwalks", "mcp", "--folder", "/path/to/robots"]}}}
+  "args": ["--with", "manifold3d==4.0.0", "--from", "git+https://github.com/abdumutalipabay0/itwalks", "itwalks", "mcp", "--folder", "/path/to/robots"]}}}
 ```
 
 If it is not found, write the whole path of `uvx` (`which uvx`), and restart the client. The first start downloads Python packages and takes a minute.
@@ -19,7 +19,7 @@ If it is not found, write the whole path of `uvx` (`which uvx`), and restart the
 **Claude Code**, if you prefer tools to the skill:
 
 ```bash
-claude mcp add itwalks -- uvx --with "manifold3d>=4,<5" --from git+https://github.com/abdumutalipabay0/itwalks itwalks mcp
+claude mcp add itwalks -- uvx --with "manifold3d==4.0.0" --from git+https://github.com/abdumutalipabay0/itwalks itwalks mcp
 ```
 
 ## The tools

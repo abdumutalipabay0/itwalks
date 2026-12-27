@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .basics import Problem, harmless
 from .cmd_dog import BETTER, NUMBERS, examined, new_dog, older, project_of, read_numbers, running, to_do, understood, write_numbers
-from .files import HERE
+from .files import HERE, version
 
 MODERN, OLD = "2026-07-28", ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 META = "io.modelcontextprotocol/"
@@ -453,10 +453,6 @@ class Server:
 
 
 # ------------------------------------------------------------------ small things
-
-def version():
-    return re.search(r'^__version__ = "(.+)"$', (HERE / "itwalks.py").read_text(encoding="utf-8"), re.M)[1]
-
 
 def itwalks(*words):
     return [sys.executable, "-B", str(HERE / "itwalks.py"), *map(str, words)]
