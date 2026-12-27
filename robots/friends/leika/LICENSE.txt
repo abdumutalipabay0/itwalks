@@ -1,4 +1,4 @@
-Leika Pico by Rune Harlyk, from https://github.com/runeharlyk/SpotMicroESP32-Leika
+Leika Mini by Rune Harlyk, from https://github.com/runeharlyk/SpotMicroESP32-Leika
 Model: simulation/src/resources/spot_pico/scene.xml and its meshes, turned so that it walks forward; the walk was searched by itwalks.
 
 MIT License
