@@ -393,7 +393,8 @@ for (const a of $$('#guide a,#list a')) a.onclick = async e => {
 }
 
 // ------------------------------------------------------------------ the two ways to get it
-function tell() { for (const e of $$('[data-servo]')) e.textContent = servo; $('#cost').textContent = MODEL.dogs[servo].cost; $('#zip').href = `dog/${servo}.zip`; $('#zip').download = `robot-dog-${servo}.zip`; $('#load').href = 'flash.html#dog-' + servo.toLowerCase(); for (const n of ['guide', 'list']) $(`#${n} a`).href = `dog/${servo}.html#${n}` }
+const WISH = {MG996R: 'with a camera', DS3235: 'with longer legs'}      // the MG996R already lifts as much as it can: longer legs are too much for it
+function tell() { for (const e of $$('[data-servo]')) e.textContent = servo; $('[data-wish]').textContent = WISH[servo];$('#cost').textContent = MODEL.dogs[servo].cost; $('#zip').href = `dog/${servo}.zip`; $('#zip').download = `robot-dog-${servo}.zip`; $('#load').href = 'flash.html#dog-' + servo.toLowerCase(); for (const n of ['guide', 'list']) $(`#${n} a`).href = `dog/${servo}.html#${n}` }
 $('#open').onclick = () => { $('#open').focus({preventScroll: true}); if (!sheet.open) sheet.showModal(); sheet.focus() }      // closing gives the focus back to whoever had it
 for (const d of [sheet, paper]) { d.addEventListener('click', e => { if (e.target === d || e.target.closest('.close')) d.close() }); d.addEventListener('close', () => { mind.busy = time }) }
 if (navigator.share && matchMedia('(pointer: coarse)').matches) { $('#send').hidden = false; $('#send').onclick = () => navigator.share({title: document.title, url: location.origin + location.pathname + '#servo=' + servo}).catch(() => {}) }
