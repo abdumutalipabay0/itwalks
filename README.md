@@ -15,7 +15,7 @@ After a change it checks whether parts meet and whether they are strong enough, 
 One skill, no hooks, no account, no key. The skill tells the agent to start a Python program on your computer, `skills/itwalks/scripts/itwalks.py`. It needs [uv](https://docs.astral.sh/uv/) or Python 3.11.
 
 - uv downloads the packages mujoco, numpy and pillow, with the versions and checksums in `itwalks.py.lock`, and for the dog also manifold3d.
-- A new dog is downloaded once as a ZIP file from the page of this project.
+- A new dog is downloaded once as a ZIP file from the page of this project. Its checksum comes with the skill, and another ZIP is refused.
 - Nothing is uploaded.
 - A dog and a walking controller are Python files. They run with your rights. The skill asks before it runs one that is not yours.
 

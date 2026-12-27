@@ -16,12 +16,13 @@ if sys.version_info < (3, 11):
     sys.exit(f"itwalks needs Python 3.11 or newer; this is {sys.version.split()[0]}.\n"
              "Easiest: install uv (https://docs.astral.sh/uv) and run `uv run itwalks.py ...`: it fetches the right Python by itself.")
 
+__version__ = "0.4.0"
 HERE = Path(__file__).resolve().parent
 
 
 def not_whole(what):
     sys.exit(f"itwalks: {what}. The same with everything (needs git and uv, https://docs.astral.sh/uv):\n"
-             f"  uvx --from git+https://github.com/abdumutalipabay0/itwalks itwalks {shlex.join(sys.argv[1:])}")
+             f"  uvx --from git+https://github.com/abdumutalipabay0/itwalks@v{__version__} itwalks {shlex.join(sys.argv[1:])}")
 
 
 if not (HERE / "itwalks_core").is_dir():
@@ -30,14 +31,14 @@ if not (HERE / "itwalks_core").is_dir():
 if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
     os.environ.setdefault("MUJOCO_GL", "egl")          # pictures without a screen
 
+PACKAGES = f"  python3 -m venv .venv && .venv/bin/pip install --require-hashes -r {shlex.quote(str(HERE / 'requirements.txt'))}\nor run it with: uv run itwalks.py"
 try:
     import mujoco
     import numpy  # noqa: F401              the parts need it; asked for here, so that one sentence says what is missing
 except ImportError as e:
-    sys.exit(f"itwalks needs mujoco, numpy and pillow ({e}).\n"
-             f"  python3 -m venv .venv && .venv/bin/pip install --require-hashes -r {shlex.quote(str(HERE / 'requirements.txt'))}\nor run it with: uv run itwalks.py")
+    sys.exit(f"itwalks needs mujoco, numpy and pillow ({e}).\n{PACKAGES}")
 if int(mujoco.__version__.split(".")[0]) < 4:
-    sys.exit(f'itwalks needs MuJoCo 4 or newer; this is {mujoco.__version__}. Run: pip install "mujoco>=4,<5"')
+    sys.exit(f"itwalks needs MuJoCo 4 or newer; this is {mujoco.__version__}.\n{PACKAGES}")
 
 # The parts of the tool lie in itwalks_core/ beside this file. Python looks for them here, however this file was started: as a script, as an installed package, or loaded by a test.
 # Among themselves they import with a dot. The name is ours alone, so nobody's core.py or walk.py is taken for them
@@ -62,8 +63,6 @@ except ImportError as e:
 finally:
     del sys.path[0]
     sys.dont_write_bytecode = writes
-
-__version__ = "0.4.0"
 
 
 def __getattr__(name):
