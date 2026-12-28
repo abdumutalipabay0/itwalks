@@ -117,6 +117,9 @@ Will your servos carry it? Ask the [calculator](https://abdumutalipabay0.github.
 
 ## What people say
 
+> "your itwalks open-source robot dog project looks really cool!"<br>
+> [adamheins](https://github.com/adamheins/xacrodoc/pull/11#pullrequestreview-6533477496), author of xacrodoc, a tool for robot models
+
 > "The seven robots are a great example, and we appreciate that the bodies, gaits and test are all open."<br>
 > [Frank-ZY-Dou](https://github.com/Frank-ZY-Dou/awesome-ai-3d-modeling-robotics/pull/20#issuecomment-8078691236), survey of AI for 3D modeling and robotics
 
@@ -134,11 +137,12 @@ Will your servos carry it? Ask the [calculator](https://abdumutalipabay0.github.
 - [Glama](https://glama.ai/mcp/servers/abdumutalipabay0/itwalks) builds the MCP server and rates its seven tools: A.
 - [buildwithclaude](https://github.com/davepoon/buildwithclaude/pull/1245#issuecomment-8113877809) looked through the skill before it became a plugin there, and confirmed "exact package pins with SHA-256 lockfiles".
 - [Agent Skill Exchange](https://github.com/agentskillexchange/skills/pull/273#issuecomment-8095293777) took it in after its "catalog, upstream source, security and hosted checks passed".
+- Corrections that came up while working on itwalks are now in [arduino-pico](https://github.com/earlephilhower/arduino-pico/pull/3719), in the code for [SunFounder's robot-hat](https://github.com/sunfounder/robot-hat/pull/29), in the servo guide of [Spot Micro ESP32 Leika](https://github.com/runeharlyk/SpotMicroESP32-Leika/pull/203) and in [xacrodoc](https://github.com/adamheins/xacrodoc/pull/11).
 - What itwalks does on your computer, and what it never does: [SECURITY.md](SECURITY.md).
 
 ## Listed in
 
-The [survey of AI for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group (case R171), [Agentic Awesome Skills](https://github.com/sickn33/agentic-awesome-skills), the [survey on brain-body co-design](https://github.com/Yuxing-Wang-THU/SurveyBrainBody), [Awesome Quadrupedal Robots](https://github.com/curieuxjy/Awesome_Quadrupedal_Robots), [Awesome MuJoCo](https://github.com/Tadinu/awesome_mujoco), [Awesome Embodied AI](https://github.com/wadeKeith/Awesome-Embodied-AI), [Awesome Raspberry Pi](https://github.com/blackout314/awesome-raspberry-pi) and more. In Chinese, the [Robotics Notebooks](https://github.com/ImChong/Robotics_Notebooks/blob/main/wiki/entities/itwalks.md) explain how itwalks works, step by step. The [class resources](https://github.com/michaelshiloh/resourcesForClasses) of a robotics teacher use our [servo table](https://abdumutalipabay0.github.io/itwalks/servos.html).
+The [survey of AI for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group (case R171), [Agentic Awesome Skills](https://github.com/sickn33/agentic-awesome-skills), the [survey on brain-body co-design](https://github.com/Yuxing-Wang-THU/SurveyBrainBody), [Awesome Quadrupedal Robots](https://github.com/curieuxjy/Awesome_Quadrupedal_Robots), [Awesome MuJoCo](https://github.com/Tadinu/awesome_mujoco), [Awesome Embodied AI](https://github.com/wadeKeith/Awesome-Embodied-AI), [Awesome Deep Reinforcement Learning](https://github.com/jgvictores/awesome-deep-reinforcement-learning), [Awesome Raspberry Pi](https://github.com/blackout314/awesome-raspberry-pi) and more. In Chinese, the [Robotics Notebooks](https://github.com/ImChong/Robotics_Notebooks/blob/main/wiki/entities/itwalks.md) explain how itwalks works, step by step. The [class resources](https://github.com/michaelshiloh/resourcesForClasses) of a robotics teacher use our [servo table](https://abdumutalipabay0.github.io/itwalks/servos.html).
 
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-abdumutalipabay0-itwalks-23334d27/badge.svg)](https://www.tensorblock.co/mcp/servers/github-abdumutalipabay0-itwalks-23334d27)
 [![Listed in Awesome Agent Skills](https://sagargupta.online/awesome-skills/badge.svg)](https://github.com/Sagargupta16/awesome-skills)
