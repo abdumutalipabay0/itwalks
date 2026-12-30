@@ -4,6 +4,8 @@
 
 **A free robot dog that you 3D-print and build yourself.**
 
+[По-русски](README.ru.md)
+
 [![test](https://github.com/abdumutalipabay0/itwalks/actions/workflows/test.yml/badge.svg)](https://github.com/abdumutalipabay0/itwalks/actions/workflows/test.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-e4572e)](LICENSE)
 [![Agent skill](https://img.shields.io/badge/agent-skill-17191f)](skills/itwalks/SKILL.md)
@@ -142,7 +144,7 @@ Will your servos carry it? Ask the [calculator](https://abdumutalipabay0.github.
 
 ## Listed in
 
-The [survey of AI for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group (case R171), [Agentic Awesome Skills](https://github.com/sickn33/agentic-awesome-skills), the [survey on brain-body co-design](https://github.com/Yuxing-Wang-THU/SurveyBrainBody), [Awesome Quadrupedal Robots](https://github.com/curieuxjy/Awesome_Quadrupedal_Robots), [Awesome MuJoCo](https://github.com/Tadinu/awesome_mujoco), [Awesome Embodied AI](https://github.com/wadeKeith/Awesome-Embodied-AI), [Awesome Deep Reinforcement Learning](https://github.com/jgvictores/awesome-deep-reinforcement-learning), [Awesome Raspberry Pi](https://github.com/blackout314/awesome-raspberry-pi) and more. In Chinese, the [Robotics Notebooks](https://github.com/ImChong/Robotics_Notebooks/blob/main/wiki/entities/itwalks.md) explain how itwalks works, step by step. The [class resources](https://github.com/michaelshiloh/resourcesForClasses) of a robotics teacher use our [servo table](https://abdumutalipabay0.github.io/itwalks/servos.html).
+The [survey of AI for 3D modeling and robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#sub-robot-design-and-simulation) by MIT CSAIL's Computational Design and Fabrication Group (case R171), [Agentic Awesome Skills](https://github.com/sickn33/agentic-awesome-skills), the [survey on brain-body co-design](https://github.com/Yuxing-Wang-THU/SurveyBrainBody), [Awesome Quadrupedal Robots](https://github.com/curieuxjy/Awesome_Quadrupedal_Robots), [Awesome MuJoCo](https://github.com/Tadinu/awesome_mujoco), [Awesome Embodied AI](https://github.com/wadeKeith/Awesome-Embodied-AI), [Awesome Deep Reinforcement Learning](https://github.com/jgvictores/awesome-deep-reinforcement-learning), [Awesome Raspberry Pi](https://github.com/blackout314/awesome-raspberry-pi), the [Embedded Engineering Roadmap](https://github.com/m3y54m/Embedded-Engineering-Roadmap) and more. The open course [Dive into Embodied AI](https://github.com/datawhalechina/dive-into-embodied-ai) has [a lesson about finding a gait on a CPU](https://datawhalechina.github.io/dive-into-embodied-ai/en/docs/practices/quadruped/servo-gait-cmaes) that was inspired by itwalks and points to its exam. In Chinese, the [Robotics Notebooks](https://github.com/ImChong/Robotics_Notebooks/blob/main/wiki/entities/itwalks.md) explain how itwalks works, step by step. The [class resources](https://github.com/michaelshiloh/resourcesForClasses) of a robotics teacher use our [servo table](https://abdumutalipabay0.github.io/itwalks/servos.html).
 
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-abdumutalipabay0-itwalks-23334d27/badge.svg)](https://www.tensorblock.co/mcp/servers/github-abdumutalipabay0-itwalks-23334d27)
 [![Listed in Awesome Agent Skills](https://sagargupta.online/awesome-skills/badge.svg)](https://github.com/Sagargupta16/awesome-skills)
