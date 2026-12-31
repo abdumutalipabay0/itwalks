@@ -314,7 +314,8 @@ class Shapes:
         if raw.startswith(b"version https://git-lfs"):
             return None, "only a pointer of Git LFS: `git lfs pull` fetches the shape itself"
         try:
-            if many > self.most or kind == ".stl" and len(raw) != 84 + 50 * many:
+            split = kind == ".obj" and len(re.findall(rb"(?m)^[go]\s", raw)) > 1        # MuJoCo takes only the first group of an .obj and leaves out the rest
+            if many > self.most or split or kind == ".stl" and len(raw) != 84 + 50 * many:
                 T = triangles(raw, kind)
                 if not len(T) or not np.isfinite(T).all():
                     return None, "damaged"

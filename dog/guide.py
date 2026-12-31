@@ -107,7 +107,15 @@ def total(rows, which=(0, 1)):
     return sum((r[5] or 0) * sum((r[3], r[4])[i] for i in which) for _, L in rows for r in L)
 
 
-def parts(d, items, W, plates):
+def whose(d, beside, what, file):
+    """The first line of a paper, where two sets of them lie beside each other: for which servo this one is, and where the other one lies. The DS3225 takes the parts of the DS3235, but a third regulator and so another power board."""
+    if not beside:
+        return ""
+    return f"**You have DS3225 servos?** They need a third regulator and another power board, so take [the {what} for DS3225]({beside}{file}).\n\n" if d.SERVO == "DS3235" else (
+        f"**This {what} is for DS3225 servos,** which need three regulators. For DS3235 take [the other {what}]({beside}{file}).\n\n")
+
+
+def parts(d, items, W, plates, beside=""):
     rows = shopping(d, items, W)
     text = []
     for group, L in rows:
@@ -129,8 +137,11 @@ def parts(d, items, W, plates):
     beds = "\n".join(f"| `{name}` | {', '.join(f'{c} x {k}' if c > 1 else k for k, c in has.items())} | {walls} walls, {infill:.0%} | {h:.1f} | {g:.0f} |" for name, has, walls, infill, of, color, h, g in plates)
     single = "\n".join(f"| `{file_name(d, k)}` | {c}{f' + {d.SPARE[k]} spare' if k in d.SPARE else ''} | {W[k]['grams']:.{int(W[k]['grams'] < 10)}f} | {(W[k]['minutes'] or 0) / 60:.1f} |" for k, (c, *_) in d.PRINT.items())
     pins = "\n".join(f"| the {who} | {a} to {b} | {k} |" for k, (who, a, b) in enumerate(feeds(d), 1))
+    n, third = sum(SHOP[0][1][0][3]), next(r[4] for r in SHOP[0][1] if r[1] == "regulator")          # so many servos are bought; what one more regulator costs
+    apart = n * (SERVOS["DS3235"][0] - SERVOS["DS3225" if d.SERVO == "DS3235" else d.SERVO][0])
     other = ("**Another servo.** The larger dog for DS3235 and DS3225 is [there](../README.md). It has strength to spare." if d.SERVO == "MG996R" else
-             "**Another servo.** The DS3225 has the same case and takes the same parts. Thirteen of them cost about 104 dollars less, a third regulator costs 25 more. We recommend the DS3235 all the same: a knee gets short blows at every step, and it stands further away from its limit. "
+             "**Another servo.** " + (f"The DS3225 has the same case and takes the same parts. {n} of them cost about {apart:.0f} dollars less, but a third regulator costs {third:.0f} more. We recommend the DS3235 all the same" if d.SERVO == "DS3235" else
+                                      f"The DS3235 has the same case and takes the same parts. {n} of them cost about {apart:.0f} dollars more, but the dog then needs only two regulators, and that saves {third:.0f}. If you still have to buy servos, we recommend the DS3235") + ": a knee gets short blows at every step, and it stands further away from its limit. "
              "The DS3218 has the same case too, but it is weaker and needs shorter legs: ask your agent for the dog with DS3218. MG996R: a smaller dog with its own files, in [mg996r/](mg996r/), at the limit of its servos.")
     a = math.ceil(max(max(b[3] - b[0], b[4] - b[1]) for b in (bench.lying(d, k).bounding_box() for k in d.PRINT)))
     return f"""# Parts
@@ -139,7 +150,7 @@ This is what you buy and what you print for the dog. Do both in two steps: first
 
 ## Buy
 
-**Order 1** is one leg, all electronics and the battery: about {total(rows, (0,)):.0f} dollars. **Order 2** is the rest: about {total(rows, (1,)):.0f}. Together **about {total(rows):.0f} dollars** with one spare servo and all filament, without shipping{less}. **No charger for LiPo batteries yet?** Then it belongs to order 1: another {EXTRA[0][1]} dollars, [this one]({EXTRA[0][5]}) for instance.
+{whose(d, beside, "shopping list", "parts.md")}**Order 1** is one leg, all electronics and the battery: about {total(rows, (0,)):.0f} dollars. **Order 2** is the rest: about {total(rows, (1,)):.0f}. Together **about {total(rows):.0f} dollars** with one spare servo and all filament, without shipping{less}. **No charger for LiPo batteries yet?** Then it belongs to order 1: another {EXTRA[0][1]} dollars, [this one]({EXTRA[0][5]}) for instance.
 **The two columns "Order" count packs**, not pieces. A dollar figure without "about" is from a shop page seen on {DAY} (euros and pounds at 1.17 and 1.27); "about" is a guess. The words in "Search for" work in any large shop, the link shows the size that we mean.
 
 {chr(10).join(text)}
@@ -213,7 +224,7 @@ def feeds(d):
 def sense(d):
     """What measures the battery, on the power board: the column of the thin wire in row A (its 30k sits at the other end, so that a short in it is harmless), the first and the last column of the 10k beside it; below the first one, in row B, a pin for the wire to the ESP32.
     Down the last one a bare leg runs to the minus wire, so no plus wire may cross it. And the column of a single pin on the minus wire, for the PCA9685."""
-    return (4, 5, 9, 10) if money(d) else (7, 8, 12, 13)
+    return (4, 5, 9, 17) if money(d) else (7, 8, 12, 13)
 
 
 def phone(step, what):
@@ -238,7 +249,7 @@ def at(*what, else_=None):
 
 SMALL = ("screw M3x8", "washer M3 6 mm", "washer M3 7 mm")
 STEPS = [
-    dict(key="test", hours=1, part="First weekend: one leg that moves", intro="Print bed A first. While the soft parts and the leg (beds B) print, steps 2 and 3 can be done. A good first evening ends when both regulators show 6.0 V.",
+    dict(key="test", hours=1, part="First weekend: one leg that moves", intro="Print bed A first. While the soft parts and the leg (beds B) print, steps 2 and 3 can be done. A good first evening ends when {all_reg} regulators show 6.0 V.",
          time="{hA} hours of printing, an hour of work", need="bed `A_test_first`, a servo, a horn, one bearing 625ZZ and the 6704, one insert of each kind, {n_test} M3 x 8, soldering iron, steel ruler, a few sheets of printer paper", title="Print the test pieces and measure your horn", look=dict(turn=25, tilt=30), text="""Everything the dog needs from your printer is in these three pieces.
 
 - **`TEST_FIRST_servo`** is the knee end of a real thigh. Press an M3 insert and a short M3 insert into two holes that lie across from each other (how: step 4). A servo goes in with its cable end first, tilted, and sits without rattling. Fix it with two M3 x 8 in the ears. The 625ZZ goes in with the thumb or a gentle vice, and stays.
@@ -260,8 +271,8 @@ Or say it to your coding agent, in the folder of the project: "My horn is 0.3 mm
 1. {strips}: rows D, E, F for the plugs of the servos (signal, plus, minus), row C for the yellow jumpers. And two single pins, in B{r_mid} and F{r_pin}.
 2. On the back join each pin of row C with the pin beside it in row D: one drop of solder. These links cross nothing.
 3. **Plus:** a bare copper wire along row E, one piece for each group. The pieces must not touch each other. **Minus:** one piece along row F, over the whole length.
-4. The capacitors, stripe to minus. The 10k resistor from A{r_mid} to A{r_end}: its far leg goes down column {r_end} on the back to the minus wire. On the back join A{r_plus}, A{r_mid} and B{r_mid}.
-5. The regulators: cut the plugs off their [output wires](https://www.hobbywing.com/en/products/ubec-10a-2-6s152). Has yours two pairs? They are in parallel, use both. Solder red flat onto the plus wire of its group, black onto the minus wire.
+4. The capacitors, stripe to minus{caps}. The 10k resistor from A{r_mid} to A{r_end}: its far leg goes down column {r_end} on the back to the minus wire. On the back join A{r_plus}, A{r_mid} and B{r_mid}.
+5. The regulators: cut the plugs off their [output wires](https://www.hobbywing.com/en/products/ubec-10a-2-6s152). Has yours two pairs? They are in parallel, use both. Solder red flat onto the plus wire of its group, black onto the minus wire.{far}
 
 **The harness:**
 
@@ -382,9 +393,9 @@ Now all other inserts, about an hour:
 5. Now push the shoulder over both axles until it meets the hull, and pull the cables along. {s_long_each} M3 x 12, deep in the holes of the end plate.
 
 Every joint is now held on both sides. Turn each leg by hand through its whole way: it must run free, and no cable may get tight."""),
-    dict(key="tray", hours=2.5, time="two to three hours", need="tray, stand, the boards of step 2, {s_tray} M3 x 8, 4 servo extensions, 12 jumpers, cable ties, hot glue, heat shrink", title="Electronics", look=dict(turn=45, tilt=46), show=None, extra="tray", text="""1. Boards onto the tray, a cable tie around each. The ESP32 stands on its two high walls, USB port to the left, jumpers on its pins below.
-2. Lower the tray into the hull, {s_tray} M3 x 8.
-3. Battery off. Plug in the servos, the brown or black wire on row F. **Anywhere, the phone finds them;** only {feeds}, so that no regulator does the work of two. Twelve jumpers from row C to any channels of the PCA9685. The knees need the extensions.{third}
+    dict(key="tray", hours=2.5, time="two to three hours", need="tray, stand, the boards of step 2, {s_tray} M3 x 8, 4 servo extensions, 12 jumpers, cable ties, hot glue, heat shrink{solder}", title="Electronics", look=dict(turn=45, tilt=46), show=None, extra="tray", text="""1. Boards onto the tray, a cable tie around each. The ESP32 stands on its two high walls, USB port to the left, jumpers on its pins below.
+2. Lower the tray into the hull, {s_tray} M3 x 8.{third}
+3. Battery off. Plug in the servos, the brown or black wire on row F. **Anywhere, the phone finds them;** only {feeds}, so that no regulator does the work of two. Twelve jumpers from row C to any channels of the PCA9685. The knees need the extensions.
 4. Push the two plates of the stand into each other and put the dog on it, its feet in the air. Pull the XT60 pair apart and plug the battery straight onto the long wires. Hands away. On the phone •••, *Find the wires again*, then tap what moves, twelve times. One does not move? The phone says which. *All 12 found*: battery off.
 5. **Now nothing may shake loose.** The dog hits the floor four times a second, and one lost signal makes a leg go limp. A drop of **hot glue** on every row of plugs, heat shrink over every joint with an extension, and one cable tie at each opening of the hull that takes the pull of the cables."""),
     dict(key="close", hours=1, time="an hour", need="tail, back plate, cap, nose, window, USB plug, lid, {s_close} M3 x 8, {n_nut} nuts", title="Tail, nose, lid", look=dict(turn=38, tilt=30), show=None, extra="close", text="""1. **Tail:** break ten thin walls out, they were only for the printer: six in the wide hollow around the hole for the plug, four in the hollow above the opening for the battery. Panel plug from outside into its pocket, {s_plug} M3 x 8, {n_nut} nuts behind. The eye of the soft **cap** goes under one of the screws.
@@ -649,7 +660,7 @@ def tally(d, items, W, plates, folder):
         lift = max(lift, f"{m['grams'] / m['counted'] * six / 9.81 / (arm / 100):.1f}")
     asks = d.SERVO != "MG996R"                                       # strong servos are sold with 180 and with 270 degrees under one name: there the phone asks
     who = [f"the {w} on columns {a} to {b}" for w, a, b in feeds(d)]
-    n = dict(hip=hip, knee=knee, lift=lift, face=f"{d.S.face:g}", higher=f"{d.S.face + .3:g}", arm=arm, page="dog-mg996r" if d.SERVO == "MG996R" else "dog-ds3235", strips="Twelve strips of four pins" if money(d) else "Eight strips of six pins", all_reg="all three" if money(d) else "both", limp="Four servos" if money(d) else "Both legs of one side",
+    n = dict(hip=hip, knee=knee, lift=lift, face=f"{d.S.face:g}", higher=f"{d.S.face + .3:g}", arm=arm, page="dog-mg996r" if d.SERVO == "MG996R" else "dog-ds3235", strips="Twelve strips of four pins" if money(d) else "Eight strips of six pins", all_reg="all three" if money(d) else "both", caps=": they stand on rows G to J. On the back each plus leg crosses the minus wire on its way to row E, so put heat shrink around it" if money(d) else "", far=" The third one later stands in the nose of the dog. Leave its wires as they are: step 13 makes them longer." if money(d) else "", limp="Four servos" if money(d) else "Both legs of one side",
              ten="One that moves 11.5 cm goes back: later the phone looks at one knee only." if asks else "Another way is another kind, and goes back.", dog="Dog, MG996R" if d.SERVO == "MG996R" else "Dog, DS3225–35", feeler=f"{d.FEELER:.1f}", r_plus=sense(d)[0], r_mid=sense(d)[1], r_end=sense(d)[2], r_pin=sense(d)[3], c_first=plugs(d)[0][2], c_second=plugs(d)[1][2], feeds=", ".join(who[:-1]) + " and " + who[-1],
              shots_leg=phone(8, "What moved? Which one is it? The rest is not built yet. It fits. It holds"),
              travel="11.5 cm: 270. Both work, the phone asks for it later, but **take all of one kind**." if asks else "More, or less? It is of another kind: send it back.",
@@ -663,13 +674,14 @@ def tally(d, items, W, plates, folder):
              i_long=c("FL_thigh", "insert M3"), i_short=c("FL_thigh", "insert M3 short"), i_thigh=c("FL_thigh", "insert M3") + c("FL_thigh", "insert M3 short"),
              s_ears=ears, s_roll=4 * c("FL_hip", "screw M3x8", 0), s_long=c("trunk", "screw M3x12"), s_long_each=c("trunk", "screw M3x12") // 2, s_tray=len(d.TRAY_SCREWS), s_lid=len(d.LID_SCREWS), s_plug=2, s_cover=2 * len(d.COVER_SCREWS), s_latch=1, n_nut=c("trunk", "nut M3"),
              i_hull_end=(of("insert M3", ends) + of("insert M3 short", ends)) // 2, i_lid=len(d.LID_SCREWS), i_tray=len(d.TRAY_SCREWS), i_shoulder=2 * len(d.COVER_SCREWS),
-             third=" The third regulator stands on its edge in the nose, a cable tie through the two slots of the end plate." if money(d) else "")
+             solder=", wire, soldering iron, multimeter" if money(d) else "",
+             third=f""" The third regulator stands on its edge in the nose, a cable tie through the two slots of the front end plate. It does not fit through the opening of that plate, only its wires do. So cut them in the middle and put the ends through. Between them solder pieces of wire that are at least as thick, red to red and black to black, until each wire is about 30 cm long. Heat shrink over each joint. Then plug in the battery as in point 4, with no servo on the power board: columns {' to '.join(map(str, feeds(d)[-1][1:]))} have to show 6.0 V, plus on row E, minus on row F.""" if money(d) else "")
     n["s_close"] = trunk - ears - n["s_tray"] - n["s_latch"]
     assert n["s_close"] == n["s_plug"] + 2 * n["s_cover"] + n["s_lid"], "the guide forgets a screw"
     return n
 
 
-def build(d, items, W, plates, folder, pictures=True, say=print):
+def build(d, items, W, plates, folder, pictures=True, say=print, beside=""):
     import re
 
     import studio
@@ -681,7 +693,7 @@ def build(d, items, W, plates, folder, pictures=True, say=print):
     print_h = {k: sum(h for name, *_, h, g in plates if name[0] in k) for k in ("AB", "CD")}
     out = [f"""# Building the dog
 
-This guide leads you from the printed parts to a dog that you drive with your phone. Begin with one leg: two servos are enough for it. Test that leg before you buy and print the rest.
+{whose(d, beside, "guide", "build.md")}{"The pictures show the dog for DS3235 with its two regulators. Build the power board by the plan in step 2, not by the picture above it." + chr(10) * 2 if beside and money(d) else ""}This guide leads you from the printed parts to a dog that you drive with your phone. Begin with one leg: two servos are enough for it. Test that leg before you buy and print the rest.
 
 About {both_[0]:.0f} hours of work for the first leg with all electronics, {both_[1]:.0f} for the rest; plan 25 to 30 the first time. That is **two weekends at the bench**, and between them two weeks or three for a second parcel and {print_h['CD']:.0f} hours of printing. Every step was played through on the computer: each part has a free way in, a straight hex key reaches each screw, a soldering iron each insert.
 
@@ -701,7 +713,7 @@ You need [parts.md](parts.md). Left and right are as the dog sees it. *Slanted w
             own = next((f"pictures/{name}{e}" for e in (".webp", ".png") if (folder / f"{name}{e}").exists()), None)
             image += f"![{words}]({own or f'../pictures/{name}.webp'})\n\n"                    # the dog for another servo borrows the pictures: only the lengths differ
         if s.get("part"):
-            out.append(f"# {s['part']}\n\n{s['intro']}")
+            out.append(f"# {s['part']}\n\n{fill(s['intro'])}")
         out.append(f"## {n}. {s['title']}\n\n*{fill(s['time'][0].upper() + s['time'][1:])}. You need: {fill(s['need'])}.*\n\n{image}{fill(s['text'])}")
     c, lid, long = n_["s_cover"], n_["s_lid"], n_["s_long_each"]
     out.append(f"""# Repair
@@ -766,8 +778,16 @@ def board_plan(d):
                     c = 11 if k == 0 else 14
                     o.append(f'<path d="M{X(c):.0f},{Y("E"):.0f} q{(-1 if k else 1) * 24},{s} {(-1 if k == 0 else 1) * 26},{1.75 * s:.0f} M{X(c):.0f},{Y("F"):.0f} q{(-1 if k else 1) * 10},{s} {(-1 if k == 0 else 1) * 26},{1.5 * s:.0f}" fill="none" stroke="#8f979f" stroke-width="4"/>')
                     dot(c, "E", red), dot(c, "F", black)
-        if not back and not money(d):
-            say((X(12) + X(13)) / 2, Y("H") + 4, "stripe", 13, black), say((X(12) + X(13)) / 2, Y("H") + 20, "to row F", 13, black)
+        for c0, *_ in G if money(d) else ():                                                    # the capacitors stand here: the plus leg in the first column of the rail, the minus leg two holes further
+            if back:
+                line("#8f979f", 5, (c0 + 1, "I"), (c0 + 1, "F")), line(red, 7, (c0 - 1, "I"), (c0 - 1, "E"))
+            else:
+                o.append(f'<circle cx="{X(c0):.0f}" cy="{Y("I"):.0f}" r="{1.75 * s:.0f}" fill="#2b3a67" opacity=".9"/>')
+                say(X(c0), Y("H") + 2, "2200 uF", 15, "#fff"), say(X(c0), Y("J") + 4, "stands here", 13, "#fff"), say(X(c0), Y("I") + 5, "stripe", 13, "#fff")
+            dot(c0 - 1, "I", red), dot(c0 + 1, "I", "#fff", 11), dot(c0 + 1, "I", black)
+        if not back:
+            if not money(d):
+                say((X(12) + X(13)) / 2, Y("H") + 4, "stripe", 13, black), say((X(12) + X(13)) / 2, Y("H") + 20, "to row F", 13, black)
             for r, words, color in (("C", "yellow jumpers", sig), ("D", "signal", sig), ("E", "plus", red), ("F", "minus: the brown", black)):
                 say(992, Y(r) + (5 if r != "F" else -4), words, 17, color, "start", 'font-weight="700"')
             say(992, Y("F") + 16, "or black wire", 17, black, "start", 'font-weight="700"')
@@ -850,7 +870,7 @@ def wiring(d):
     box_(910, low - 30, 140, 180, "ESP32", "5V, GND", "3V3 to VCC", "21 SDA, 22 SCL", "33 battery")
     box_(1100, low - 30, 190, 160, "PCA9685", "VCC, GND, SDA, SCL", "V+ stays empty", "any 12 channels")
     word(1322, 555, "12 signals, row C", sig, "end")
-    word(20, 852, "All minus wires meet: battery, power board, ESP32, PCA9685. One plus wire splits into three behind the fuse, one minus wire behind the XT60 pair.")
+    word(20, 852, f"All minus wires meet: battery, power board, ESP32, PCA9685. One plus wire splits into {'four' if many == 3 else 'three'} behind the fuse, one minus wire behind the XT60 pair.")
     word(20, 876, "14 AWG from the battery to the regulators, 18 AWG to the converter, jumpers for the rest. Regulators with two pairs of output wires: in parallel, use both.")
     for k, (c, t) in enumerate(((red, "plus"), (black, "minus"), (sig, "signal"))):
         wire(c, (30 + 110 * k, 40), (62 + 110 * k, 40)), word(70 + 110 * k, 46, t)

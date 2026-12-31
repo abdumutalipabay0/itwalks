@@ -40,6 +40,8 @@ def lidar(d):
 
 x forward, y left, z up. `box(a, b)`, `cyl(a, b, r)`, `prism(outline, from, to, "z")`; `+` joins, `-` cuts. In the front: cut `d.window()`, return it with `down="+x", instead="window"`.
 
+`follow_ball.py` runs on the Pi and lets the dog follow an orange ball by itself. In it `see()` finds the ball in a picture and `decide()` says how to walk: change these two when the person wants something else.
+
 ## Tell the person
 
 - the table and the last line, also a no or a loss (it turns worse) with the change it names; `pictures/before_after.webp`

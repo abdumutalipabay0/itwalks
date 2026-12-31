@@ -16,7 +16,7 @@ if sys.version_info < (3, 11):
     sys.exit(f"itwalks needs Python 3.11 or newer; this is {sys.version.split()[0]}.\n"
              "Easiest: install uv (https://docs.astral.sh/uv) and run `uv run itwalks.py ...`: it fetches the right Python by itself.")
 
-__version__ = "0.4.0"
+__version__ = "0.4.2"
 HERE = Path(__file__).resolve().parent
 
 

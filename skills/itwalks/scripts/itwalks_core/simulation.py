@@ -150,7 +150,7 @@ class Sim:
                 vf = np.linalg.norm(np.diff(fxy, axis=1), axis=3).sum(1) / (CTRL_DT * (nsub - 1) / nsub)
                 slip += (vf * on[:, 1:].mean(1)).mean(1) * alive
             down += on.mean(1) * alive[:, None]
-            drag += (sen[:, :, 4 * nf] > 0).mean(1) * alive
+            drag += (sen[:, :, 4 * nf:] > 0).any(2).mean(1) * alive
             power += np.abs(tq * vj).sum(2).mean(1) * alive
             x, y, z = cur[:, 1 + r.fq], cur[:, 2 + r.fq], cur[:, 3 + r.fq]
             sg = self.signals(cur[:, 1:1 + nq], cur[:, 1 + nq:1 + nq + nv])

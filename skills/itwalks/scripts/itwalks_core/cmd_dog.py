@@ -147,7 +147,8 @@ def flat(made):
     inner = made / INNER
     if not (inner / "dog.py").is_file():
         return
-    (made / "Start here.html").unlink(missing_ok=True)               # its page is that of the download, and would grow old here
+    for f in made.glob("Start here*.html"):                          # its pages are those of the download, and would grow old here
+        f.unlink()
     for f in list(inner.iterdir()):
         if not (made / f.name).exists():
             shutil.move(str(f), str(made / f.name))
@@ -222,8 +223,8 @@ def examined(folder):
 def to_do(name):
     """For a servo that shares the case of the DS3235, and not its strength"""
     if name in BETTER:
-        return f"The {name} is the weakest of the three: on the legs of the DS3235 its knees get too warm just standing, and the dog does not turn. On shorter ones it walks. Print no legs before the first command has run; shopping list, walk and program are still those of the DS3235 too."
-    return f"Print files and guide fit the {name}. Its shopping list, walk and program are still those of the DS3235: the first command makes them new."
+        return f"The {name} is the weakest of the three: on the legs of the DS3235 its knees get too warm just standing, and the dog does not turn. On shorter ones it walks. Print no legs before the first command has run; guide, shopping list, walk and program are still those of the DS3235 too."
+    return f"The print files fit the {name}. Guide, shopping list, walk and program are still those of the DS3235: the first command makes them new."
 
 
 def typed_(path):

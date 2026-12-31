@@ -199,7 +199,7 @@ const high=(x,y)=>{let z=0;for(const g of DATA.ground){const M=TR(g.p,g.q),dx=x-
 const ray=(x,y)=>{const{W,H,pr,z}=view,X=norm(cross([0,0,1],z)),Y=cross(z,X),a=(2*x/W-1+pr[8])/pr[0],b=(1-2*y/H+pr[9])/pr[5];return norm([0,1,2].map(i=>X[i]*a+Y[i]*b-z[i]))};
 const onto=p=>{const{eye,W,H,pr,z}=view,X=norm(cross([0,0,1],z)),Y=cross(z,X),e=sub(p,eye),d=-dot(e,z);return[(1+pr[0]*dot(e,X)/d-pr[8])*W/2,(1-pr[5]*dot(e,Y)/d+pr[9])*H/2]};
 function cast(M,o,d,only){                  // nearest triangle of the robot along a ray
- let best=null;for(const a of R[0].parts){if(only!=null&&a.b!=only)continue;const T=mul(M[a.b],a.L),p=rotT(T,sub(o,at(T))),q=rotT(T,d),k=-dot(p,q),c=plus(p,q,k);if(dot(c,c)>a.r*a.r)continue;
+ let best=null;for(const a of R[0].parts){if(only&&!only(a.b))continue;const T=mul(M[a.b],a.L),p=rotT(T,sub(o,at(T))),q=rotT(T,d),k=-dot(p,q),c=plus(p,q,k);if(dot(c,c)>a.r*a.r)continue;
   for(let i=0,v=a.a;i<v.length;i+=18){const A=[v[i],v[i+1],v[i+2]],E=[v[i+6]-A[0],v[i+7]-A[1],v[i+8]-A[2]],F=[v[i+12]-A[0],v[i+13]-A[1],v[i+14]-A[2]],h=cross(q,F),det=dot(E,h);if(Math.abs(det)<1e-14)continue;const s=sub(p,A),u=dot(s,h)/det;if(u<0||u>1)continue;const w=cross(s,E),t=dot(q,w)/det;if(t<0||u+t>1)continue;const l=dot(F,w)/det;if(l>0&&(!best||l<best.l))best={l,b:a.b}}}
  return best&&{b:best.b,p:plus(o,d,best.l)}}
 const pick=(M,x,y)=>cast(M,view.eye,ray(x,y));
@@ -299,7 +299,7 @@ function simulate(mj,L,cruise){
  // the wider it stands for its height, the heavier the first ball: a push it feels, not one that knocks it over
  {const s=d.site_xpos,X=[],Y=[];feet.forEach((_,h)=>{const i=3*mj.mj_name2id(m,6,'foot'+h);X.push(s[i]);Y.push(s[i+1])});const w=X.length?Math.min(Math.max(...X)-Math.min(...X),Math.max(...Y)-Math.min(...Y))/2/L.height:0,k_=clip(8*w-2,1,6);light=m.body_mass[L.balls[0]]*k_}
  // a plate for the extra weight: where the back is highest, as wide as fits
- {const T=now[root],down_=(x,y)=>{const h=cast(now,[T[12]+x,T[13]+y,9],[0,0,-1],root);return h?h.p[2]:null};
+ {const T=now[root],down_=(x,y)=>{const h=cast(now,[T[12]+x,T[13]+y,9],[0,0,-1],b=>m.body_weldid[b]==m.body_weldid[root]);return h?h.p[2]:null};
   let r=.17*DATA.size,top=down_(0,0);for(let i=0;i<9&&top!==null;i++){const c_=[[1,1],[1,-1],[-1,1],[-1,-1]].map(([a,b])=>down_(a*r,b*r*.7));if(c_.every(z=>z!==null&&Math.abs(z-top)<.12*DATA.size)){top=Math.max(top,...c_);break}r*=.8}
   if(top!==null){const I=TR([0,0,0],[1,0,0,0]),inv=new Float32Array(16);for(let i=0;i<3;i++)for(let j=0;j<3;j++)inv[j*4+i]=T[i*4+j];const o_=rotT(T,[0,0,top-T[14]]);inv[12]=o_[0];inv[13]=o_[1];inv[14]=o_[2];inv[15]=1;slab=kg=>{const h=kg/4000/(4*r*r*.7)/2+.0015;I[0]=r;I[5]=r*.7;I[10]=h;I[14]=h;return mul(inv,I)}}}
  face_();return S_}

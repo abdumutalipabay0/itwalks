@@ -15,7 +15,7 @@ You print this dog on a 3D printer, screw it together and drive it with your pho
 |---|---|
 | Size | 346 mm long, 239 wide, back 223 above the floor, 142 of free space below. Thigh 100, shin 105 |
 | Weight | 2.8 kg with battery, 1.3 kg of it printed |
-| Servos | 12 x DS3235; DS3225 fits too. MG996R: a smaller dog, ready in [mg996r/](mg996r/) |
+| Servos | 12 x DS3235. DS3225 fits too, but needs a third regulator: take [its shopping list](ds3225/parts.md) and [its guide](ds3225/build.md). MG996R: a smaller dog, ready in [mg996r/](mg996r/) |
 | Walk | 0.25 m/s; it also walks back and sideways, and turns: [film](walk.mp4), [report](walk/report.md) |
 | To buy | about 640 dollars with filament and a spare servo, 370 of it for the first leg and all electronics; 38 more if you have no charger: [list](parts.md) |
 | To print | 111 hours at 60 mm/s for the dog, 127 with test pieces and helpers. No supports. A bed of 210 x 210 mm is enough; a smaller one prints all but body, lid and drawer: `BED` in `dog.py` |
@@ -58,6 +58,9 @@ python loads.py                                                                #
 The first line also writes `new/robot-dog-DS3235.json`. Drop it on [flash.html](https://abdumutalipabay0.github.io/itwalks/flash.html), or give it to the phone: •••, *Another robot, or a new walk*.
 
 - **A camera, a Raspberry Pi:** write `MINE = ["window_camera", "raspberry_pi"]` in `own.py`, then `uv run change.py`. The window has a round opening and four posts for a Raspberry Pi Camera Module 2 or 3; what to buy and how to build both comes into list and guide. On the Pi, [pi_drive.py](pi_drive.py) gives your phone the picture and a pad to steer. Another sensor: draw `window()` with its holes and print only that, it clicks in. The cable has a free way into the body.
+- **A dog that acts by itself:** with the camera and the Pi on the dog, start [follow_ball.py](follow_ball.py) on the Pi. The dog looks for an orange ball, walks to it, stops about 40 cm in front of it and follows when the ball rolls away. It is one short file, so it is also a good start for a program of your own.
+
+  ![The dog walks after an orange ball; in the corner is what its camera sees](https://raw.githubusercontent.com/abdumutalipabay0/itwalks/main/assets/follow-ball.webp)
 - **Something on top:** M3 every 20 mm. 150 g are counted in, 590 g more still walk.
 - **Another battery:** `BATTERY`. **Another servo:** a line in `CASES`. **Another size of leg:** `SIZES`.
 - It needs `manifold3d`, a small package that uv fetches by itself, and no CAD program.
@@ -74,6 +77,6 @@ The first line also writes `new/robot-dog-DS3235.json`. Drop it on [flash.html](
 | `shapes.py` `bench.py` `strength.py` `guide.py` `studio.py` | drawing, checking, stress, papers, pictures: `dog.py` calls them |
 | `change.py` `news.py` | everything new after a change, and what it says about it |
 | `gentle.py` `loads.py` `motion.py` `program.py` `film.py` | walk, loads, collisions in motion, Arduino sketch, film. They need `mujoco` |
-| `own.py` `pi_drive.py` | your own parts; the page to steer with, for a Raspberry Pi on the dog |
+| `own.py` `pi_drive.py` `follow_ball.py` | your own parts; the page to steer with, for a Raspberry Pi on the dog; the dog follows an orange ball by itself |
 
 If you build one, we would love to hear how it went: [tell us](https://github.com/abdumutalipabay0/itwalks/issues).

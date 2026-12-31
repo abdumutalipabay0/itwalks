@@ -255,6 +255,35 @@ class Files(unittest.TestCase):
             page = mujoco.MjModel.from_xml_string(w.live(r, gait_for(r))["xml"])
             self.assertAlmostEqual(page.body_subtreemass[r.root], r.mass, places=5)           # nothing is weighed twice
 
+    def test_a_shape_on_a_link_of_its_own_belongs_to_the_part_that_it_is_fixed_to(self):
+        """As the shell of Yertle, which is not in the trunk's own link. The same robot written both ways folds alike, and its feet and its trunk feel the floor alike."""
+        def look(path):
+            r = w.load_robot(path)
+            sim, z, back = w.Sim(r, 2), np.zeros((1, r.nu)), r.home.copy()
+            still = dict({k: z for k in w.WAVES}, fb=np.zeros((1, r.nu, 6)), freq=np.ones(1))
+            back[r.fq + 2:r.fq + 7] = .024, 0, 1, 0, 0                                    # on its back only the trunk touches the floor
+            stands, lies = (sim.run(still, .3, starts=r.start_state(q)[None]) for q in (r.home, back))
+            sim.close()
+            out = w.fold(r, r.home[r.qadr])[0], stands["down"], stands["drag"], lies["drag"]
+            w.spare_weight(r, gait_for(r), .1, 2)                                         # it only has to come to an end: this one does not walk
+            return r, out
+        with tempfile.TemporaryDirectory() as t:
+            r, one = look(urdf(t))
+            text = Path(t, "q.urdf").read_text()
+            self.assertGreater(min(len(one[0]) - 1, one[1].min(), one[3][0]), 0)
+            Path(t, "q.urdf").write_text(re.sub(r'<link name="(\w+)">(<inertial>.*?</inertial>)(<collision>.*?</collision>)', r'<link name="\1_shape">\3</link><joint name="\1_fixed" type="fixed"><parent link="\1"/><child link="\1_shape"/></joint>'
+                                                r'<link name="\1">\2', text))
+            r, two = look(f"{t}/q.urdf")
+            self.assertFalse((r.model.geom_bodyid == r.root).any())
+            for a, b in zip(one, two):
+                np.testing.assert_allclose(b, a, atol=.001)
+            for only in (r"<visual>\1</visual>", ""):                                     # a trunk that is only drawn, and one without any shape
+                Path(t, "q.urdf").write_text(re.sub("<collision>(.*?)</collision>", only, text, count=1))
+                r = w.load_robot(f"{t}/q.urdf")
+                self.assertEqual((len(r.trunk_shapes()), set(r.trunk_shapes()) & set(r.solid)), (bool(only), set()))
+                self.assertTrue(np.isfinite(w.fold(r, r.home[r.qadr])[0]).all())
+                w.spare_weight(r, gait_for(r), .1, 2)
+
     def test_speeds_in_a_urdf_count(self):
         with tempfile.TemporaryDirectory() as t:
             r = w.load_robot(urdf(t, speed="3"))

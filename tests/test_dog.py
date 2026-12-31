@@ -107,6 +107,8 @@ class Dog(unittest.TestCase):
             self.assertEqual(first, thin + 1, "one drop of solder joins them")
             used = {column for _, _, column in guide.plugs(d)} | {c for *_, wires in d.groups() for c in wires} | {last} | ({11, 14} if word == "SERVO=DS3235" else set())
             self.assertNotIn(minus, used, "the single pin on row F stands in a hole that is taken")
+            for first, many, a, b, wires in d.groups() if word == "SERVO=DS3225" else ():          # the capacitors that stand: their plus leg reaches the rail of its group, their minus leg the wire on row F, and both keep away from the resistor
+                self.assertTrue(a <= first - 1 and last not in (first - 1, first + 1))
             self.assertEqual(guide.feeds(d)[0][1:], (d.groups()[0][0], d.groups()[0][0] + d.groups()[0][1] - 1))
             self.assertEqual([sum(a <= c <= b for *_, c in guide.plugs(d)) for _, a, b in guide.feeds(d)], [g[1] for g in d.groups()])
 
@@ -157,7 +159,7 @@ class Dog(unittest.TestCase):
         guide = importlib.import_module("guide")
         for name, (six, _) in guide.AT_SIX.items():
             self.assertEqual(six, next(a["torque"] for a in servos[name]["at"] if a["volts"] == 6), name)
-        for f, name in ((DOG / "build.md", "DS3235"), (DOG / "mg996r/build.md", "MG996R")):
+        for f, name in ((DOG / "build.md", "DS3235"), (DOG / "ds3225/build.md", "DS3225"), (DOG / "mg996r/build.md", "MG996R")):
             text, (six, arm) = f.read_text(encoding="utf-8"), guide.AT_SIX[name]
             kg, cm = re.search(r"Hang \*\*([\d.]+) kg\*\* on the stick, a bottle of water, (\d+) cm", text).groups()
             self.assertEqual(int(cm), arm)
@@ -170,7 +172,7 @@ class Dog(unittest.TestCase):
 
     def test_the_first_battery_meets_nothing_that_was_not_measured(self):
         """The order of step 2: beep, then volts, and only then the ESP32 on its converter. And no plug goes in while the battery is on."""
-        for f in (DOG / "build.md", DOG / "mg996r/build.md"):
+        for f in (DOG / "build.md", DOG / "ds3225/build.md", DOG / "mg996r/build.md"):
             text = f.read_text(encoding="utf-8")
             at = [text.index(x) for x in ("Leave their sockets off the ESP32", "First without the battery", "Then the volts", "only now its two sockets onto 5V and GND", "The boards")]
             self.assertEqual(at, sorted(at))
@@ -208,15 +210,31 @@ class Dog(unittest.TestCase):
         text = (DOG / "build.md").read_text(encoding="utf-8") + (DOG / "README.md").read_text(encoding="utf-8")
         for file in re.findall(r"\]\((?!http)([^)#]+)\)", text) + re.findall(r'<img src="([^"]+)"', text):
             self.assertTrue((DOG / file).exists(), file)
-        small = (DOG / "mg996r/build.md").read_text(encoding="utf-8")
-        for file in re.findall(r"\]\((?!http)([^)#]+)\)", small) + re.findall(r'<img src="([^"]+)"', small):
-            self.assertTrue((DOG / "mg996r" / file).exists(), file)
+        for f in ("mg996r/build.md", "ds3225/build.md", "ds3225/parts.md"):
+            small = (DOG / f).read_text(encoding="utf-8")
+            for file in re.findall(r"\]\((?!http)([^)#]+)\)", small) + re.findall(r'<img src="([^"]+)"', small):
+                self.assertTrue((DOG / f).parent.joinpath(file).exists(), f"{f}: {file}")
+
+    def test_the_papers_for_the_ds3225_are_those_of_the_drawing(self):
+        """It takes the same parts and a third regulator. `dog.py` writes its papers with all the others: older ones would show the wrong plan of the power board."""
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([sys.executable, "-B", str(DOG / "dog.py"), "make", f"out:{tmp}"], check=True, stdout=subprocess.DEVNULL)
+            for f in ("parts.md", "build.md", "pictures/power_board.svg", "pictures/wiring.svg"):
+                new = Path(tmp, "ds3225", f).read_text(encoding="utf-8")
+                self.assertEqual(new, (DOG / "ds3225" / f).read_text(encoding="utf-8"), f"ds3225/{f} is an older one: python dog/dog.py")
+                self.assertNotEqual(new, (DOG / f).read_text(encoding="utf-8"), f)
+            self.assertEqual(Path(tmp, "parts.md").read_text(encoding="utf-8"), (DOG / "parts.md").read_text(encoding="utf-8"), "python dog/dog.py")
+        less, more = re.search(r"cost about (\d+) dollars less, but a third regulator costs (\d+) more", (DOG / "parts.md").read_text(encoding="utf-8")).groups()
+        price = lambda f, what: int(re.search(rf"^\| {what}.*?\| (\d+) \| [A-Z]", (DOG / f).read_text(encoding="utf-8"), re.M)[1])
+        self.assertLessEqual(abs(price("parts.md", "DS3235 servo") - price("ds3225/parts.md", "DS3225 servo") - int(less)), 1)
+        self.assertLessEqual(abs(price("ds3225/parts.md", "Regulator") - price("parts.md", "Regulator") - int(more)), 1)
+        self.assertRegex((ROOT / "README.ru.md").read_text(encoding="utf-8"), rf"на {less} долл\w+ меньше, [^.]*ещё {more} долл")
 
     def test_the_guide_says_what_stands_on_the_phone(self):
         """Every slanted word of the guide is a button or a title of the pages, letter by letter."""
         pages = "".join((ROOT / f).read_text(encoding="utf-8") for f in ("firmware/pages/app.js", "web/flash.html", "web/flash/flash.js", "skills/itwalks/scripts/itwalks_core/robot_file.py"))
         pages = pages.replace("All ${robot.joints.length} found", "All 12 found")
-        for f in (DOG / "build.md", DOG / "mg996r/build.md"):
+        for f in (DOG / "build.md", DOG / "ds3225/build.md", DOG / "mg996r/build.md"):
             text = "\n".join(line for line in f.read_text(encoding="utf-8").split("\n") if "You need: " not in line)
             words = set(re.findall(r"(?<![*\w])\*([^*\n]+)\*(?!\*)", text)) - {"Slanted words", "0"}
             self.assertNotRegex(text, r"\brear\b")                             # back left, as the phone says it

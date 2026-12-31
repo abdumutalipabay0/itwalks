@@ -3,7 +3,7 @@
   "name": "io.github.abdumutalipabay0/itwalks",
   "title": "itwalks: robot dog and walking robots",
   "description": "A 3D-printable robot dog for the servos you own, and a walk for any small robot with legs",
-  "version": "0.4.0",
+  "version": "0.4.2",
   "websiteUrl": "https://github.com/abdumutalipabay0/itwalks/blob/main/docs/mcp.md",
   "repository": {
     "url": "https://github.com/abdumutalipabay0/itwalks",
@@ -12,8 +12,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/abdumutalipabay0/itwalks/releases/download/v0.4.0/itwalks-0.4.0.mcpb",
-      "version": "0.4.0",
+      "identifier": "https://github.com/abdumutalipabay0/itwalks/releases/download/v0.4.2/itwalks-0.4.2.mcpb",
+      "version": "0.4.2",
       "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {
         "type": "stdio"

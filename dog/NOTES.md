@@ -121,7 +121,7 @@ Examined by itwalks with this body, 2.95 kg with 150 g on its back, DS3235, 3S L
 
 The simulation has no cable drag and no bending parts. For three real robots that we compared, one was as fast as its simulation, one 1.5 times slower, one 3 to 6 times.
 
-**Other servos, the same walk:** DS3225 with three regulators WALKS, 100 of 100 worlds, 0.25 m/s, hottest servo 32%, 300 g more on the back, 16.6 A on average. DS3218: 83 of 100, no strength to spare. For their program run `program.py` with `SERVO=DS3225`.
+**Other servos, the same walk:** DS3225 with three regulators WALKS, 100 of 100 worlds, 0.25 m/s, hottest servo 32%, 300 g more on the back, 16.6 A on average. The ready program is right for them too: `program.py` with `SERVO=DS3225` writes the same one, only with another name. DS3218: 83 of 100, no strength to spare.
 
 **MG996R:** its dog is in [mg996r/](mg996r/). Built robots say the same as the simulation. Stall torque at 6 V divided by weight times thigh length: about 0.55 walked, 0.41 only stood. Here the DS3235 has 0.8, the DS3225 0.7, the DS3218 and the MG996R 0.5. That scale rests on about four robots.
 

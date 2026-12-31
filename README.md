@@ -41,6 +41,8 @@ Do you want longer legs, or a camera on its nose? Say it to Claude Code or anoth
 | To buy | about $640, servos too | about $440, servos too |
 | Prints in | 125 hours | 120 hours |
 
+You have DS3225? They need a third regulator, so take [their shopping list](dog/ds3225/parts.md) and [their guide](dog/ds3225/build.md).
+
 You have DS3218? Ask your agent for the dog with DS3218: it gets shorter legs.
 
 ![The dog taken apart](dog/pictures/exploded.webp)

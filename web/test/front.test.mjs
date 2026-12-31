@@ -23,15 +23,15 @@ const mouse = (p, type, x, y, buttons = 0) => p.send('Input.dispatchMouseEvent',
 const key = async (p, k, text) => { for (const type of ['keyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', {type, key: k, code: k, windowsVirtualKeyCode: {Tab: 9, Enter: 13, Escape: 27, ArrowRight: 39, ArrowLeft: 37}[k], ...type === 'keyDown' && text && {text}}) }
 const count = t => t.replace(/<(svg|style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<wbr>|<\/?i>/g, '').replace(/&nbsp;/g, ' ').replace(/<[^>]+>/g, ' ').split(/[\s,?.:“”]+/).filter(Boolean), part = (a, b) => html.slice(html.indexOf(a), html.indexOf(b))
 
-test('few words, and whole sentences: at most 35 in the first window and 182 on the page', () => {
+test('few words, and whole sentences: at most 35 in the first window and 190 on the page', () => {
   const logo = 1, first = [...count(part('<section id="hero"', '</section>')), ...count(part('<button type="button" id="open"', '<button type="button" id="throw"'))], page = count(part('<main>', '</body>').replace(/\/<wbr>/g, '/'))
-  assert.ok(first.length + logo <= 35, `${first.length + logo}: ${first.join(' ')}`); assert.ok(page.length + logo <= 182, `${page.length + logo}: ${page.join(' ')}`)
+  assert.ok(first.length + logo <= 35, `${first.length + logo}: ${first.join(' ')}`); assert.ok(page.length + logo <= 190, `${page.length + logo}: ${page.join(' ')}`)
 })
 
 test('the first words are plain: each scene has a line and one sentence, and how it was tested stands once, near the end of the README', () => {
   const scenes = [...html.matchAll(/<div class="say"><h2>(.+?)<\/h2><p>(.+?)<\/p><\/div>/g)]; assert.equal(scenes.length, 4); for (const [, h, p] of scenes) assert.ok(/\.$/.test(h.replace(/<[^>]+>/g, '')) && /^[A-Z].+\.$/.test(p) && count(p).length < 20, h)
   const top = f => read(f).split('\n').slice(0, 45).join('\n').replace(/\([^)]*\)/g, ''), readme = read('README.md')
-  for (const [f, t] of [['index.html', html], ['flash.html', read('web/flash.html') + read('web/flash/flash.js')], ...['README.md', 'dog/README.md', 'dog/build.md', 'dog/parts.md', 'dog/mg996r/README.md', 'dog/mg996r/build.md', 'dog/mg996r/parts.md'].map(f => [f, top(f)]), ...SERVOS.map(n => [n + '.html', read(`web/dog/${n}.html`).slice(0, 40000)])]) assert.doesNotMatch(t, /\bin (the )?simulation|simulated|emulated/i, f)
+  for (const [f, t] of [['index.html', html], ['flash.html', read('web/flash.html') + read('web/flash/flash.js')], ...['README.md', 'dog/README.md', 'dog/build.md', 'dog/parts.md', 'dog/ds3225/build.md', 'dog/ds3225/parts.md', 'dog/mg996r/README.md', 'dog/mg996r/build.md', 'dog/mg996r/parts.md'].map(f => [f, top(f)]), ...SERVOS.map(n => [n + '.html', read(`web/dog/${n}.html`).slice(0, 40000)])]) assert.doesNotMatch(t, /\bin (the )?simulation|simulated|emulated/i, f)
   assert.equal(readme.split('Tested in simulation.').length, 2); assert.ok(readme.indexOf('Tested in simulation.') > readme.length * .9)
 })
 
@@ -65,7 +65,7 @@ test('the dog of the page is the dog of the download: its robot.xml, its walk, i
 test('the downloads are whole projects', {todo: fs.existsSync(path.join(ROOT, 'web/dog/STAND-IN.txt')) ? read('web/dog/STAND-IN.txt').split('\n').slice(1, 4).join(' / ') : false}, () => {
   assert.ok(!fs.existsSync(path.join(ROOT, 'web/dog/STAND-IN.txt')))
   for (const n of SERVOS) {
-    const zip = path.join(ROOT, `web/dog/${n}.zip`), all = execFileSync('unzip', ['-Z1', zip], {encoding: 'utf8'}).split('\n').filter(Boolean), top = new Set(all.map(f => f.split('/')[1]).filter(Boolean)); assert.deepEqual([...top].sort(), ['Start here.html', 'for changes', 'print', 'program'], 'what lies on top')
+    const zip = path.join(ROOT, `web/dog/${n}.zip`), all = execFileSync('unzip', ['-Z1', zip], {encoding: 'utf8'}).split('\n').filter(Boolean), top = new Set(all.map(f => f.split('/')[1]).filter(Boolean)); assert.deepEqual([...top].sort(), [...n === 'DS3235' ? ['Start here for DS3225.html'] : [], 'Start here.html', 'for changes', 'print', 'program'], 'what lies on top')
     for (const r of [/\/print\/\w+\.stl$/, /\/program\/.*\.ino$/, /\/for changes\/build\.md$/, /\/for changes\/parts\.md$/, /\/for changes\/dog\.py$/, /\/for changes\/README\.md$/]) assert.ok(all.some(f => r.test(f)), `${n}: ${r}`)
     const say = f => execFileSync('unzip', ['-p', zip, `robot-dog-${n}/${f}`], {encoding: 'utf8', maxBuffer: 1e8}), first = say('Start here.html'), text = first.replace(/<style>[\s\S]*?<\/style>|<[^>]+>/g, ' ')
     for (const f of all.filter(f => /\.(md|html|py)$/.test(f) && !/itwalks_core/.test(f))) assert.doesNotMatch(say(f.split('/').slice(1).join('/')), /nobody has (printed|built)/i, f)
@@ -73,6 +73,17 @@ test('the downloads are whole projects', {todo: fs.existsSync(path.join(ROOT, 'w
     assert.ok(first.includes(`flash.html#dog-${n.toLowerCase()}`))
     const site = read(`web/dog/${n}.html`); for (const [, f] of site.matchAll(/<img src="([^"]+)"/g)) assert.ok(size('dog/' + f) > 500, f); for (const id of ['guide', 'list']) assert.ok(site.includes(`<article class="sheet" id="${id}">`), id)
   }
+})
+
+test('who has DS3225 finds the papers for three regulators: a page of its own in the download and on the site, and each page leads to the other one', () => {
+  const inZip = f => execFileSync('unzip', ['-p', path.join(ROOT, 'web/dog/DS3235.zip'), `robot-dog-DS3235/${f}`], {encoding: 'utf8', maxBuffer: 1e8}), plan = read('dog/ds3225/pictures/power_board.svg')
+  for (const [own, other, there, drawn] of [[inZip('Start here for DS3225.html'), inZip('Start here.html'), ['Start%20here.html', 'Start%20here%20for%20DS3225.html'], src => Buffer.from(src.split(',')[1], 'base64').toString()], [read('web/dog/DS3225.html'), read('web/dog/DS3235.html'), ['DS3235.html', 'DS3225.html'], src => read('web/dog/' + src)]]) {
+    for (const [t, to] of [[own, there[0]], [other, there[1]]]) for (const id of ['list', 'guide']) assert.ok(t.includes(`href="${to}#${id}"`), `${to}#${id}`)
+    assert.match(own, /DS3225 servo<\/a>/); assert.match(own, /<li><b>3<\/b><div><strong><a [^>]+>Regulator/); assert.match(other, /<li><b>2<\/b><div><strong><a [^>]+>Regulator/); assert.ok(own.includes('flash.html#dog-ds3235') && !own.includes('#dog-ds3225'), 'both take the same program')
+    assert.equal(drawn(own.match(/<img src="([^"]+)" alt="Plan of the power board"/)[1]), plan); assert.notEqual(drawn(other.match(/<img src="([^"]+)" alt="Plan of the power board"/)[1]), plan)
+  }
+  for (const [, f] of read('web/dog/DS3225.html').matchAll(/<img src="([^"]+)"/g)) assert.ok(size('dog/' + f) > 500, f)
+  for (const n of [...SERVOS, 'DS3225']) assert.doesNotMatch(read(`web/dog/${n}.html`), /href="print\//, 'the site has no print files beside its pages')
 })
 
 test('the README says the numbers of this dog, and no text has a gap or shouts', async () => {

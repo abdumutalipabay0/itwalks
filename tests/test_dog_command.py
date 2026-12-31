@@ -146,7 +146,7 @@ class FromThePage(Folder):
             top = {"print": "print", "arduino": "program"} if inner else {}
             files = {"robot-dog-MG996R/" + ("" if (r := p.relative_to(f)).parts[0] in top else inner) + "/".join([top.get(r.parts[0], r.parts[0]), *r.parts[1:]]): p.read_bytes() for p in names}
             if inner:
-                files["robot-dog-MG996R/Start here.html"] = b"<p>"       # the page of the download would grow old: it does not come along
+                files["robot-dog-MG996R/Start here.html"] = files["robot-dog-MG996R/Start here for DS3225.html"] = b"<p>"       # the pages of the download would grow old: they do not come along
             code, out, err = self.fetched(self.zipped(files), "MG995", "zip" + inner[:3])
             self.assertEqual((code, err), (0, ""))
             self.assertEqual(self.asked, f"https://abdumutalipabay0.github.io/itwalks/dog/MG996R-{self.sum[:12]}.zip")
@@ -475,10 +475,13 @@ class Papers(Folder):
         page = (top / "Start here.html").read_text(encoding="utf-8")
         shutil.copytree(top / "print", f / "print")
         shutil.copytree(top / "program", f / "arduino")
+        other = top / "Start here for DS3225.html"                # the other download has it: papers for the dog as it was delivered
+        other.write_text("<p>")
         (f / "print/thigh_4x.stl").write_text("new")
         (f / "parts.md").write_text((f / "parts.md").read_text(encoding="utf-8").replace("MG996R servo", "NEW servo"), encoding="utf-8")
         self.assertIn("Start here.html, print/ and program/", change.write_front(f, "MG996R", ["L1: 80 -> 85"]))
         self.assertEqual((top / "print/thigh_4x.stl").read_text(), "new")
+        self.assertFalse(other.exists())
         new = (top / "Start here.html").read_text(encoding="utf-8")
         for part in ("NEW servo", "L1: 80 -&gt; 85", 'href="for%20changes/CHANGES.md"', 'src="for%20changes/pictures/hero.webp"', 'id="program"', "Which cable goes where"):
             self.assertIn(part, new)
@@ -500,7 +503,7 @@ class Papers(Folder):
         """Older than the command, and the first change ends in a no. Then: node web/home/make/zips.mjs dog"""
         for name in ("DS3235", "MG996R"):
             with zipfile.ZipFile(ROOT / f"web/dog/{name}.zip") as z:
-                for part in ("change.py", "news.py", "own.py", "gentle.py", "motion.py", "loads.py", "strength.py", "pi_drive.py", "AGENTS.md", "itwalks_core/steering.py", "itwalks_core/cmd_walk.py"):
+                for part in ("change.py", "news.py", "own.py", "gentle.py", "motion.py", "loads.py", "strength.py", "pi_drive.py", "follow_ball.py", "AGENTS.md", "itwalks_core/steering.py", "itwalks_core/cmd_walk.py"):
                     here = ROOT / ("skills/itwalks/scripts" if part.startswith("itwalks_core") else "dog") / part
                     self.assertEqual(hashlib.sha1(z.read(f"robot-dog-{name}/for changes/{part}")).hexdigest(), hashlib.sha1(here.read_bytes()).hexdigest(), f"{name}.zip: {part} is an older one")
 

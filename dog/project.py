@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 REPO, SITE = "https://github.com/abdumutalipabay0/itwalks/blob/main/", "https://abdumutalipabay0.github.io/itwalks/dog/"
 SMALL = {"MG996R": "mg996r"}                                    # this servo has a dog of its own, in this folder; all others are the large one
 OWN = ("print", "mesh", "walk", "arduino", "robot.xml", "robot.urdf", "parts.md", "build.md", "walk.mp4", "loads.json", "strength.json", "README.md")      # what each of the two has of its own
-NEVER = ("__pycache__", ".DS_Store", "states.npz", "look_*", "project.py", "before", ".new", ".itwalks", "CHANGES.md")
+NEVER = ("__pycache__", ".DS_Store", "states.npz", "look_*", "project.py", "before", ".new", ".itwalks", "CHANGES.md", "ds3225")
 
 
 def make(servo, to, dog=HERE):
@@ -52,6 +52,8 @@ def make(servo, to, dog=HERE):
         if small and (dog / small / f.name).is_file():          # the folder of the small dog has become the top one
             t = re.sub(r'(\]\(|src=")\.\./(?!\.\.)', r"\1", t).replace("](README.md)", f"]({SITE}DS3235.zip)")
         t = t.replace("](../", f"]({REPO}")
+        for name, part in (("parts.md", "list"), ("build.md", "guide")):      # the papers for DS3225: `dog.py` writes them anew in a project for that servo
+            t = t.replace(f"](ds3225/{name})", f"]({SITE}DS3225.html#{part})")
         for name, folder in SMALL.items():
             t = t.replace(f"]({folder}/)", f"]({SITE}{name}.zip)")
         f.write_text(t, encoding="utf-8")

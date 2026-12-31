@@ -39,8 +39,8 @@ if str(HERE) not in sys.path:
 from news import LEAST, WAYS, compare, lost, own_file, print_again, show, table, write_changes, write_front, write_readme  # noqa: E402
 
 STATE, BEFORE = ".itwalks", "before"
-MADE = ("print", "mesh", "robot.xml", "robot.urdf", "parts.md", "build.md", "walk", "arduino", "loads.json", "strength.json", "pictures", "README.md")      # what is made anew from dog.py and own.py
-SHAPE = ("print", "mesh", "robot.xml", "robot.urdf", "parts.md", "build.md")                                                # of these, what follows from the drawing alone
+MADE = ("print", "mesh", "robot.xml", "robot.urdf", "parts.md", "build.md", "walk", "arduino", "loads.json", "strength.json", "pictures", "README.md", "ds3225")      # what is made anew from dog.py and own.py
+SHAPE = ("print", "mesh", "robot.xml", "robot.urdf", "parts.md", "build.md", "ds3225")                                             # of these, what follows from the drawing alone
 WORDS = {"walk": "in the walk", "fall": "when it falls 10 cm onto one foot", "side": "when it falls on its side"}
 SITE = "https://abdumutalipabay0.github.io/itwalks/dog/"
 FEW = 8                                                         # lines of a list that anybody reads

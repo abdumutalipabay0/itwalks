@@ -268,6 +268,14 @@ class Published(unittest.TestCase):
         self.assertAlmostEqual(a.height, b.height, places=5)
         self.assertAlmostEqual(a.size, b.size, places=4)
 
+    def test_an_obj_of_several_groups_is_drawn_whole(self):
+        """As CAD programs export an assembly. MuJoCo alone would show the first group."""
+        lines = as_obj(SHAPES["shin"]).splitlines(True)
+        first = next(i for i, x in enumerate(lines) if x.startswith("f"))
+        self.put("meshes/shin.obj", "".join([*lines[:first], "g one\n", *lines[first:first + 1], "g two\n", *lines[first + 1:]]))
+        r = self.robot(ours().replace("shin.stl", "shin.obj"))
+        self.assertIn(len(SHAPES["shin"]), r.model.mesh_facenum[[r.model.geom_dataid[g] for g in range(r.model.ngeom) if r.model.geom_group[g] == 2 and "shin" in r.model.body(r.model.geom_bodyid[g]).name]])
+
     def test_too_many_triangles_become_fewer_and_the_outline_stays(self):
         fine = ball(.03, 340)
         self.assertGreater(len(fine), 200000)                                                      # MuJoCo refuses such a file

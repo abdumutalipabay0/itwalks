@@ -1,9 +1,10 @@
 /* node web/home/make/zips.mjs DOG : the downloads, from the finished dog in DOG (the folder with dog.py). Each becomes web/dog/NAME.zip with one folder in it:
      Start here.html   the shopping list, what to print, the program, the guide with its pictures: one file that anybody can open (sheets.mjs)
+     Start here for DS3225.html   the same for the other servo that takes these parts: another shopping list, another power board. From DOG/ds3225
      print/, program/  the parts for the printer, the sketches for the board
      for changes/      a project of its own for that servo, with everything that dog.py needs
    The same dog gives the same bytes. The checksums go into skills/itwalks/references/dog-downloads.json: the skill takes no other ZIP. On the site each ZIP lies twice, as NAME.zip and as NAME-(first 12 of its checksum).zip, and the second kind stays there for good.
-   And web/dog/NAME.html, the same page for the site, with its pictures in web/dog/pictures/.
+   And web/dog/NAME.html, and DS3225.html, the same pages for the site, with its pictures in web/dog/pictures/.
    It refuses what a buyer would miss: no print files, no program, no guide, no list, a gap in a text, a picture that is not there.  (MIT) */
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
@@ -18,6 +19,7 @@ const DAY = new Date('2026-01-01T00:00:00Z'), sums = {}
 const CHANGES = 'for changes', NEEDS = {'the page to start with': /^Start here\.html$/, 'parts for the printer': /^print\/.*\.stl$/, 'the program': /^program\/.*\.ino$/, 'the guide': /^for changes\/build\.md$/, 'the shopping list': /^for changes\/parts\.md$/, 'the drawing': /^for changes\/dog\.py$/, 'what makes all new after a change': /^for changes\/change\.py$/, 'what an agent reads': /^for changes\/AGENTS\.md$/, 'the file for flash.html': /^for changes\/robot-dog-\w+\.json$/, 'the model': /^for changes\/robot\.xml$/, 'the walk': /^for changes\/walk\/gait\.json$/}
 const logo = fs.readFileSync(path.join(web, 'index.html'), 'utf8').match(/<!--logo-->([\s\S]*?)<!--\/logo-->/)[1], inside = f => `data:${{'.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'}[path.extname(f)]};base64,${fs.readFileSync(f).toString('base64')}`
 const FONT = {700: 'home/font/instrument-sans-bold.woff2', 500: 'home/font/instrument-sans-medium.woff2'}, shown = path.join(out, 'pictures')
+const PAPERS = {DS3235: {DS3235: '', DS3225: 'ds3225'}, MG996R: {MG996R: ''}}, face = (servo, name) => `Start here${servo === name ? '' : ' for ' + servo}.html`      // the servos that take the parts of a dog, and where in DOG the papers for them lie
 fs.rmSync(shown, {recursive: true, force: true}); fs.mkdirSync(shown, {recursive: true})
 for (const name of Object.keys(DOGS)) {
   const whole = path.join(tmp, `robot-dog-${name}`), to = path.join(whole, CHANGES), zip = path.join(out, name + '.zip')
@@ -27,10 +29,13 @@ for (const name of Object.keys(DOGS)) {
   // for everybody: on top lie only the page to start with, the parts and the program
   const read = f => fs.existsSync(path.join(to, f)) ? fs.readFileSync(path.join(to, f), 'utf8') : ''
   for (const [a, b] of [['print', 'print'], ['arduino', 'program']]) if (fs.existsSync(path.join(to, a))) fs.renameSync(path.join(to, a), path.join(whole, b))
-  if (read('parts.md') && read('build.md')) {
-    const pictures = path.join(to, 'pictures'), o = {name, logo, beds: drawn, parts: read('parts.md'), guide: read('build.md')}, there = f => { const p = path.join(pictures, f); if (!fs.existsSync(p)) { faults.push(`${name}: the guide shows ${f}, which is not there`); return null } return p }
-    fs.writeFileSync(path.join(whole, 'Start here.html'), page({...o, icon: inside(path.join(web, 'icon.svg')), font: w => inside(path.join(web, FONT[w])), picture: f => there(f) ? inside(there(f)) : f}))
-    fs.writeFileSync(path.join(out, name + '.html'), page({...o, icon: '../icon.svg', font: w => '../' + FONT[w], picture: f => { if (!there(f)) return f; const same = p => !fs.existsSync(p) || fs.readFileSync(p).equals(fs.readFileSync(there(f))), as = same(path.join(shown, f)) ? f : `${name}-${f}`; fs.copyFileSync(there(f), path.join(shown, as)); return 'pictures/' + as }}))
+  if (read('parts.md') && read('build.md')) for (const [servo, own] of Object.entries(PAPERS[name])) {
+    const beside = Object.keys(PAPERS[name]).find(s => s !== servo), there = f => { const p = [path.join(from, own, 'pictures', f), path.join(to, 'pictures', f)].slice(own ? 0 : 1).find(p => fs.existsSync(p)); if (!p) { faults.push(`${servo}: the guide shows ${f}, which is not there`); return null } return p }
+    // other: the page for the other servo. Paths as in the folder above, and the links as project.py writes them
+    const text = (f, other) => (own ? fs.readFileSync(path.join(from, own, f), 'utf8') : read(f)).replace(/\]\(\S*DS3225\.html#/g, `](${other}#`).replace('](../parts.md)', `](${other}#list)`).replace('](../build.md)', `](${other}#guide)`).replace('](../mg996r/)', '](https://abdumutalipabay0.github.io/itwalks/dog/MG996R.zip)').replace(/(`|\]\()\.\.\/(print|arduino)\//g, '$1$2/')
+    const o = other => ({name: servo, dog: name, logo, beds: drawn, parts: text('parts.md', other), guide: text('build.md', other)})
+    fs.writeFileSync(path.join(whole, face(servo, name)), page({...o(beside && encodeURI(face(beside, name))), icon: inside(path.join(web, 'icon.svg')), font: w => inside(path.join(web, FONT[w])), picture: f => there(f) ? inside(there(f)) : f}))
+    fs.writeFileSync(path.join(out, servo + '.html'), page({...o(beside + '.html'), icon: '../icon.svg', font: w => '../' + FONT[w], picture: f => { if (!there(f)) return f; const same = p => !fs.existsSync(p) || fs.readFileSync(p).equals(fs.readFileSync(there(f))), as = same(path.join(shown, f)) ? f : `${servo}-${f}`; fs.copyFileSync(there(f), path.join(shown, as)); return 'pictures/' + as }}).replace(/href="print\//g, `href="https://github.com/abdumutalipabay0/itwalks/blob/main/dog/${name === 'MG996R' ? 'mg996r/' : ''}print/`))      // the site has no print files beside its pages
   }
   for (const f of fs.readdirSync(to).filter(f => f.endsWith('.md'))) fs.writeFileSync(path.join(to, f), calm(read(f)).replace(/(`|\]\()print\//g, '$1../print/').replace(/(`|\]\()arduino\//g, '$1../program/'))
   for (const f of fs.readdirSync(to).filter(f => f.endsWith('.py'))) if (loud.test(read(f))) fs.writeFileSync(path.join(to, f), calm(read(f)))      // guide.py writes these papers again

@@ -178,6 +178,8 @@ def write_front(home, servo, changed, own=True):
     top = home.parent
     if home.name != INNER or not (top / FACE).is_file():
         return None
+    for f in top.glob("Start here for *.html"):                 # the papers for another servo, beside those of the dog as it was delivered
+        f.unlink()
     for a, b in (("print", "print"), ("arduino", "program")):
         if (home / a).is_dir():
             shutil.rmtree(top / b, ignore_errors=True)

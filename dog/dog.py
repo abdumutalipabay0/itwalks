@@ -1204,6 +1204,9 @@ def boards():
                 if many == 6:                                                                    # their capacitors lie along the outer edge
                     x0, x1, yc = at(1 if g == 0 else 14.7, 1)[0], at(10.3 if g == 0 else 24, 1)[0], at(1, 6)[1] + 1.6 + 6.25
                     out.append(("pins", cyl((x0, yc, top + 6.3), (x1, yc, top + 6.3), 6.25, c=.6), "#2b3a67", "gloss", 0))
+                else:                                                                            # three do not fit lying: they stand on rows G to J, the plus leg in the first column of their rail
+                    xc, yc = at(first, 9)
+                    out.append(("pins", cyl((xc, yc, top), (xc, yc, top + 25), 6.25, c=.6), "#2b3a67", "gloss", 0))
         else:
             out.append(("pins", box((x - 5, y - 5, top), (x + 5, y + 5, top + 3), .4), "#26282c", "plastic", 0))
     if SERVO in ("DS3218", "DS3225"):                                                           # these draw more: a third regulator, on its edge in the nose

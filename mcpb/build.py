@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Packs itwalks as one file that Claude Desktop installs with a double click, and writes its address and hash into server.json for the MCP registry.
 
-    python3 mcpb/build.py            # Python 3.11 or newer, nothing else -> itwalks-0.4.0.mcpb
+    python3 mcpb/build.py            # Python 3.11 or newer, nothing else -> itwalks-0.4.2.mcpb
 
 Upload the file of the same run to the release: another zlib packs other bytes, and the hash no longer fits. Version and packages come from pyproject.toml."""
 import hashlib

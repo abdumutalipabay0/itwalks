@@ -184,7 +184,7 @@ class Robot:
         d.qpos[:] = q
         mujoco.mj_forward(m, d)
         # `height` is that of the trunk. Its frame may lie on the floor or above its back: then `lift` is what is missing to the middle of the trunk
-        trunk = [g for g in self.solid if m.body_weldid[m.geom_bodyid[g]] == m.body_weldid[self.root]]
+        trunk = [g for g in self.trunk_shapes() if g in self.solid]
         mid = (min(lowest(m, d, g) for g in trunk) + max(2 * d.geom_xpos[g, 2] - lowest(m, d, g) for g in trunk)) / 2 if trunk else d.subtree_com[self.root, 2]
         self.lift = 0.0 if .6 * mid < q[self.fq + 2] < 1.6 * mid else float(mid - q[self.fq + 2])
         self._feet(m, d)
@@ -206,6 +206,11 @@ class Robot:
         self._feet(m, d)
         self._mirror(m, d)
         self._sense()
+
+    def trunk_shapes(self):
+        """The shapes of the trunk. In somebody else's file its own link may have none, and what one sees and what touches the floor is a shell that is fixed to it."""
+        m = self.model
+        return [g for g in range(m.ngeom) if m.body_weldid[m.geom_bodyid[g]] == m.body_weldid[self.root]]
 
     def _exclude_overlaps(self, s, home):
         m = s.compile()
@@ -234,8 +239,10 @@ class Robot:
             body.add_site(name=f"foot{i}", pos=d.xmat[b].reshape(3, 3).T @ (p - d.xpos[b]), size=[.001] * 3, group=4)
             s.add_sensor(name=f"foot{i}_pos", type=mujoco.mjtSensor.mjSENS_FRAMEPOS,
                          objtype=mujoco.mjtObj.mjOBJ_SITE, objname=f"foot{i}")
-        for name, b in [(f"foot{i}_on", b) for i, (b, _, _) in enumerate(self.feet)] + [("trunk_on", self.root)]:
-            s.add_sensor(name=name, type=mujoco.mjtSensor.mjSENS_CONTACT, objtype=mujoco.mjtObj.mjOBJ_BODY,
+        # MuJoCo counts only the shapes of the very body that it is asked for. A foot is asked for with all that hangs on it, like a rubber toe that is a link of its own; the trunk part by part, because its legs hang on it
+        trunk = sorted({int(self.root)} | {int(m.geom_bodyid[g]) for g in self.trunk_shapes() if g in self.solid}, key=lambda b: b != self.root)
+        for name, b, kind in [(f"foot{i}_on", b, mujoco.mjtObj.mjOBJ_XBODY) for i, (b, _, _) in enumerate(self.feet)] + [(f"trunk{k or ''}_on", b, mujoco.mjtObj.mjOBJ_BODY) for k, b in enumerate(trunk)]:
+            s.add_sensor(name=name, type=mujoco.mjtSensor.mjSENS_CONTACT, objtype=kind,
                          objname=m.body(b).name, reftype=mujoco.mjtObj.mjOBJ_BODY, refname="world", intprm=[1, 0, 1])
         self.model = s.compile()
 

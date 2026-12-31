@@ -168,7 +168,7 @@ def spare_weight(robot, walker, speed, threads=None, seed=99):
     d = mujoco.MjData(m0)
     d.qpos[:] = robot.home
     mujoco.mj_forward(m0, d)
-    top = max(d.geom_xpos[g][2] + (d.geom_xpos[g][2] - lowest(m0, d, g)) for g in range(m0.ngeom) if m0.geom_bodyid[g] == b)
+    top = max((2 * d.geom_xpos[g][2] - lowest(m0, d, g) for g in robot.trunk_shapes()), default=d.subtree_com[b][2])
     at = robot.R0.T @ (np.array([*d.xipos[b][:2], top + .02]) - d.xpos[b])         # in the trunk's own frame
 
     def holds(shares, n):
@@ -303,10 +303,10 @@ def fold(robot, pose):
     d.qpos[:] = linked(m, q)
     mujoco.mj_forward(m, d)
     P0 = np.array([where(i) for i in range(len(robot.feet))])
-    trunk = [g for g in range(m.ngeom) if m.geom_bodyid[g] == robot.root]
+    trunk = robot.trunk_shapes()
     trunk = [g for g in trunk if g in robot.solid] or trunk
     floor = min(lowest(m, d, g) for g in robot.solid)
-    drop = min(lowest(m, d, g) for g in trunk) - floor
+    drop = min((lowest(m, d, g) for g in trunk), default=d.subtree_com[robot.root, 2]) - floor         # a trunk without any shape: down to its middle, if nothing else is on the floor before
     moves = np.array([np.abs(J).max(0) > 1e-6 for J in robot.jac])
     moves &= moves.sum(0) == 1                                      # a joint in the spine moves several feet: leave it alone
     poses, n = [q[robot.qadr].copy()], 24

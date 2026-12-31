@@ -1,5 +1,7 @@
 # Building the dog
 
+**You have DS3225 servos?** They need a third regulator and another power board, so take [the guide for DS3225](ds3225/build.md).
+
 This guide leads you from the printed parts to a dog that you drive with your phone. Begin with one leg: two servos are enough for it. Test that leg before you buy and print the rest.
 
 About 9 hours of work for the first leg with all electronics, 14 for the rest; plan 25 to 30 the first time. That is **two weekends at the bench**, and between them two weeks or three for a second parcel and 102 hours of printing. Every step was played through on the computer: each part has a free way in, a straight hex key reaches each screw, a soldering iron each insert.

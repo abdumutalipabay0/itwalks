@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -891,6 +892,19 @@ def exploded(d, items):
     return out
 
 
+OTHER = "ds3225"                # in this folder lie the papers for DS3225 servos. A project of somebody's own has no such folder: its papers are those of its own servo
+
+
+def papers(d, items, W, plates, folder, images, say, beside):
+    """The shopping list, the guide and their two plans. beside: the way from here to those for the other servo, or nothing"""
+    import guide
+    (folder / "pictures").mkdir(parents=True, exist_ok=True)
+    (folder / "pictures" / "wiring.svg").write_text(guide.wiring(d))
+    (folder / "pictures" / "power_board.svg").write_text(guide.board_plan(d))
+    for name, text in (("parts.md", guide.parts(d, items, W, plates, beside)), ("build.md", guide.build(d, items, W, plates, folder / "pictures", pictures=images, say=say, beside=beside))):
+        (folder / name).write_text(re.sub(r"(`|\]\()(print/|arduino/|mg996r/|pictures/phone)", r"\1../\2", text) if beside == "../" else text)      # these lie one folder up
+
+
 def write(d, items, folder, say=print, images=False):
     import guide
     folder = Path(folder)
@@ -900,12 +914,13 @@ def write(d, items, folder, say=print, images=False):
     say("Print files")
     plates = print_files(d, folder / "print", W, say)
     L = model(d, items, W, folder)
-    (folder / "parts.md").write_text(guide.parts(d, items, W, plates))
-    (folder / "pictures").mkdir(exist_ok=True)
-    (folder / "pictures" / "wiring.svg").write_text(guide.wiring(d))
-    (folder / "pictures" / "power_board.svg").write_text(guide.board_plan(d))
     (folder / "print" / "window.svg").write_text(guide.window_svg(d))
-    (folder / "build.md").write_text(guide.build(d, items, W, plates, folder / "pictures", pictures=images, say=say))
+    both = d.SERVO == "DS3235" and (Path(d.HERE) / OTHER).is_dir()
+    papers(d, items, W, plates, folder, images, say, f"{OTHER}/" if both else "")
+    if both:                                                    # the same drawing and the same print files, with a third regulator: only the papers are others
+        d.SERVO = "DS3225"
+        papers(d, d.robot(), W, plates, folder / OTHER, False, say, "../")
+        d.SERVO = "DS3235"
     own = [k for k in d.PRINT if k not in d.HELPERS]
     g = sum(v[0] for v in L.values())
     M_ = sum(v[0] * (np.array(frames(d)[k][1]) + v[1]) for k, v in L.items()) / g

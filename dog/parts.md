@@ -4,6 +4,8 @@ This is what you buy and what you print for the dog. Do both in two steps: first
 
 ## Buy
 
+**You have DS3225 servos?** They need a third regulator and another power board, so take [the shopping list for DS3225](ds3225/parts.md).
+
 **Order 1** is one leg, all electronics and the battery: about 372 dollars. **Order 2** is the rest: about 264. Together **about 636 dollars** with one spare servo and all filament, without shipping. **No charger for LiPo batteries yet?** Then it belongs to order 1: another 38 dollars, [this one](https://megadron.pl/en/products/skyrc-imax-b6-mini-charger-7945.html) for instance.
 **The two columns "Order" count packs**, not pieces. A dollar figure without "about" is from a shop page seen on 27 December 2026 (euros and pounds at 1.17 and 1.27); "about" is a guess. The words in "Search for" work in any large shop, the link shows the size that we mean.
 
@@ -69,7 +71,7 @@ This is what you buy and what you print for the dog. Do both in two steps: first
 | TPU 95A in your own color | 27 | TPU 95A orange | For the orange rings of the pictures: bed `B4_rings`. Black ones do the same ([link](https://www.3djake.com/esun/etpu-95a-clear-orange)) |
 | Raspberry Pi Camera Module 2 or 3, four M2 x 6 | about 25 | Raspberry Pi Camera Module 3 | Behind `window_camera`. It needs a Raspberry Pi, on the deck ([link](https://www.raspberrypi.com/products/camera-module-3/)) |
 
-**Another servo.** The DS3225 has the same case and takes the same parts. Thirteen of them cost about 104 dollars less, a third regulator costs 25 more. We recommend the DS3235 all the same: a knee gets short blows at every step, and it stands further away from its limit. The DS3218 has the same case too, but it is weaker and needs shorter legs: ask your agent for the dog with DS3218. MG996R: a smaller dog with its own files, in [mg996r/](mg996r/), at the limit of its servos.
+**Another servo.** The DS3225 has the same case and takes the same parts. 13 of them cost about 39 dollars less, but a third regulator costs 25 more. We recommend the DS3235 all the same: a knee gets short blows at every step, and it stands further away from its limit. The DS3218 has the same case too, but it is weaker and needs shorter legs: ask your agent for the dog with DS3218. MG996R: a smaller dog with its own files, in [mg996r/](mg996r/), at the limit of its servos.
 
 **Tools:** soldering iron, hex keys 2.5 mm (one at least 100 mm long, for the shoulders, and one with a short arm of 20 mm), 2 mm and 3 mm, side cutters, multimeter, steel ruler, clamp, kitchen scale up to 5 kg, kitchen thermometer with a probe, hot glue, tweezers, a pen for paint lines, a few sheets of printer paper, a drill with 3.5 and 6 mm for the stick of step 3. A little grease and a drop of all-purpose glue.
 
