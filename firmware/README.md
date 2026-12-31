@@ -30,7 +30,7 @@ A robot that was set up keeps its wires and its zero when it gets a new program 
 
 ## Flash it by hand
 
-Each release has one file for each chip: `esptool --chip esp32 write-flash 0 itwalks-0.4.2-esp32.bin` ([esptool](https://github.com/espressif/esptool)). Then type `wifi` in a serial monitor at 115200: it says how its WiFi is called. Join it with your phone and open `http://192.168.4.1`: the page asks for the robot file.
+Each release has one file for each chip: `esptool --chip esp32 write-flash 0 itwalks-0.4.0-esp32.bin` ([esptool](https://github.com/espressif/esptool)). Then type `wifi` in a serial monitor at 115200: it says how its WiFi is called. Join it with your phone and open `http://192.168.4.1`: the page asks for the robot file.
 
 ## Change it
 
