@@ -1,0 +1,30 @@
+Yertle by Jerome Graves, from https://github.com/Jerome-Graves/yertle
+Model: simulation/yertle.urdf and its meshes. The shapes, the weights (1.8 kg in all), the joint limits and the strength and speed of the servos (3.0 N m, 10 rad/s) are those of that file, and it stands as in learning/yertle_env.py. For the page the meshes were written in another format, and what touches the floor is the convex hull of a mesh. The walk was searched by itwalks.
+
+Where the design comes from, as the README of Yertle says: it joins the body of SpotMicro and the leg design of Kangal.
+SpotMicro: by Deok-yeon Kim (KDY0523), https://www.thingiverse.com/thing:3445283, Creative Commons Attribution 3.0, https://creativecommons.org/licenses/by/3.0/. Yertle joins it with other legs.
+Kangal: "DIY quadruped robot" by Baris ALP, https://grabcad.com/library/diy-quadruped-robot-1
+
+The licence of Yertle:
+
+MIT License
+
+Copyright (c) 2022 Jerome Alexander Graves
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
