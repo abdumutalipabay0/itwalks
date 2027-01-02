@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Draw a creature. It learns to walk.</title>
+<meta name="description" content="Draw an animal with your finger or a mouse. It becomes round, falls over a lot, and learns to walk while you watch. Then you can steer it, race it against a friend and save a video.">
+<meta name="theme-color" content="#f3ece0">
+<meta property="og:type" content="website"><meta property="og:url" content="https://abdumutalipabay0.github.io/itwalks/draw/"><meta property="og:title" content="Draw a creature. It learns to walk.">
+<meta property="og:description" content="Draw an animal. It becomes round, falls over a lot, and learns to walk while you watch.">
+<meta property="og:image" content="https://abdumutalipabay0.github.io/itwalks/draw/card.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A red dog made of clay walks across a table, and next to it lies the drawing it was made from."><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="preload" href="font/onest.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="draw.css">
+<link rel="modulepreload" href="main.js">
+</head><body>
+<canvas id="set" role="img"></canvas>
+<main id="page">
+<div class="head"><h1 id="title"><span>Draw a creature.</span><span>It learns to walk.</span></h1><input id="name" type="text" maxlength="28" spellcheck="false" autocomplete="off" enterkeyhint="done" hidden><p id="say" aria-live="polite"></p></div>
+
+<section id="draw" class="screen">
+ <div class="row tools"><button class="word" id="undo"></button><button class="word" id="clear"></button></div>
+ <div class="row colours" role="group"></div>
+ <div class="row main"><button class="pill" id="any" data-clay="pill" data-seed="1"><span></span></button><button class="pill strong" id="go" data-clay="pill" data-seed="2"><span></span></button></div>
+</section>
+
+<section id="learn" class="screen" hidden>
+ <div class="row main end"><button class="pill strong" id="enough" data-clay="pill" data-seed="3"><span></span></button></div>
+</section>
+
+<section id="fail" class="screen" hidden>
+ <div class="row main end"><button class="pill" id="again" data-clay="pill" data-seed="4"><span></span></button><button class="pill strong" id="change" data-clay="pill" data-seed="5"><span></span></button></div>
+</section>
+
+<section id="walk" class="screen" hidden>
+ <div class="row tools"><button class="word" id="practise" hidden></button><button class="word" id="other"></button></div>
+ <div class="keys" role="group"><button class="key" data-way="up" data-clay="key"></button><button class="key" data-way="left" data-clay="key"></button><button class="key" data-way="down" data-clay="key"></button><button class="key" data-way="right" data-clay="key"></button></div>
+ <div class="pad" id="pad" data-clay="dish" role="group"><div class="knob" data-clay="ball" data-seed="2"></div></div>
+ <button class="throw" id="throw" data-clay="ball" data-seed="1"></button>
+ <div class="row main"><button class="pill strong" id="beat" data-clay="pill" data-seed="6" hidden><span></span></button><button class="pill small wideonly" id="ball" data-clay="pill" data-seed="7"><span></span></button><button class="pill small" id="print" data-clay="pill" data-seed="8" hidden><span></span></button><button class="pill small" id="link" data-clay="pill" data-seed="9"><span></span></button><button class="pill strong" id="video" data-clay="pill" data-seed="10"><span></span></button></div>
+</section>
+
+<section id="race" class="screen" hidden>
+ <div class="row tools"><button class="word" id="stroll"></button><button class="word" id="another"></button></div>
+ <div class="row main"><button class="pill small" id="racelink" data-clay="pill" data-seed="12"><span></span></button><button class="pill strong" id="rematch" data-clay="pill" data-seed="13"><span></span></button></div>
+</section>
+
+<section id="film" class="screen" hidden>
+ <div class="frame"><canvas id="reel"></canvas><video id="clip" playsinline loop muted hidden></video><i id="bar"></i></div>
+ <div class="row shape" role="group"><button class="word" id="tall"></button><button class="word" id="wide"></button></div>
+ <div class="row main"><button class="pill small" id="back" data-clay="pill" data-seed="14"><span></span></button><a class="pill strong" id="save" data-clay="pill" data-seed="15" hidden><span></span></a><button class="pill strong" id="share" data-clay="pill" data-seed="16" hidden><span></span></button></div>
+</section>
+
+<p id="made" hidden><a href="https://github.com/abdumutalipabay0/itwalks"><span></span> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.800l2.900 5.900 6.500.9-4.700 4.600 1.100 6.500-5.800-3.100-5.800 3.100 1.100-6.500-4.700-4.600 6.500-.9z"/></svg></a></p>
+<a id="source" href="https://github.com/abdumutalipabay0/itwalks/tree/main/web/draw">Source</a>
+</main>
+<noscript><p class="plain">This page draws and calculates in your browser, so it needs JavaScript.</p></noscript>
+<script type="module" src="main.js"></script>
+</body></html>
