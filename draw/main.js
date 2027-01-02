@@ -1,340 +1,1122 @@
 /* Draw a creature. It learns to walk.  (MIT)
 
-   The way through the page: draw -> rise -> learn -> walk, and from there a race, a video, a link, or back to the sheet.
-     board.js   the sheet, the marker, and what the page understands of the strokes      read.js, shape.js  strokes -> creature, a robot with motors
-     sculptor.js, rig.js, field.js   clay around its bones, made in a worker              puppet.js  eyes, ears, tail
-     rise.js    from the paper into the world          stage.js   camera, light, hills     clay.js    the renderer
-     learn.js   the search for a walk, in the physics of ../engine.js      show.js  twelve copies try it      actor.js  one body in the physics
-     link.js    the creature in an address             film.js    the video               words.js   every word
+   The way through the page: draw -> rise -> learn -> walk, and from there a race, a video, a link, or back to the
+   sheet. This file
+   holds that way together. The parts:
+     board.js     the sheet and the marker               read.js, shape.js   strokes -> a creature, a robot with motors
+     workshop.js  asks the sculptor for a body           sculptor.js, rig.js, sculpt.js, field.js   clay around its
+                  bones
+     example.js   the animal that draws itself           rise.js     from the paper into the world, and back
+     learn.js     the search for a walk, in the physics of ../engine.js      show.js   a dozen copies try it
+     actor.js     one body in the physics                puppet.js   its eyes, ears and tail       pins.js    six pins
+     stage.js     camera, light, hills                   clay.js, kit.js     the renderer, and what lies around
+     link.js      a creature in an address               film.js     the video       race.js     two of them, 5 metres
+     buttons.js   text and buttons    steer.js   keys and thumb    quality.js   how fine the picture is    words.js
+                  every word
    Nothing is sent anywhere. */
-import {createClay, color} from './clay.js'
-import {C, SIX, mould, stock, stockWorld} from './kit.js'
-import {createStage, eyeOf} from './stage.js'
 import {createBoard} from './board.js'
-import {createPuppet, draw, faces} from './puppet.js'
-import {createRise, createSink, lay, onPaper} from './rise.js'
+import {$, createButtons, createText} from './buttons.js'
+import {color, createClay} from './clay.js'
 import {DRAWINGS} from './drawings.js'
+import {createExample, placeOn} from './example.js'
 import {explain, say as why} from './explain.js'
-import {WORLD} from './rig.js'
-import {cleanName, even, open, pack, round, smooth} from './link.js'
-import {nameFor, words} from './words.js'
+import {C, stock, stockWorld} from './kit.js'
+import {cleanName, open, pack, round, smooth} from './link.js'
 import {clamp, ease, lerp, mul, place, qabout, qmul, wrap} from './math.js'
+import {createPins} from './pins.js'
+import {draw, faces} from './puppet.js'
+import {createQuality} from './quality.js'
+import {WORLD} from './rig.js'
+import {createRise, createSink, lay} from './rise.js'
+import {createStage, eyeOf} from './stage.js'
+import {createSteering} from './steer.js'
+import {nameFor, words} from './words.js'
+import {createWorkshop} from './workshop.js'
 
-const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), lang = Q.get('lang') || (/^ru/i.test(navigator.language) ? 'ru' : 'en'), T = words(lang), set = $('set'), body = document.body, DEG = Math.PI / 180, sleep = ms => new Promise(ok => setTimeout(ok, ms))
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(hover: none)').matches
-document.documentElement.lang = lang; document.title = T.title.join(' ')
+const Q = new URLSearchParams(location.search)
+const DEG = Math.PI / 180
+const canvas = $('set')
+const KEPT = 'itwalks-draw'
+const lang = /^ru/i.test(Q.get('lang') || navigator.language) ? 'ru' : 'en'
+const T = words(lang)
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+const touch = matchMedia('(hover: none)').matches
+const sleep = ms => new Promise(ok => setTimeout(ok, ms))
+const ownAddress = location.pathname + location.search
+const one = new Intl.NumberFormat(lang, {minimumFractionDigits: 1, maximumFractionDigits: 1})
+const tenths = v => one.format(v)
+document.documentElement.lang = lang
+document.title = T.title.join(' ')
 
-// ---- words into their places
-const label = (id, t) => { const e = $(id); (e.querySelector(':scope>span') || e).textContent = t }
-for (const [id, t] of Object.entries({undo: T.undo, clear: T.clear, any: T.any, go: T.go, enough: T.enough, again: T.again, change: T.change, other: T.other, practise: T.practise, ball: T.ball, link: T.link, video: T.video, print: T.print, beat: T.beat, another: T.other, stroll: T.walk, racelink: T.link, rematch: T.rematch, back: T.back, save: T.save, share: T.share, tall: T.tall, wide: T.wide, source: T.source})) label(id, t)
-$('throw').setAttribute('aria-label', T.ball); $('name').setAttribute('aria-label', T.name); $('pad').setAttribute('aria-label', T.pad); $('made').querySelector('span').textContent = T.made; $('made').querySelector('a').setAttribute('aria-label', `${T.made} ${T.star}`); set.setAttribute('aria-label', T.board)
-const ARROWS = {up: 'M12 20V5M5 11l7-7 7 7', left: 'M20 12H5M11 5l-7 7 7 7', down: 'M12 4v15M5 13l7 7 7-7', right: 'M4 12h15M13 5l7 7-7 7'}
-document.querySelectorAll('.key').forEach((b, i) => { b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ARROWS[b.dataset.way]}"/></svg>`; b.setAttribute('aria-label', T.ways[i]) })
-const hush = (on = true) => $('title').parentElement.classList.toggle('hush', on)
-const title = lines => { hush(false); const [a, b] = $('title').children; a.textContent = lines[0]; b.textContent = lines[1] || ''; fitTitle() }
-/** Big letters, but never wider than the screen. */
-const fitTitle = () => { const h = $('title'), n = $('name'), room = $('title').parentElement.clientWidth; h.style.fontSize = ''; const most = Math.max(...[...h.children].map(s => s.scrollWidth)); if (most > room) h.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(h).fontSize) * room / most)}px`; if (!n.hidden) { n.style.fontSize = ''; const c = document.createElement('canvas').getContext('2d'), f = parseFloat(getComputedStyle(n).fontSize); c.font = `880 ${f}px Onest`; const w = c.measureText(n.value).width * .96, free = room - (innerWidth > 700 ? $('walk').querySelector('.tools').offsetWidth + 36 : 0); if (w > free) n.style.fontSize = `${Math.floor(f * free / w)}px` } }
-const one = new Intl.NumberFormat(lang, {minimumFractionDigits: 1, maximumFractionDigits: 1}), tenths = v => one.format(v)
-let sayT = 0
-const say = (t, {now = false} = {}) => { const p = $('say'); if (p.textContent === t && !p.classList.contains('off')) return; clearTimeout(sayT); if (now || !p.textContent) { p.textContent = t; p.classList.toggle('off', !t); return } p.classList.add('off'); sayT = setTimeout(() => { p.textContent = t; p.classList.toggle('off', !t) }, 180) }
-
-// ---- the table
-const clay = createClay(set, {size: touch ? 1536 : 2048, slices: touch ? 768 : 1024, looks: touch ? 12 : 20})
-if (!clay) { title(T.title); say(T.nogl, {now: true}); document.querySelectorAll('.screen').forEach(s => { s.hidden = true }); await new Promise(() => {}) }
-const stage = createStage(clay, set), board = createBoard(clay, stage), page = window.page = {mode: 'start', stage, board, clay, errors: [], frames: 0}
+const text = createText(T, {touch})
+const {say, title} = text
+const clay = createClay(canvas, {size: touch ? 1536 : 2048, slices: touch ? 768 : 1024, looks: touch ? 12 : 20})
+if (!clay) {
+  title(T.title)
+  say(T.nogl, true)
+  document.querySelectorAll('.screen').forEach(s => { s.hidden = true })
+  await new Promise(() => {})
+}
+const stage = createStage(clay, canvas)
+const board = createBoard(clay, stage)
+const pins = createPins()
+const buttons = createButtons({T, clay, stage, calm, colours: {pick: choose}})
+const workshop = createWorkshop({clay, touch})
+const quality = createQuality({clay, stage, canvas, touch, changed: () => { board.dirty = true }})
+const example = createExample({stage, board, workshop, load, touch})
+const steering = createSteering({pad: $('pad'), active: () => mode === 'walk', steered})
 stock(clay)
 
-// ---- how much work a picture may be: as sharp as the machine can do smoothly
-const LEVELS = [{dpr: 2, looks: 20, slices: 1024, samples: 4, lens: true}, {dpr: 1.5, looks: 14, slices: 1024, samples: 4, lens: true}, {dpr: 1.25, looks: 12, slices: 768, samples: 4, lens: true}, {dpr: 1, looks: 9, slices: 768, samples: 4, lens: true}, {dpr: .8, looks: 7, slices: 512, samples: 2, lens: false}, {dpr: .62, looks: 5, slices: 512, samples: 2, lens: false}, {dpr: .42, looks: 3, slices: 256, samples: 0, lens: false}]
-let level = touch ? 1 : 0, slow = 0, well = 0, cap = 0, tried = false, test = null
-const times = []
-function grade() { const l = LEVELS[level]; Object.assign(clay.how, {looks: l.looks, slices: l.slices, samples: Math.min(l.samples, clay.gl.getParameter(clay.gl.MAX_SAMPLES)), lens: l.lens}); page.level = level; if (mode === 'film') return; stage.dpr = Math.min(l.dpr, devicePixelRatio || 1); set.width = Math.round(innerWidth * stage.dpr); set.height = Math.round(innerHeight * stage.dpr); board.dirty = true }
-/** One long frame says nothing, because every computer has other things to do as well: the middle one of many counts. And a phone that saves its battery shows 30 pictures a second however
-    little there is to do. So if less work does not make it faster, the good picture comes back and that speed is accepted. */
-function watch(ms) {
-  if (ms <= 0) return; times.push(ms); slow += ms; if (times.length < 8 || times.length < 50 && slow < 2500) return
-  const mid = times.sort((a, b) => a - b)[times.length >> 1]; page.fps = 1000 / mid; times.length = slow = 0
-  if (test) {
-    if (mid < .85 * test.mid) test = null
-    else if (test.n < 2 && level < LEVELS.length - 1) { test.n++; level++; grade(); return } else { level = test.from; cap = 1.2 * test.mid; test = null; grade(); return }
+// ---- where we are. hero: the creature on the table. rival: the one it has to beat. mine: one's own in a race. last: the one before
+let mode = 'start'
+let hero = null
+let rival = null
+let mine = null
+let last = null
+let gift = null
+let quiet = false
+let rise = null
+let sink = null
+let show = null
+let teach = null
+let actor = null
+let film = null
+let race = null
+/** For the tests, and for whoever looks around in the console. */
+const page = window.page = {
+  stage, board, clay, errors: [], frames: 0, T, DRAWINGS, place: d => placeOn(stage, d), go: learnNow, back, walk,
+  toss, load, get mode() { return mode }, get hero() { return hero }, get actor() { return actor },
+  get show() { return show }, get film() { return film }, get race() { return race }, get pins() { return pins },
+  get level() { return quality.level }, get fps() { return quality.fps },
+  get demo() { return example.on ? example : null }
+}
+function setMode(m) {
+  mode = m
+  if (m !== 'walk') {
+    text.unname()
+    $('made').hidden = true
   }
-  const low = mid > Math.max(cap, touch ? 27 : 21.5); well = low ? 0 : well + 1
-  if (low && level < LEVELS.length - 1) { test = {mid, from: level, n: 1}; level = Math.min(LEVELS.length - 1, level + (mid > 70 ? 2 : 1)); grade() } else if (well > 11 && level > (touch ? 1 : 0) && !tried) { tried = true; well = 0; level--; grade() }
+  canvas.classList.toggle('pen', m === 'draw' && !touch)
+  if (m === 'draw') title(T.title)
+  quality.forget()
 }
+/** Waits until something is true in one of the next pictures. */
+const waiting = new Set()
+const until = f => new Promise(ok => waiting.add({f, ok}))
+const home = made => [0, 0, made.faces < 0 ? Math.PI : 0]
 
-// ---- which buttons are there
-let mode = 'start', byKey = false
-addEventListener('keydown', e => { if (e.key === 'Tab' || e.key === 'Enter') byKey = true }, true); addEventListener('pointerdown', () => { byKey = false }, true)
-const SCREENS = ['draw', 'learn', 'fail', 'walk', 'race', 'film']
-function screen(name) {
-  for (const s of SCREENS) { const e = $(s), on = s === name; clearTimeout(e.timer); if (on) { e.hidden = false; e.inert = false; e.classList.add('leave'); mouldAll(e); void e.offsetWidth; e.classList.remove('leave') } else if (!e.hidden) { e.inert = true; e.classList.add('leave'); e.timer = setTimeout(() => { e.hidden = true }, calm ? 0 : 260) } }
-  if (byKey && name && name !== 'draw') ($(name).querySelector('.strong:not([hidden])') || set).focus({preventScroll: true})      // whoever came with the keyboard goes on with it
-  body.classList.toggle('at-draw', name === 'draw'); body.classList.toggle('filming', name === 'film')
+// ---- what comes behind the first picture: the physics, and then quietly the rest, so that it is there without a network, too
+let physics = null
+const parts = {}
+function load() {
+  return physics ||= (async () => {
+    const files = ['../engine.js', './actor.js', './show.js', './learn.js'].map(f => import(f))
+    const [E, A, S, L] = await Promise.all(files)
+    const n = navigator.hardwareConcurrency || 4
+    const engine = E.createEngine({workers: clamp(n > 3 ? n - 2 : n - 1, 1, 10)})
+    await engine.ready
+    page.engine = engine
+    for (const f of ['film', 'race', 'print']) part(f).catch(() => {})
+    return {engine, ...A, ...S, learn: L.learn}
+  })().catch(e => {
+    physics = null
+    throw e
+  })
 }
-/** A row of buttons that is wider than the screen gets smaller letters: some languages need more of them. */
-function fitRow(e) { for (const r of e.querySelectorAll('.main')) { const list = [...r.children].filter(b => !b.hidden && getComputedStyle(b).position !== 'absolute'); r.style.removeProperty('--fit'); if (!stage.tall || !list.length) continue; const room = r.clientWidth - 8 * (list.length - 1), need = list.reduce((s, b) => s + b.offsetWidth, 0); if (need > room) r.style.setProperty('--fit', Math.max(.6, room / need * .985)) } }
-/** All lumps of clay below an element: those of the creature's colour have data-strong. */
-function mouldAll(e) { fitRow(e); const W = stage.world; e.querySelectorAll('[data-clay]').forEach(b => { const h = b.dataset.hex || (b.classList.contains('strong') ? W.body : b.classList.contains('throw') ? W.ball : b.classList.contains('knob') ? W.ball === C.sea ? C.tomato : C.sea : C.cream); if (b.classList.contains('strong')) b.style.color = W.on; mould(clay, b, h) }) }
+async function part(name) { return parts[name] ||= await import(`./${name}.js`) }
+/** Something broke in there: the next one begins with a new engine. */
+function dropPhysics() {
+  page.engine?.close()
+  physics = null
+}
 
 // ---- drawing
-const colours = document.querySelector('.colours'); SIX.forEach((k, i) => { const b = document.createElement('button'); b.className = 'ball'; b.dataset.clay = 'ball'; b.dataset.hex = C[k]; b.dataset.seed = i + 1; b.setAttribute('aria-label', T.colours[i]); b.onclick = () => choose(C[k]); colours.append(b) })
-function choose(h) { board.pick(h); for (const b of colours.children) b.setAttribute('aria-pressed', b.dataset.hex === h) }
+function choose(h) {
+  board.pick(h)
+  buttons.picked(h)
+}
 /** The world takes the colour of the body as soon as there is one. */
-const dress = h => { stage.paint(h); if (!$('draw').hidden) mouldAll($('draw')) }
-let quiet = false, demo = null, hero = null, rival = null, mine = null, ready = 0
+function dress(h) {
+  stage.paint(h)
+  if (!$('draw').hidden) buttons.clay($('draw'))
+}
+/** The one sentence that helps now. */
 function hint() {
-  const s = board.read, legs = s.legs?.length || 0, n = board.strokes.length
-  $('undo').disabled = $('clear').disabled = !n || !!demo; $('go').setAttribute('aria-disabled', !s.ok && !demo)
-  if (demo || quiet) return
-  say(!n ? rival ? T.beatHint : T.first : !s.body ? why('body', lang) : s.ok ? legs < 2 ? T.twin : T.more : s.why === 'legs' ? T.legs : why(s.why, lang))
+  const s = board.read
+  const n = board.strokes.length
+  const legs = s.legs || []
+  $('undo').disabled = $('clear').disabled = !n || example.on
+  $('last').hidden = !last || n > 0 || example.on
+  $('undo').hidden = $('clear').hidden = !$('last').hidden
+  $('go').setAttribute('aria-disabled', !(s.ok || s.why === 'legs' || example.on))
+  if (example.on || quiet || lending) return
+  if (!n) return say(rival ? T.beatHint : T.first)
+  if (board.full) return say(T.full)
+  if (!s.ok) return say(s.why === 'legs' ? T.legs : why(s.why === 'dot' || s.body ? s.why : 'body', lang))
+  if (gift) return say(T.gift)
+  const copied = legs.length === 1 && !legs[0].mate && legs[0].line === n - 1
+  say(copied ? T.twin : T.more)
 }
-board.onRead = s => { if (!demo && s.body) dress(s.body.color); hint(); clearTimeout(ready); if (s.ok && !demo) ready = setTimeout(() => prepare().catch(() => {}), 260) }
-
-// ---- clay out of strokes, in a worker
-let worker = null, asked = 0; const waits = new Map()
-const knead = (strokes, fine, crowd) => new Promise(ok => {
-  if (!worker) { worker = new Worker(new URL('./sculptor.js', import.meta.url), {type: 'module'}); worker.onmessage = ({data}) => { waits.get(data.id)?.(data); waits.delete(data.id) }; worker.onerror = e => { for (const f of waits.values()) f({ok: false, why: 'muddle', error: e.message}); waits.clear(); worker = null } }
-  waits.set(++asked, ok); worker.postMessage({id: asked, strokes, fine, crowd})
-})
-const grid = list => { const flipped = list.map(s => ({points: s.pts.map(([x, y]) => [x, -y]), color: s.color})), all = list.flatMap(s => s.pts), x0 = Math.min(...all.map(p => p[0])), y0 = Math.max(...all.map(p => p[1])), D = Math.max(Math.max(...all.map(p => p[0])) - x0, y0 - Math.min(...all.map(p => p[1]))) || 1; return {strokes: even(flipped), frame: {x0, y0, D}} }
-let ahead = null
-/** What lies on the sheet, as a creature. Already made while somebody still thinks about what to draw next. */
-function prepare() { const g = grid(board.strokes), key = JSON.stringify(g.strokes); if (ahead?.key !== key) { ahead = {key, made: knead(g.strokes, touch ? .0068 : .0056, touch ? .0115 : .0092).then(m => ({...m, strokes: g.strokes, frame: g.frame}))} } return ahead.made }
-function dressUp(made, name) { clay.mesh(name, made.fine); clay.paint(name, faces(made.rig.paint)); return createPuppet(made.rig, {mesh: name, paint: name, seed: .7}) }
-
-// ---- the physics comes behind the first picture
-let physics = null
-const load = () => physics ||= (async () => { const [E, A, S, L] = await Promise.all([import('../engine.js'), import('./actor.js'), import('./show.js'), import('./learn.js')]), n = navigator.hardwareConcurrency || 4, engine = E.createEngine({workers: clamp(n > 3 ? n - 2 : n - 1, 1, 10)}); await engine.ready; page.engine = engine; return {engine, ...A, ...S, learn: L.learn} })().catch(e => { physics = null; throw e })
-const rest = nu => ({off: Array(nu).fill(0), sin: Array(nu).fill(0), cos: Array(nu).fill(0), sin2: Array(nu).fill(0), cos2: Array(nu).fill(0), fb: Array.from({length: nu}, () => [0, 0, 0, 0, 0, 0]), freq: 1, mode: 'free'})
-
-// ---- an example that draws itself and walks off, for as long as nobody touches the sheet
-function place_(d, free) {                       // a drawing of 400 x 340 points -> strokes on the sheet, as large as there is room
-  const list = d.strokes.map(s => ({points: smooth(s.points, 1e9), color: s.color})), all = list.flatMap(s => s.points), b = [Math.min(...all.map(p => p[0])), Math.min(...all.map(p => p[1])), Math.max(...all.map(p => p[0])), Math.max(...all.map(p => p[1]))], w = b[2] - b[0], h = b[3] - b[1], W = stage.w, H = stage.h
-  const [l, t, r, o] = free || (stage.tall ? [26, .235 * H, W - 26, H - 262] : h > .8 * w ? [.46 * W, .1 * H, .9 * W, H - 150] : [.2 * W, .33 * H, .84 * W, H - 158]), k = Math.min((r - l) / w, (o - t) / h), x = (l + r) / 2 - k * w / 2, y = (t + o) / 2 - k * h / 2
-  return list.map(s => ({pts: s.points.map(p => stage.toBoard(x + (p[0] - b[0]) * k, y + (p[1] - b[1]) * k)), color: s.color}))
-}
-async function example() {
-  const me = demo = {off: false, puppet: null, what: null}, order = [0, 9, 2, 6, 1]; hint(); say(T.demo)
-  for (let n = 0; !me.off; n++) {
-    let d = DRAWINGS[order[n % order.length]]; const act = await rehearse(d, n).catch(() => rehearse(d = DRAWINGS[0], 0)); if (me.off) { act.end?.(); return } me.what = d
-    board.clear(); stage.gone = 0; const list = place_(d); await sleep(n ? 500 : 250); if (me.off) return
-    const made = knead(act.strokes, touch ? .0072 : .006, 0).then(m => ({...m, frame: grid(list).frame}))
-    await board.hand(list, {speed: 2.1, pause: .12}); if (me.off) return
-    const m = await made; await sleep(520); if (me.off || !m.ok) return
-    board.away(); const p = me.puppet = dressUp(m, 'demo'), on = onPaper(m, m.frame); let t = 0, thick = 0, v = 0, x0 = null, clock = 0; const end = stage.wide / 2 + on.size * 1.1
-    await new Promise(ok => {
-      me.stop = ok; me.step = dt => {
-        t += dt; if (t > .06) { v += ((1 - thick) * 330 - v * 15) * Math.min(dt, .03); thick += v * Math.min(dt, .03) } stage.gone = clamp((t - .08) / .22)
-        const go = clamp((t - .75) / .3), fast = me.hurry ? 2.6 : 1; clock += dt * (go > 0 ? fast : 0); const P = act(clock, m); if (x0 === null) x0 = P.pos[3]
-        const x = (P.pos[3] - x0) * WORLD * on.size * m.faces, y = P.pos[4]; for (let i = 1; i < P.pos.length; i += 3) P.pos[i] -= y
-        p.out = lay({pos: [on.p[0] + x, on.p[1] + (P.pos[5] - m.stand.pos[5]) * 0, .02 + m.rig.size.side * on.size * .62 * clamp(thick)], turn: on.turn, size: on.size * (1 + .08 * Math.sin(Math.PI * clamp((t - .06) / .4))), thick: clamp(thick, .03, 1.3) * .8, faces: m.faces, root: [P.pos[3] * WORLD, 0, m.stand.pos[5] * WORLD]})
-        p.pose(P, {dt, level: 1, mood: t < .5 ? 'curious' : go ? 'glad' : 'curious', look: null, squash: t < .75 && t > .45 ? -.12 * Math.sin(Math.PI * (t - .45) / .3) : 0}); board.dirty = true
-        if (Math.abs(on.p[0] + x) > end || t > 14) ok()
-      }
-    })
-    act.end?.(); me.puppet = null; me.step = null; if (me.off) return; board.clear(); stage.gone = 0
-  }
-}
-/** Its walk: from the physics, if that is there already; until then from a recording of the first one. */
-async function rehearse(d, n) {
-  const E = await import('./examples.js'), o = await open(E.WALKS[d.id]); let act, w = null
-  if (!n) act = E.film(); else {
-    const L = await load(); let t0 = 0
-    act = (t, m) => { if (!w) { w = {}; L.engine.live(m.robot, o.gait).then(live => { w = L.createActor(L.engine, live, {fresh() {}, pose() {}}) }) } const dt = t - t0; t0 = t; if (!w.step) return {pos: Float64Array.from(m.stand.pos), quat: m.stand.quat}; w.step(Math.min(dt, .1)); w.pose(0); return {pos: Float64Array.from(w.pos), quat: w.turns} }
-  }
-  if (n) act.end = () => w?.delete?.()
-  act.strokes = o.strokes; return act
+let lending = false      // the marker is just drawing two legs
+let ready = 0
+board.onRead = s => {
+  if (!example.on && s.body) dress(s.body.color)
+  hint()
+  clearTimeout(ready)
+  if (s.ok && !example.on) ready = setTimeout(() => workshop.prepare(board.strokes), 260)
 }
 /** Somebody touched the sheet: from now on it is theirs. */
-function takeOver() { if (!demo) return; const d = demo; demo = null; d.off = true; board.still(); if (d.puppet) { stage.gone = 0; leaving = d; d.hurry = true } else d.stop?.(); board.clear(); choose(board.color); hint() }
-let leaving = null
-
-async function surprise() {
-  takeOver(); rubOut(); const d = DRAWINGS[lucky()]; stage.gone = 0; board.clear(); board.pen.color = board.color; say(''); page.surprise = d.id
-  gift = d; if (calm) board.load(place_(d)); else if (!await board.hand(place_(d), {speed: 4.6, pause: .05})) return; board.away(); hint(); if (document.activeElement === $('any')) $('go').focus({preventScroll: true})
+function takeOver() {
+  if (!example.stop()) return
+  board.clear()
+  choose(board.color)
+  hint()
 }
-let gift = null, bag = []
-const lucky = () => { if (!bag.length) bag = DRAWINGS.map((_, i) => i).sort(() => Math.random() - .5); return bag.pop() }
-const rubOut = () => { gift = null }
+/** "Surprise me": every drawing once, in any order, before one comes again. */
+const bag = []
+async function surprise() {
+  takeOver()
+  if (!bag.length) bag.push(...DRAWINGS.map((d, i) => i).sort(() => Math.random() - .5))
+  const d = DRAWINGS[bag.pop()]
+  stage.gone = 0
+  board.clear()
+  board.pen.color = board.color
+  say('')
+  gift = d
+  if (calm) {
+    board.load(placeOn(stage, d))
+  } else if (!await board.hand(placeOn(stage, d), {speed: 4.6, pause: .05})) return
+  board.away()
+  hint()
+  if (document.activeElement === $('any')) $('go').focus({preventScroll: true})
+}
 
 // ---- from the sheet into the world
-const aspect = () => stage.w / stage.h
-/** Beside the creature, a little in front of it, and along with it. */
-const beside = (made, where, {side = stage.tall ? 44 : 57, rect, asp = aspect(), up = 7.5, near = 1} = {}) => {
-  const s = made.rig.size, L = s.front - s.back, H = s.high - s.low, W = 2 * s.side, dir = made.faces < 0 ? -1 : 1, a = side * DEG, high = H > .85 * L, tall = asp < .8, [x, y, yaw] = where()
-  const w = (L * Math.sin(a) + W * Math.cos(a)) * (tall ? 1.14 : .98), mid = (s.front + s.back) / 2, r = rect || (tall ? [.06, .2, .94, .665] : high ? [.4, .13, .86, .79] : [.21, .24, .84, .785])
-  const c = stage.fit({t: [x + mid * Math.cos(yaw), y + mid * Math.sin(yaw), H * .5], w, h: H * 1.06, az: yaw - dir * a, el: up * DEG, fov: tall ? .5 : .385, rect: r, aspect: asp}); c.d = Math.max(c.d * near, 1.75); return c
+/** The camera beside a creature, a little in front of it, and along with it. where() -> [x, y, heading] */
+function beside(made, where, {side = stage.tall ? 44 : 57, rect, asp = stage.w / stage.h, up = 7.5, near = 1} = {}) {
+  const s = made.rig.size
+  const L = s.front - s.back
+  const H = s.high - s.low
+  const W = 2 * s.side
+  const a = side * DEG
+  const [x, y, yaw] = where()
+  const tall = asp < .8
+  const low = !rect && !tall && stage.h < 520
+  const w = (L * Math.sin(a) + W * Math.cos(a)) * (tall ? 1.14 : .98)
+  const mid = (s.front + s.back) / 2
+  const r = rect
+    || (tall ? [.06, .2, .94, .665] : low ? [.3, .2, .8, .8] : H > .85 * L ? [.4, .13, .86, .79] : [.21, .24, .84, .785])
+  const c = stage.fit({
+    t: [x + mid * Math.cos(yaw), y + mid * Math.sin(yaw), H * .5], w, h: H * 1.06,
+    az: yaw - (made.faces < 0 ? -1 : 1) * a, el: up * DEG, fov: tall ? .5 : .385, rect: r, aspect: asp
+  })
+  c.d = Math.max(c.d * near, 1.75)
+  return c
 }
-const upright = made => ({...made, name: gift?.name?.[lang] || nameFor(lang, made.facts)})
-function near() { const s = hero.rig.size, r = Math.max(1.05, 1.25 * Math.max(s.front - s.back, s.high - s.low)); return r }
-
-let rise = null, sink = null, show = null, teach = null, actor = null, film = null, race = null
+/** The camera before the crowd: it goes along with the best one. */
+function crowdAim(h, s) {
+  const r = h.rig.size
+  const L = r.front - r.back
+  const k = clamp(Math.max((r.high - r.low) / .5, L / .8), .85, 1.5)
+  const {tall} = stage
+  let x = null
+  return (dt = 0) => {
+    const lead = s && !s.again ? Math.max(s.lead, 0) * WORLD : 0
+    const want = Math.max(tall ? -.3 * L : -.06 * k, lead - (tall ? .4 * L : .42))
+    x = x === null ? want : lerp(x, want, 1 - Math.exp(-dt * (want > x ? 2.6 : 9)))
+    return tall
+      ? {
+          t: [x * h.faces, .5, .24 * k], d: 4.9 * k, az: (-90 + h.faces * 36) * DEG, el: 17 * DEG, fov: .5, sx: 0,
+          sy: -.12
+        }
+      : {
+          t: [x * h.faces, .4, .2 * k], d: 4.3 * k, az: (-90 + h.faces * 5) * DEG, el: 11 * DEG, fov: .425, sx: 0,
+          sy: -.24
+        }
+  }
+}
+/** How much of the table around a creature needs shadows. */
+function around(h) {
+  const s = h.rig.size
+  return Math.max(1.05, 1.25 * Math.max(s.front - s.back, s.high - s.low))
+}
+/** A body that the sculptor has made comes onto the stage. */
+function enter(made) {
+  hero = made
+  hero.puppet = workshop.dressUp(made, 'hero')
+  clay.mesh('crowd', made.crowd)
+  stockWorld(clay, T.m)
+  stage.dir = made.faces
+  stage.paint(made.color)
+}
+function getUp(made) {
+  // it hops: the tall ones need room above
+  const s = made.rig.size
+  const tall = s.high - s.low > .85 * (s.front - s.back)
+  const at = beside(made, () => home(made), {side: 80, near: tall ? 1.25 : 1})
+  rise = createRise({stage, board, made, puppet: made.puppet, frame: made.frame, beside: () => at, quick: calm})
+}
 async function learnNow() {
-  if (demo) { const d = demo.what || DRAWINGS[0]; takeOver(); leaving = null; stage.gone = 0; board.load(place_(d)); gift = d }      // whoever does not want to draw takes the example
-  if (mode !== 'draw') return; if (board.busy) { board.still(); if (gift) board.load(place_(gift)) }
-  if (!board.read.ok) { hint(); nudge(); return }
-  const m = await prepare(); if (!m.ok) { say(why(m.why, lang)); nudge(); return } if (mode !== 'draw') return
-  hero = upright(m); hero.puppet = dressUp(hero, 'hero'); clay.mesh('crowd', m.crowd); stockWorld(clay, T.m); dress(m.color); stage.dir = m.faces; stage.paint(m.color)
-  setMode('rise'); screen(''); say(''); hush(); board.away(); const home = () => [0, 0, hero.faces < 0 ? Math.PI : 0]
-  const at = beside(hero, home, {side: 80}); rise = createRise({stage, board, made: hero, puppet: hero.puppet, frame: m.frame, beside: () => at, quick: calm})
-  const school = begin(); await until(() => rise.done); await school
+  if (example.on) {
+    // whoever does not want to draw takes the example
+    const d = example.what || DRAWINGS[0]
+    takeOver()
+    example.drop()
+    board.load(placeOn(stage, d))
+    gift = d
+  }
+  if (mode !== 'draw') return
+  if (board.busy) {
+    board.still()
+    if (gift) board.load(placeOn(stage, gift))
+  }
+  if (board.read.why === 'legs') {
+    // a house, a car, a potato: the marker helps
+    say(T.lent)
+    lending = true
+    const done = await board.hand(
+      board.ownLegs(stage.toBoard(0, stage.h - (stage.tall ? 262 : 118))[1]), {speed: 2.6, pause: .12}
+    )
+    lending = false
+    board.away()
+    if (!done || mode !== 'draw') return hint()
+    await sleep(650)
+  }
+  if (!board.read.ok) {
+    hint()
+    buttons.nudge()
+    return
+  }
+  const m = await workshop.prepare(board.strokes)
+  if (!m.ok) {
+    say(m.why === 'load' ? T.unloaded : why(m.why, lang))
+    buttons.nudge()
+    return
+  }
+  if (mode !== 'draw') return
+  enter({...m, sheet: board.strokes, name: gift?.name?.[lang] || nameFor(lang, m.facts)})
+  setMode('rise')
+  buttons.screen('')
+  say('')
+  text.hush()
+  board.away()
+  getUp(hero)
+  await begin()
 }
-/** The search begins while the creature still gets up, so that its first tries are ready in time. */
+
+// ---- it learns
+const resting = nu => {
+  const none = () => Array(nu).fill(0)
+  return {
+    off: none(), sin: none(), cos: none(), sin2: none(), cos2: none(),
+    fb: Array.from({length: nu}, () => Array(6).fill(0)), freq: 1, mode: 'free'
+  }
+}
+/** The search begins while the creature still gets up, so that its first tries are ready in time. start: a gait to go
+    on from. */
 async function begin(start) {
-  const h = hero; let L; const slowly = setTimeout(() => { if (mode === 'rise' && hero === h) say(T.wait) }, 2600)
-  try { L = await load() } catch { clearTimeout(slowly); say(T.offline); await until(() => mode !== 'rise' || rise?.done); if (hero === h) fail({why: 'offline'}); return }
-  clearTimeout(slowly); const nu = h.facts.joints, live = await L.engine.live(h.robot, start || rest(nu)), stop = new AbortController(), seed = +(Q.get('seed') || 0) || 1 + Math.floor(Math.random() * 1e6)
-  const s = L.createShow({engine: L.engine, live, rig: h.rig, count: level > 4 ? 5 : touch || level > 2 ? 8 : 12, dir: h.faces}); clay.paint('crowd', faces(h.rig.paint, 384)); const me = teach = {stop, enough: false}
-  const run = L.learn(L.engine, h, {seed, signal: stop.signal, onTry: s.onTry, patience: touch ? 12 : h.facts.height > 1.3 * h.facts.base ? 10 : 6.5, ...start && {start}}); me.run = run; run.catch(() => {})
-  await until(() => mode !== 'rise' || rise?.done); if (teach !== me) { s.delete(); return }
-  show = s; setMode('learn'); countUp(); screen('learn'); say(''); const a = learnAim(h); stage.go(a, calm ? .3 : 1.15)
-  let out; try { out = await run } catch (e) { if (teach === me) { s.delete(); if (e?.name !== 'AbortError') throw e } return }
-  await s.finish(); if (teach !== me) return; teach = null; h.outcome = out
-  if (out.gait && (out.ok || me.enough)) { h.gait = round(out.gait); if (rival) { mine = h; await raceNow() } else await walk() } else fail(out)
+  const h = hero
+  const slowly = setTimeout(() => { if (mode === 'rise' && hero === h) say(T.wait) }, 2600)
+  const risen = () => until(() => mode !== 'rise' || rise?.done)
+  let L
+  let s = null
+  try {
+    L = await load()
+  } catch {
+    clearTimeout(slowly)
+    await risen()
+    if (hero === h && mode === 'rise') fail({why: 'offline'})
+    return
+  }
+  clearTimeout(slowly)
+  const me = teach = {stop: new AbortController(), enough: 0, last: null, news: 0}
+  const lost = () => teach !== me
+  try {
+    const live = await L.engine.live(h.robot, start || resting(h.facts.joints))
+    const count = quality.level > 4 ? 5 : touch || quality.level > 2 ? 8 : 12
+    s = L.createShow({engine: L.engine, live, rig: h.rig, count, dir: h.faces})
+    clay.paint('crowd', faces(h.rig.paint, 384))
+    me.run = L.learn(L.engine, h, {
+      seed: +(Q.get('seed') || 0) || 1 + Math.floor(Math.random() * 1e6), signal: me.stop.signal,
+      patience: touch ? 12 : h.facts.height > 1.3 * h.facts.base ? 10 : 6.5,
+      onTry: p => {
+        me.last = p
+        me.news = 0
+        return s.onTry(p)
+      }, ...start && {start}
+    })
+    me.run.catch(() => {})
+    await risen()
+    if (lost()) return s.delete()
+    show = s
+    setMode('learn')
+    countUp()
+    buttons.screen('learn')
+    say(quality.slow ? T.slowly : T.metres)
+    stage.go(crowdAim(h, s), calm ? .3 : 1.15)
+    const out = await Promise.race([me.run, watchOver(me, s)])
+    await s.finish()
+    if (lost()) return
+    teach = null
+    h.outcome = out
+    h.lessons = {first: h.lessons?.first || s.first, last: s.last}
+    const walks = out.gait && (out.ok || me.enough && out.best > .35)
+    if (!walks) return fail(out)
+    h.gait = round(out.gait)
+    if (!rival) return await walk()
+    mine = h
+    await raceNow()
+  } catch (e) {
+    if (lost()) return s?.delete()
+    page.errors.push(String(e?.stack || e))
+    await risen()
+    if (lost()) return
+    teach = show = null
+    me.stop.abort()
+    s?.delete()
+    dropPhysics()
+    fail({why: 'broke'})
+  }
 }
-function learnAim(h) {
-  const s = h.rig.size, H = s.high - s.low, L = s.front - s.back, dir = h.faces, k = clamp(Math.max(H / .5, L / .8), .85, 1.5); let x = null
-  return (dt = 0) => { const lead = show && !show.again ? Math.max(show.lead, 0) * WORLD : 0, base = stage.tall ? -.3 * L : -.06 * k, want = Math.max(base, lead - (stage.tall ? .4 * L : .42)); x = x !== null ? lerp(x, want, 1 - Math.exp(-dt * (want > x ? 2.6 : 9))) : want; return stage.tall ? {t: [x * dir, .5, .24 * k], d: 4.9 * k, az: -90 * DEG + dir * 36 * DEG, el: 17 * DEG, fov: .5, sx: 0, sy: -.12} : {t: [x * dir, .4, .2 * k], d: 4.3 * k, az: -90 * DEG + dir * 5 * DEG, el: 11 * DEG, fov: .425, sx: 0, sy: -.24} }
+/** Nobody waits for ever: if the search does not answer any more, "Good enough" takes the best one so far, and without
+    it somebody hears that something broke. */
+async function watchOver(me, s) {
+  for (;;) {
+    await sleep(250)
+    if (teach !== me) return new Promise(() => {})
+    if (document.hidden || s.waited) continue
+    me.news += .25
+    if (me.enough) me.enough += .25
+    const p = me.last
+    if (me.enough > 3 && p) {
+      me.stop.abort()
+      if (me.news > 3) dropPhysics()
+      return {
+        ok: p.far > .5, gait: p.gait, speed: p.far / 5, far: p.far, best: p.far, steady: .5, turn: 0, drag: 0,
+        tries: p.tries
+      }
+    }
+    if (me.news > (p ? 15 : 40)) throw new Error('the search does not answer')
+  }
 }
-function countUp() { if (!show) return; title([T.try(Math.max(1, show.tries)), T.best(tenths(show.best))]) }
+function countUp() { if (show) title([T.try(Math.max(1, show.tries)), T.best(tenths(show.best))]) }
 function fail(o) {
-  const h = hero, e = o.why === 'offline' ? null : explain({facts: h.facts}, o, lang); setMode('fail'); title(e ? T.failed : T.title); if (e) say(e.text); screen('fail'); $('change').focus({preventScroll: true})
-  const at = show ? show.actors[0] : null; h.place = at ? [h.faces * (at.at[0] + at.x * WORLD), at.at[1] + at.y * WORLD, at.yaw + (h.faces < 0 ? Math.PI : 0)] : [0, 0, h.faces < 0 ? Math.PI : 0]; stage.go(() => beside(h, () => [h.place[0], h.place[1], h.faces < 0 ? Math.PI : 0], {side: 75, near: 1.25}), 1)
+  const h = hero
+  const e = o.why === 'offline' ? null : explain({facts: h.facts}, o, lang)
+  const lead = show?.actors[0]
+  const turn = home(h)[2]
+  setMode('fail')
+  if (show) show.mood = 'dizzy'
+  title(e ? T.failed : T.title)
+  say(e ? e.text : T.offline)
+  buttons.screen('fail')
+  h.place =
+    lead ? [h.faces * (lead.at[0] + lead.x * WORLD), lead.at[1] + lead.y * WORLD, lead.yaw + turn] : [0, 0, turn]
+  stage.go(() => beside(h, () => [h.place[0], h.place[1], turn], {side: 75, near: 1.25}), 1)
 }
 
 // ---- it walks
-const want = {left: false, right: false, go: true, pad: null}
-async function walk({quick = false} = {}) {
-  const h = hero, L = await load(), live = await L.engine.live(h.robot, h.gait); if (hero !== h) return
-  h.live = live; actor?.delete(); actor = L.createActor(L.engine, live, h.puppet); h.puppet.out = place([0, 0, 0])
-  const s = show; show = null; const lead = s?.actors[0]
-  if (lead?.on) { const turn = h.faces < 0 ? Math.PI : 0, x = h.faces * (lead.at[0] / WORLD + lead.x), y = lead.at[1] / WORLD + h.faces * lead.y; actor.adopt(lead.walker.qpos, x, y, turn); actor.getUp(.6) } else actor.stand(0, 0, h.faces < 0 ? Math.PI : 0)
-  actor.home = [actor.x, actor.y]; s?.delete(); setMode('walk'); Object.assign(want, {left: false, right: false, go: true, pad: null}); h.walked = 0
-  naming(h.name); const can = !!h.gait.drive; $('walk').classList.toggle('straight', !can); document.querySelectorAll('.key[data-way=left],.key[data-way=right]').forEach(b => { b.hidden = !can })
-  const e = h.outcome && explain({facts: h.facts}, h.outcome, lang); $('practise').hidden = !(e || h.outcome?.steady < .8); fitTitle(); say(h.outcome && !h.outcome.ok ? T.early : e ? e.text : !can ? T.straight : touch ? T.thumb : T.keys)
-  $('beat').hidden = !h.guest; $('video').hidden = h.guest; for (const b of [$('ball'), $('link')]) b.classList.toggle('only', !!h.guest); screen('walk'); fitTitle()
-  const follow = {x: actor.x * WORLD, y: actor.y * WORLD, yaw: actor.yaw}; h.follow = follow
-  const aim = (dt = 0) => { const k = 1 - Math.exp(-dt * 7), turn = wrap(actor.yaw - follow.yaw); follow.x = lerp(follow.x, (actor.x + actor.vx / 7) * WORLD, k); follow.y = lerp(follow.y, (actor.y + actor.vy / 7) * WORLD, k); follow.yaw += turn * (1 - Math.exp(-dt * 1.15)); return beside(h, () => [follow.x, follow.y, follow.yaw]) }
-  stage.go(aim, quick ? .01 : calm ? .3 : 1.35); printer()
+/** quick: without a journey of the camera. note: what to say first. */
+async function walk({quick = false, note = ''} = {}) {
+  const h = hero
+  const L = await load()
+  const live = await L.engine.live(h.robot, h.gait)
+  if (hero !== h) return
+  h.live = live
+  h.puppet.hidden = false
+  h.puppet.out = place([0, 0, 0])
+  actor?.delete()
+  actor = L.createActor(L.engine, live, h.puppet)
+  // it goes on where the best one of the crowd was
+  const s = show
+  const lead = s?.actors[0]
+  const turn = home(h)[2]
+  show = null
+  if (lead?.on) {
+    const x = h.faces * (lead.at[0] / WORLD + lead.x)
+    const y = lead.at[1] / WORLD + h.faces * lead.y
+    actor.adopt(lead.walker.qpos, x, y, turn)
+    actor.getUp(.6)
+  } else {
+    actor.stand(0, 0, turn)
+  }
+  actor.home = [actor.x, actor.y]
+  s?.delete()
+  setMode('walk')
+  steering.reset()
+  pins.clear()
+  Object.assign(h, {walked: 0, throws: 0, strikes: 0})
+  text.naming(h.name)
+
+  const steers = !!h.gait.drive
+  const e = h.outcome && explain({facts: h.facts}, h.outcome, lang)
+  $('walk').classList.toggle('straight', !steers)
+  for (const b of document.querySelectorAll('.key[data-way=left],.key[data-way=right]')) b.hidden = !steers
+  $('practise').hidden = h.guest || !(e || h.outcome?.steady < .8)
+  $('duel').hidden = h.guest || !last || last === h
+  $('beat').hidden = !h.guest
+  $('video').hidden = !!h.guest
+  for (const b of [$('ball'), $('link')]) b.classList.toggle('only', !!h.guest)
+  const how = !steers ? T.straight : touch ? T.thumb : T.keys
+  say(note || (h.outcome && !h.outcome.ok ? T.early : e ? e.text : how))
+  buttons.screen('walk')
+  text.fit()
+
+  const follow = h.follow = {x: actor.x * WORLD, y: actor.y * WORLD, yaw: actor.yaw}
+  stage.go((dt = 0) => {
+    const k = 1 - Math.exp(-dt * 7)
+    const a = actor || follow
+    if (actor) {
+      follow.x = lerp(follow.x, (a.x + a.vx / 7) * WORLD, k)
+      follow.y = lerp(follow.y, (a.y + a.vy / 7) * WORLD, k)
+      follow.yaw += wrap(a.yaw - follow.yaw) * (1 - Math.exp(-dt * 1.15))
+    }
+    return beside(h, () => [follow.x, follow.y, follow.yaw])
+  }, quick ? .01 : calm ? .3 : 1.35)
+  address(h).then(url => { h.url = url })
+  const P = await part('print').catch(() => ({}))
+  $('print').hidden = !P.open || !!h.guest
+  buttons.clay($('walk'))
 }
-function naming(n) { const i = $('name'); $('title').hidden = true; i.hidden = false; i.value = n; fitTitle() }
-function setMode(m) { mode = page.mode = m; if (m !== 'walk') { $('name').hidden = true; $('title').hidden = false; $('made').hidden = true } set.classList.toggle('pen', m === 'draw' && !touch); if (m === 'draw') title(T.title); times.length = slow = 0 }
-async function printer() { if (page.print === undefined) page.print = await import('./print.js').then(m => typeof m.open === 'function' ? m.open : null, () => null); $('print').hidden = !page.print || !!hero?.guest; mouldAll($('walk')) }
-function toss(aim) {
-  if (!actor || actor.rising) return; const c = eyeOf(stage.cam), t = aim || [actor.x * WORLD, actor.y * WORLD, .3], s = .62 + .1 * Math.random(), from = [lerp(c[0], t[0], s) / WORLD, lerp(c[1], t[1], s) / WORLD, Math.max(.3, lerp(c[2], t[2], s) + .18) / WORLD], a = Math.random() * .7 - .35, dx = from[0] - actor.x, dy = from[1] - actor.y
-  const o = actor.throwBall([actor.x + dx * Math.cos(a) - dy * Math.sin(a), actor.y + dx * Math.sin(a) + dy * Math.cos(a), from[2]]); if (o) { actor.watch = o; page.thrown = (page.thrown || 0) + 1 }
+function steered() {
+  if (!hero || hero.steered) return
+  hero.steered = true
+  setTimeout(() => { if (mode === 'walk' && !hero.throws) say(T.hit[touch ? 1 : 0]) }, 1800)
 }
-function balls(a, out) { const list = a.balls.filter(o => o.left > 0).map(o => { const p = a.body(o.b), s = o.r * WORLD * Math.min(1, o.left / .25); return {bones: [place(p, [0, 1, 2, 3].map(k => a.walker.xquat[4 * o.b + k]), s)], color: color(stage.world.ball), grain: .05} }); if (list.length) out.push({mesh: 'lump', of: list}) }
+/** A ball from where the camera stands. */
+function toss() {
+  if (!actor || actor.rising) return
+  const c = eyeOf(stage.cam)
+  const s = .62 + .1 * Math.random()
+  const a = Math.random() * .7 - .35
+  const [x, y, z] = [actor.x * WORLD, actor.y * WORLD, .3].map((v, i) => lerp(c[i], v, s) / WORLD)
+  const dx = x - actor.x
+  const dy = y - actor.y
+  const C = Math.cos(a)
+  const S = Math.sin(a)
+  const ball = actor.throwBall([actor.x + dx * C - dy * S, actor.y + dx * S + dy * C,
+    Math.max(.3, z * WORLD + .18) / WORLD])
+  if (!ball) return
+  actor.watch = ball
+  hero.throws++
+  page.thrown = (page.thrown || 0) + 1
+}
+/** Six pins stand in its way, and when all are down, or far behind, the next six do. */
+function bowl(dt) {
+  const a = actor
+  const h = hero
+  const r = h.rig.size
+  const C = Math.cos(a.yaw)
+  const S = Math.sin(a.yaw)
+  const behind = Math.hypot(pins.x - a.x, pins.y - a.y) > 3.6
+  if (h.walked > 4.5 && !a.fallen && !a.rising && (pins.gone || behind)) {
+    const far = r.front / WORLD + (h.gait.drive ? 1 : .5) + clamp(a.speed, 0, .8)
+    const aside = h.gait.drive ? .35 * Math.sin(h.walked * 7.3) : 0
+    pins.set(a.x + C * far - S * aside, a.y + S * far + C * aside, a.yaw)
+    if (!h.pinned) say(T.pins)
+    h.pinned = true
+  }
+  // its feet: as long and as wide as it stands. And the balls
+  const long = .5 * (r.front - r.back) / WORLD
+  const mid = .5 * (r.front + r.back) / WORLD
+  const wide = r.side / WORLD
+  const touching = []
+  for (let k = -1; k <= 1; k++) {
+    touching.push({x: a.x + C * (mid + k * (long - wide)), y: a.y + S * (mid + k * (long - wide)), r: wide})
+  }
+  for (const o of a.balls) {
+    const [x, y, z] = a.body(o.b).map(v => v / WORLD)
+    if (o.left > 0 && z < .25) touching.push({x, y, r: o.r})
+  }
+  const before = pins.left
+  pins.step(dt, touching)
+  if (!before || pins.left || pins.gone) return
+  say(T.strike(tenths(pins.time)))
+  h.strikes++
+  setTimeout(() => pins.clear(), 1400)
+}
 
 // ---- back to the sheet
+/** keep: the creature lies down and is the drawing again. Otherwise it goes away, but the page remembers it. */
 async function back(keep) {
   quiet = false
-  const h = hero, at = mode === 'walk' ? [actor.x * WORLD, actor.y * WORLD, actor.yaw] : mode === 'race' ? null : h?.place || [0, 0, 0]; teach?.stop.abort(); teach = null; const s = show; show = null; const puppet = h?.puppet
-  setMode('sink'); screen(''); say(''); title(T.title); stage.ruler = [0, 1, 0, 0]; stage.label = [0, .36, 12, 0]
-  if (keep && h && at) { sink = createSink({stage, board, made: h, puppet, frame: h.frame, at, yaw: at[2], above: stage.above, seconds: calm ? .3 : 1.15}); await until(() => sink.done) } else { board.clear(); gone = 1; const c = stage.cam, t = [c.t[0], c.t[1]]; stage.gone = 0; const a = {...stage.above(), t: [...t, 0]}, el = c.el; stage.go(() => a, calm ? .3 : 1); await until(() => { stage.up = 1 - ease(clamp((stage.cam.el - el) / (Math.PI / 2 - el) * 1.1)); gone = Math.max(0, gone - .09); return stage.up < .002 && stage.cam.el > 89.9 * DEG }) }
-  sink = null; s?.delete(); actor?.delete(); actor = null; race?.delete(); race = null; stage.set(stage.above); stage.up = 0; stage.gone = 0; if (!keep) { hero = null; rubOut() } setMode('draw'); board.pen.want = 0; choose(board.color); hint(); screen('draw'); board.dirty = true
+  const h = hero
+  const s = show
+  const at =
+    mode === 'walk' ? [actor.x * WORLD, actor.y * WORLD, actor.yaw] : mode === 'race' ? null : h?.place || [0, 0, 0]
+  if (!keep && mode !== 'race' && h?.gait && !h.guest) last = h
+  if (!keep && mode === 'race' && mine) last = mine
+  teach?.stop.abort()
+  teach = show = null
+  setMode('sink')
+  buttons.screen('')
+  say('')
+  title(T.title)
+  stage.ruler = [0, 1, 0, 0]
+  stage.label = [0, .36, 12, 0]
+  if (keep && h && at) {
+    sink = createSink({
+      stage, board, made: h, puppet: h.puppet, frame: h.frame, at, yaw: at[2], above: stage.above,
+      seconds: calm ? .3 : 1.15
+    })
+    await until(() => sink.done)
+  } else {
+    board.clear()
+    going = 1
+    stage.gone = 0
+    const c = stage.cam
+    const a = {...stage.above(), t: [c.t[0], c.t[1], 0]}
+    const top = Math.PI / 2
+    stage.go(() => a, calm ? .3 : 1)
+    await until(() => {
+      stage.up = 1 - ease(clamp((stage.cam.el - c.el) / (top - c.el) * 1.1))
+      going = Math.max(0, going - .09)
+      return stage.up < .002 && stage.cam.el > top - .002
+    })
+  }
+  s?.delete()
+  actor?.delete()
+  race?.delete()
+  sink = actor = race = null
+  stage.set(stage.above)
+  stage.up = stage.gone = 0
+  if (!keep) hero = gift = null
+  setMode('draw')
+  board.pen.want = 0
+  choose(board.color)
+  hint()
+  buttons.screen('draw')
+  board.dirty = true
 }
-let gone = 0
+let going = 0      // how much is still to be seen of a creature that goes away
+/** From the empty sheet back to the creature before. */
+async function bringBack() {
+  const h = last
+  if (!h || mode !== 'draw') return
+  enter(h)
+  h.guest = false
+  board.strokes = h.sheet
+  await walk()
+}
 
-// ---- a race against the creature from a link
+// ---- a race: against the creature from a link, or against one's own last one
 async function raceNow() {
-  const L = await load(), R = await import('./race.js'), a = mine, b = rival; actor?.delete(); actor = null; race?.delete(); show?.delete(); show = null
-  race = await R.createRace({...L, clay, stage, a, b, dressUp}); setMode('race'); screen(''); title([T.race, '']); say(`${a.name} · ${b.name}`, {now: true}); stage.dir = 1; stage.go(race.aim, calm ? .3 : 1.2); page.race = race
-  await sleep(calm ? 300 : 1300); for (const w of T.ready) { if (mode !== 'race') return; title([w, '']); await sleep(620) } const r = race; r.start(); say(''); await sleep(700); await until(() => { if (race === r && !r.over) title(r.runners.map(o => T.way(o.made.name, tenths(Math.max(0, Math.min(5, o.x)))))); return true }); await until(() => { if (race === r && !r.over && ++turned % 4 === 0) { const h = $('title').children; r.runners.forEach((o, i) => { h[i].textContent = T.way(o.made.name, tenths(Math.max(0, Math.min(5, o.x)))) }) } return r.over || race !== r }); await until(() => r.over || race !== r); if (race !== r) return
-  const o = r.result, [won, by] = !o.winner ? T.nobody : o.gap === null ? T.alone(o.winner.name) : o.gap > .25 ? T.won(o.winner.name, tenths(o.gap)) : T.close(o.winner.name); title([won, '']); say(by); screen('race')
+  const L = await load()
+  const a = mine
+  const b = rival
+  let R
+  try {
+    R = await part('race')
+  } catch {
+    rival = null
+    return walk({note: T.unloaded})
+  }
+  actor?.delete()
+  race?.delete()
+  show?.delete()
+  actor = show = null
+  a.puppet.hidden = false
+  const r = race = await R.createRace({...L, clay, stage, a, b, dressUp: workshop.dressUp})
+  const here = () => race === r && mode === 'race'
+  setMode('race')
+  buttons.screen('')
+  title([T.race])
+  say(`${a.name} · ${b.name}`, true)
+  stage.dir = 1
+  stage.go(r.aim, calm ? .3 : 1.2)
+  await sleep(calm ? 300 : 1300)
+  for (const w of T.ready) {
+    if (!here()) return
+    title([w])
+    await sleep(620)
+  }
+  r.start()
+  say('')
+  await until(() => !here() || r.over)
+  if (!here()) return
+  const {winner, gap} = r.result
+  const [won, by] = !winner
+    ? T.nobody
+    : gap === null ? T.alone(winner.name) : gap > .25 ? T.won(winner.name, tenths(gap)) : T.close(winner.name)
+  title([won])
+  say(by)
+  buttons.screen('race')
+}
+function countMetres() {
+  if (race.running && race.t > .7) {
+    title(race.runners.map(o => T.way(o.made.name, tenths(clamp(o.x, 0, parts.race.METRES)))))
+  }
+}
+function duel() {
+  mine = hero
+  rival = last
+  raceNow()
+}
+async function stroll() {
+  race?.delete()
+  race = rival = null
+  enter(mine)
+  hero.guest = false
+  board.strokes = mine.sheet
+  await walk()
 }
 
 // ---- links
-async function address() { return location.origin + location.pathname + await pack({strokes: hero.strokes, name: hero.name, gait: hero.gait}) }
-async function copy(id) { const h = hero; if (id === 'racelink') hero = mine; const url = await address(); hero = h; page.link = url; history.replaceState(null, '', url.slice(url.indexOf('#'))); const b = $(id).querySelector('span'), old = T.link; try { if (touch && navigator.share) await navigator.share({title: hero.name, url}); else await navigator.clipboard.writeText(url) } catch (e) { if (e?.name === 'AbortError') return; const t = document.createElement('textarea'); t.value = url; body.append(t); t.select(); try { document.execCommand('copy') } catch { /* then it is in the address bar */ } t.remove() } b.textContent = T.copied; setTimeout(() => { b.textContent = old }, 1600) }
-async function guest(o) {                       // somebody sent a creature: it is drawn once more, quickly, and then it walks
-  quiet = true; demo = null; const d = {strokes: o.strokes.map(s => ({points: smooth(s.points), color: s.color}))}; setMode('draw'); screen(''); title([o.name || nameFor(lang, {feet: 4, length: 1, height: 1, body: 0}), '']); say('', {now: true}); stage.paint(C.tomato); const P = load(); P.catch(() => {})
-  const list = place_(d, stage.tall ? [26, .2 * stage.h, stage.w - 26, .78 * stage.h] : [.22 * stage.w, .25 * stage.h, .8 * stage.w, .84 * stage.h]), g = grid(list), made = knead(o.strokes, touch ? .0068 : .0056, touch ? .0115 : .0092); await board.hand(list, {speed: calm ? 40 : 7, pause: .02}); const m = await made
-  if (!m.ok || o.gait && o.gait.off.length !== m.facts.joints) { bad(); return }
-  hero = {...m, strokes: o.strokes, frame: g.frame, name: o.name || nameFor(lang, m.facts), gait: o.gait, guest: !!o.gait}; hero.puppet = dressUp(hero, 'hero'); clay.mesh('crowd', m.crowd); stockWorld(clay, T.m); stage.dir = m.faces; stage.paint(m.color); board.away(); board.strokes = list; setMode('rise'); title([hero.name, ''])
-  const at = beside(hero, () => [0, 0, hero.faces < 0 ? Math.PI : 0], {side: 80}); rise = createRise({stage, board, made: hero, puppet: hero.puppet, frame: g.frame, beside: () => at, quick: calm}); if (!o.gait) { await begin(); return }
-  await until(() => rise.done); try { await P } catch { say(T.offline); return } await walk()
+const address = async h =>
+  location.origin + location.pathname + await pack({strokes: h.strokes, name: h.name, gait: h.gait})
+async function copy(id) {
+  const h = id === 'racelink' ? mine : hero
+  const url = h.url || await address(h)
+  page.link = url
+  history.replaceState(null, '', url.slice(url.indexOf('#')))
+  if (touch && navigator.share) return navigator.share({title: h.name, url}).catch(() => {})
+  let done = await navigator.clipboard?.writeText(url).then(() => true, () => false)
+  if (!done) {
+    const t = document.createElement('textarea')
+    t.value = url
+    document.body.append(t)
+    t.select()
+    try { done = document.execCommand('copy') } catch { done = false }
+    t.remove()
+  }
+  if (done) {
+    buttons.flash(id, T.copied)
+  } else {
+    say(T.inbar)
+  }
 }
-function bad() { quiet = false; board.clear(); history.replaceState(null, '', location.pathname + location.search); setMode('draw'); screen('draw'); say(T.badlink, {now: true}); page.bad = true }
-$('beat').onclick = async () => { rival = {...hero}; rival.guest = true; history.replaceState(null, '', location.pathname + location.search); await back(false) }
+/** A creature from a link: it is drawn once more, quickly, and then it walks. own: it is not from a friend, but what
+    was on this page before the browser took the picture away. */
+async function guest(o, own = false) {
+  quiet = true
+  setMode('draw')
+  buttons.screen('')
+  title([o.name || ' '])
+  say('', true)
+  stage.paint(C.tomato)
+  const P = load()
+  const {w, h} = stage
+  const free = stage.tall ? [26, .2 * h, w - 26, .78 * h] : [.22 * w, .25 * h, .8 * w, .84 * h]
+  P.catch(() => {})
+  const d = {strokes: o.strokes.map(s => ({points: smooth(s.points), color: s.color}))}
+  const list = placeOn(stage, d, free)
+  const made = workshop.knead(o.strokes)
+  await board.hand(list, {speed: calm ? 40 : 7, pause: .02})
+  const m = await made
+  if (!m.ok || o.gait && o.gait.off.length !== m.facts.joints) return bad(m.why === 'load' ? T.unloaded : T.badlink)
+  enter({
+    ...m, strokes: o.strokes, frame: workshop.grid(list).frame, name: o.name || nameFor(lang, m.facts), gait: o.gait,
+    guest: !!o.gait && !own, sheet: list
+  })
+  board.away()
+  board.strokes = list
+  setMode('rise')
+  title([hero.name])
+  getUp(hero)
+  if (!o.gait) return begin()
+  await until(() => rise.done)
+  try { await P } catch { return say(T.offline) }
+  await walk()
+}
+function bad(note) {
+  quiet = false
+  board.clear()
+  history.replaceState(null, '', ownAddress)
+  setMode('draw')
+  buttons.screen('draw')
+  say(note, true)
+}
+/** What is on the page now, for the time after a reload: phones take the graphics away when they need them elsewhere.
+    */
+async function keep() {
+  const strokes = hero?.strokes || (example.on ? [] : workshopStrokes())
+  if (!strokes.length || hero?.guest) return
+  sessionStorage.setItem(KEPT, await pack({strokes, name: hero?.name || '', gait: hero?.gait || null}))
+}
+const workshopStrokes = () => board.strokes.length ? workshop.grid(board.strokes).strokes : []
+async function kept() {
+  const t = sessionStorage.getItem(KEPT)
+  sessionStorage.removeItem(KEPT)
+  return t ? open(t) : null
+}
+
+// ---- the video
+async function record() {
+  let F
+  try { F = await part('film') } catch { return say(T.unloaded) }
+  if (mode !== 'walk') return
+  const shape = touch || stage.w / stage.h < .8 ? 'tall' : 'wide'
+  film = F.createFilm({
+    T, clay, stage, board, set: canvas, hero, load, beside, crowdAim, flag, draw, tenths, say: t => say(t, true),
+    mould: e => {
+      buttons.clay($('film'))
+      buttons.focus(e)
+    },
+    done: note => {
+      film = null
+      setMode('walk')
+      size = ''      // it had a sheet of its own
+      resize()
+      walk({quick: true, note})
+    }
+  })
+  setMode('film')
+  buttons.screen('film')
+  film.again(shape)
+}
 
 // ---- hands and keys
-const waiting = new Set(), until = f => new Promise(ok => waiting.add({f, ok}))
-const at = e => stage.toBoard(e.clientX, e.clientY); let finger = null
-set.addEventListener('pointerdown', e => {
-  if (e.button > 0) return; $('name').blur()
-  if (mode === 'draw' && body.classList.contains('at-draw')) { if (finger !== null) return; takeOver(); rubOut(); board.still(); finger = e.pointerId; set.setPointerCapture?.(finger); board.pen.want = board.pen.shown = 1; board.begin(at(e)); e.preventDefault() } else if (mode === 'walk') toss()
+const at = e => stage.toBoard(e.clientX, e.clientY)
+let finger = null
+canvas.addEventListener('pointerdown', e => {
+  if (e.button > 0) return
+  $('name').blur()
+  if (mode === 'walk') return toss()
+  if (mode !== 'draw' || !document.body.classList.contains('at-draw') || finger !== null) return
+  takeOver()
+  gift = null
+  board.still()
+  if (board.full) return hint()
+  finger = e.pointerId
+  canvas.setPointerCapture?.(finger)
+  board.pen.want = board.pen.shown = 1
+  board.begin(at(e))
+  e.preventDefault()
 })
-set.addEventListener('pointermove', e => { if (mode !== 'draw') return; if (finger === e.pointerId) board.draw((e.getCoalescedEvents?.() || []).concat(e).map(at)); else if (e.pointerType === 'mouse' && !demo && !board.busy) board.hover(at(e)) })
-const lift = e => { if (finger !== e.pointerId) return; finger = null; board.end(); if (e.pointerType !== 'mouse') board.away() }
-set.addEventListener('pointerup', lift); set.addEventListener('pointercancel', lift); set.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && finger === null && !demo && !board.busy) board.away() })
-set.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault())
-const nudge = () => { const b = $('go'); b.animate?.([{transform: 'translateX(0)'}, {transform: 'translateX(-7px)'}, {transform: 'translateX(6px)'}, {transform: 'translateX(-3px)'}, {transform: 'none'}], 300) }
-$('undo').onclick = () => { rubOut(); board.undo() }; $('clear').onclick = () => { rubOut(); board.clear() }; $('any').onclick = surprise; $('go').onclick = learnNow
-$('enough').onclick = () => { if (!teach) return; teach.enough = true; teach.run?.enough(); show?.release() }
-$('change').onclick = () => back(true); $('other').onclick = () => { history.replaceState(null, '', location.pathname + location.search); rival = null; back(false) }; $('another').onclick = () => { rival = null; back(false) }
-$('again').onclick = async () => { const s = show; show = null; s?.delete(); setMode('rise'); screen(''); say(''); stage.go(() => beside(hero, () => [0, 0, hero.faces < 0 ? Math.PI : 0], {side: 80}), .7); rise = {step() {}, done: true}; await begin() }
-$('practise').onclick = async () => { const h = hero, g = h.gait; setMode('rise'); screen(''); say(''); h.puppet.out = place([0, 0, 0]); actor?.stand(0, 0, h.faces < 0 ? Math.PI : 0); rise = {step() {}, done: true}; await begin(g) }
-$('ball').onclick = $('throw').onclick = () => toss(); $('link').onclick = () => copy('link'); $('racelink').onclick = () => copy('racelink'); $('rematch').onclick = () => raceNow()
-$('stroll').onclick = async () => { hero = mine; race?.delete(); race = null; hero.puppet = dressUp(hero, 'hero'); stage.dir = hero.faces; stage.paint(hero.color); hero.guest = false; await walk() }
-$('print').onclick = async () => { const {shape} = await import('./shape.js'); page.print?.({...shape(hero.strokes), strokes: hero.strokes}, hero.gait, hero.name) }
-$('name').addEventListener('input', () => { const n = cleanName($('name').value); if (n) hero.name = n; fitTitle() }); $('name').addEventListener('change', () => { $('name').value = hero.name; fitTitle() }); $('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('name').blur(); e.stopPropagation() })
-const KEYS = {ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down'}
-function steer(way, on) { const b = document.querySelector(`.key[data-way=${way}]`); b?.classList.toggle('held', on); if (way === 'left' || way === 'right') { want[way] = on; if (on) { want.go = true; steered() } } else if (on) { want.go = way === 'up'; steered() } }
-const steered = () => { if (hero && !hero.steered) { hero.steered = true; setTimeout(() => { if (mode === 'walk') say(T.hit) }, 1800) } }
-addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) { if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && mode === 'draw' && !demo && board.strokes.length) { e.preventDefault(); board.undo() } return } if (mode === 'walk') { if (KEYS[e.code]) { steer(KEYS[e.code], true); e.preventDefault() } else if (e.code === 'Space' && (document.activeElement === body || document.activeElement === set)) { toss(); e.preventDefault() } } })
-addEventListener('keyup', e => { if (KEYS[e.code]) steer(KEYS[e.code], false) }); addEventListener('blur', () => { for (const w of ['left', 'right']) steer(w, false) })
-document.querySelectorAll('.key').forEach(b => { b.addEventListener('pointerdown', e => { b.setPointerCapture?.(e.pointerId); steer(b.dataset.way, true) }); for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => steer(b.dataset.way, false)); b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { steer(b.dataset.way, true); e.preventDefault() } }); b.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') steer(b.dataset.way, false) }) })
-{ const pad = $('pad'), knob = pad.querySelector('.knob'); let id = null; const move = e => { const r = pad.getBoundingClientRect(), x = (e.clientX - r.left - r.width / 2) / (r.width / 2), y = (e.clientY - r.top - r.height / 2) / (r.height / 2), l = Math.max(1, Math.hypot(x, y)); want.pad = [x / l, -y / l]; knob.style.transform = `translate(${x / l * 30}px,${y / l * 30}px)`; steered() }
-  pad.addEventListener('pointerdown', e => { id = e.pointerId; pad.setPointerCapture?.(id); knob.style.transition = ''; move(e) }); pad.addEventListener('pointermove', e => { if (e.pointerId === id) move(e) }); for (const t of ['pointerup', 'pointercancel']) pad.addEventListener(t, e => { if (e.pointerId !== id) return; id = null; want.pad = null; knob.style.transition = 'transform .25s cubic-bezier(.3,1.7,.5,1)'; knob.style.transform = '' }) }
-const stick = () => { if (want.pad) { const [x, y] = want.pad; return [1, 0, Math.abs(x) < .15 ? 0 : -x, y < -.62 && Math.abs(x) < .6 ? 0 : 1] } return [1, 0, (want.left ? 1 : 0) - (want.right ? 1 : 0), want.go ? 1 : 0] }
-for (const t of ['tall', 'wide']) $(t).onclick = () => film?.again(t)
-$('video').onclick = async () => { const F = await import('./film.js'); film = F.createFilm({T, clay, stage, board, set, hero, load, beside, draw, mould: () => mouldAll($('film')), done() { film = null; setMode('walk'); grade(); resize(); walk({quick: true}) }}); setMode('film'); screen('film'); page.film = film; film.again(touch || aspect() < .8 ? 'tall' : 'wide') }
-$('back').onclick = () => film?.close()
+canvas.addEventListener('pointermove', e => {
+  if (mode !== 'draw') return
+  if (finger === e.pointerId) {
+    board.draw((e.getCoalescedEvents?.() || []).concat(e).map(at))
+  } else if (e.pointerType === 'mouse' && !example.on && !board.busy) board.hover(at(e))
+})
+const lift = e => {
+  if (finger !== e.pointerId) return
+  finger = null
+  board.end()
+  if (e.pointerType !== 'mouse') board.away()
+}
+canvas.addEventListener('pointerup', lift)
+canvas.addEventListener('pointercancel', lift)
+canvas.addEventListener('pointerleave', e => {
+  if (e.pointerType === 'mouse' && finger === null && !example.on && !board.busy) board.away()
+})
+canvas.addEventListener('contextmenu', e => e.preventDefault())
+document.addEventListener('gesturestart', e => e.preventDefault())
+addEventListener('keydown', e => {
+  const typing = document.activeElement === $('name')
+  const {body} = document
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && mode === 'draw' && !example.on && board.strokes.length) {
+    e.preventDefault()
+    board.undo()
+  } else if (e.code === 'Space' && mode === 'walk' && !typing && [body, canvas].includes(document.activeElement)) {
+    e.preventDefault()
+    toss()
+  } else if (e.key === 'Escape' && mode === 'film') {
+    film?.close()
+  }
+})
+const press = {
+  undo: () => {
+    gift = null
+    board.undo()
+  },
+  clear: () => {
+    gift = null
+    board.clear()
+  }, any: surprise, go: learnNow, last: bringBack,
+  enough: () => {
+    if (!teach) return
+    teach.enough ||= .01
+    teach.run?.enough()
+    show?.release()
+  }, change: () => back(true),
+  again: async () => {
+    const s = show
+    show = null
+    s?.delete()
+    setMode('rise')
+    buttons.screen('')
+    say('')
+    stage.go(() => beside(hero, () => home(hero), {side: 80}), .7)
+    rise = {step() {}, done: true}
+    await begin()
+  },
+  practise: async () => {
+    const {gait, puppet} = hero
+    setMode('rise')
+    buttons.screen('')
+    say('')
+    puppet.out = place([0, 0, 0])
+    actor?.stand(...home(hero))
+    rise = {step() {}, done: true}
+    await begin(gait)
+  },
+  other: () => {
+    history.replaceState(null, '', ownAddress)
+    rival = null
+    back(false)
+  },
+  another: () => {
+    rival = null
+    back(false)
+  },
+  beat: () => {
+    rival = {...hero, guest: true}
+    history.replaceState(null, '', ownAddress)
+    back(false)
+  }, ball: toss, throw: toss, link: () => copy('link'), racelink: () => copy('racelink'), rematch: raceNow, duel,
+  stroll, video: record, tall: () => film?.again('tall'), wide: () => film?.again('wide'), back: () => film?.close(),
+  how: () => $('answer').showModal(), close: () => $('answer').close(), rename: () => $('name').select(),
+  print: async () => {
+    const [{shape}, {skinOf}, {open}] = await Promise.all([import('./shape.js'), import('./skin.js'), part('print')])
+    const c = shape(hero.strokes)
+    open?.({...c, skin: skinOf(c), strokes: hero.strokes}, hero.gait, hero.name)
+  }
+}
+for (const [id, f] of Object.entries(press)) $(id).onclick = () => f()
+$('answer').addEventListener('click', e => { if (e.target === $('answer')) $('answer').close() })
+$('name')
+  .addEventListener('input', () => {
+    const n = cleanName($('name').value)
+    if (n) hero.name = n
+    hero.url = null
+    text.fit()
+  })
+$('name')
+  .addEventListener('change', () => {
+    const h = hero
+    $('name').value = h.name
+    text.fit()
+    address(h).then(url => { h.url = url })
+  })
+$('name').addEventListener('keydown', e => {
+  if (e.key === 'Enter') $('name').blur()
+  e.stopPropagation()
+})
 
 // ---- every picture
-function resize() { if (mode === 'film') return; stage.size(innerWidth, innerHeight); grade(); const tall = stage.tall; if (resize.was !== `${innerWidth}x${innerHeight}`) { const grew = !!resize.was; resize.was = `${innerWidth}x${innerHeight}`; board.size(); if (grew && demo) { demo.off = true; demo.stop?.(); board.still(); demo = null; example() } } fitTitle(); for (const s of SCREENS) if (!$(s).hidden) mouldAll($(s)); page.tall = tall; if (mode === 'draw') stage.set(stage.above) }
-let before = 0, turned = 0
-function tick(now) {
-  requestAnimationFrame(tick); const ms = now - before; before = now; const dt = clamp(ms / 1000, .001, .09); page.ms = ms
-  for (const w of waiting) if (w.f()) { waiting.delete(w); w.ok() }
-  if (document.hidden) return
-  if (mode === 'film') { film?.step(dt); return }
-  if (mode === 'start') return
-  const out = []; let focus = null, near_ = [0, 0, Math.max(stage.wide, stage.high) * .56, .2], ink = false
-  stage.step(dt); if (stage.up < .999) { board.step(dt); ink = true }
-  if (mode === 'draw') {
-    if (demo?.step) demo.step(dt); if (leaving) { leaving.step?.(dt); if (!leaving.puppet || Math.abs(leaving.puppet.out[12]) > stage.wide * .5 + .9 * 1) leaving = null }
-    const p = demo?.puppet || leaving?.puppet; if (leaving) { stage.gone = 0; board.dirty = true } out.push(...board.things({eyes: !demo?.step})); if (p) out.push(...draw([p]))
-    if (!board.dirty && !p) { times.length = slow = 0; return } board.dirty = false
+let size = ''
+function resize() {
+  if (mode === 'film') {
+    buttons.clay($('film'))
+    film?.frame()
+    return
   }
-  if (mode === 'rise') { rise?.step(dt); out.push(...board.things({eyes: (rise?.t || 9) < .07}), ...draw([hero.puppet])); const m = hero.puppet.out; near_ = stage.up < .5 ? near_ : [m[12] * (rise?.t ? 1 : 0), 0, near() * 1.2, .5]; if (rise && !rise.t) actorPose(dt) }
-  if (mode === 'sink') { if (sink) { sink.step(dt); out.push(...draw([hero.puppet])); const [x, y] = sink.shift; near_ = [x + hero.puppet.out[12] * 0, y, Math.max(stage.wide, stage.high) * .6, .4]; if (sink.done) { stage.set(stage.above); stage.up = 0; stage.gone = 0; near_ = [0, 0, Math.max(stage.wide, stage.high) * .56, .2]; out.length = 0; out.push(...board.things()) } } else if (hero && gone > 0) { const c = stage.cam.t; if (actor) { actor.pose(dt); const p = [actor.x * WORLD, actor.y * WORLD, 0]; hero.puppet.out = place(p, [1, 0, 0, 0], ease(gone)).map((v, i) => i === 12 ? p[0] - p[0] * ease(gone) : i === 13 ? p[1] - p[1] * ease(gone) : v); out.push(...draw([hero.puppet])) } near_ = [c[0], c[1], 1.6, .5] } else near_ = [stage.cam.t[0], stage.cam.t[1], 1.2, .2]; ink = !sink || (sink.done ? true : sink.shift) }
-  if (mode === 'learn' || mode === 'fail') {
-    const s = show, dir = hero.faces; if (s) { s.step(mode === 'learn' ? dt : Math.min(dt, .02)); out.push(...draw(s.actors.map(a => a.puppet))); flag(out, dir * s.flag * WORLD, -.3, s.flagLift, pop(s.flagSize)); if (mode === 'learn' && (++turned & 1)) countUp() } else if (mode === 'fail') { actorPose(dt); out.push(...draw([hero.puppet])) }
-    stage.ruler = [0, dir * WORLD, -.62, 3.4]; stage.label = [-1.06, .37, 12, lerp(stage.label[3], 1, 1 - Math.exp(-dt * 4))]; stage.up = Math.min(1, stage.up + dt); const c = stage.cam.t; near_ = [c[0], c[1] + .35, stage.tall ? 2 : 2.35, .6]; focus = stage.cam.d * .97
-  } else if (mode !== 'race' && stage.label[3] > 0) stage.label = [stage.label[0], stage.label[1], 12, Math.max(0, stage.label[3] - dt * 1.2)]
-  if (mode === 'walk') {
-    const a = actor, h = hero; stage.up = Math.min(1, stage.up + dt * 2); a.step(dt, stick()); a.tidyBalls(dt); if (a.fallen > 1.25) a.getUp(); h.walked += dt
-    const o = a.watch && a.watch.left > 5.6 ? a.watch : null; if (o && !o.hit && Math.hypot(...a.body(o.b).map((v, i) => v - [a.x, a.y, a.z][i] * WORLD)) < .3) { o.hit = true; a.scare(.55) }
-    a.pose(dt, {look: o ? a.body(o.b) : null, calm: !want.go ? 'curious' : h.walked < 2.5 ? 'glad' : 'calm', stir: 1}); balls(a, out); out.push(...draw([h.puppet])); near_ = [h.follow.x, h.follow.y, near() * 1.15, .5]
-    if (h.walked > 7 && $('made').hidden && !h.guest) $('made').hidden = false
+  const now = `${innerWidth}x${innerHeight}`
+  const other = size && size !== now
+  stage.size(innerWidth, innerHeight)
+  quality.apply()
+  if (size !== now) {
+    size = now
+    board.size()
+    if (other && example.on) {
+      example.drop()
+      example.start()
+    }
   }
-  if (mode === 'race') { race.step(dt); race.things(out, flag); stage.up = 1; near_ = race.near(); focus = stage.cam.d; stage.ruler = [0, WORLD, race.line[0], race.line[1]]; stage.label = [race.line[0] - .46, .37, 6, 1] }
-  stage.picture({things: out, near: near_, focus, ink: stage.up < .9 && ink, time: now / 1000}); page.frames++; page.drawn = now; watch(ms)
+  text.fit()
+  buttons.clayAll()
+  if (mode === 'draw') stage.set(stage.above)
 }
-const actorPose = dt => { const h = hero; h.puppet.out = lay({pos: [0, 0, -h.rig.floor], turn: 0, size: 1, flat: 0, thick: 1, faces: h.faces, root: [0, 0, -h.rig.floor]}); h.puppet.pose(h.stand, {dt, mood: 'curious', squash: .015 * Math.sin(before / 260)}) }
+let before = 0
+let turned = 0
+/** What stands on the table in each part of the way. Each gives {near: where shadows are needed, focus, ink}. */
+const sheet = () => [0, 0, Math.max(stage.wide, stage.high) * .56, .2]
+const scenes = {
+  draw(dt, out) {
+    const walking = example.puppet
+    example.step(dt)
+    out.push(...board.things({eyes: !(walking && example.on)}))
+    if (example.puppet) out.push(...draw([example.puppet]))
+    if (!board.dirty && !walking) return null      // nothing moves: the picture may stay
+    board.dirty = false
+    return {near: sheet(), ink: stage.up < .999}
+  },
+  rise(dt, out) {
+    rise?.step(dt)
+    if (rise && !rise.t) stand(dt)
+    out.push(...board.things({eyes: (rise?.t || 9) < .07}), ...draw([hero.puppet]))
+    return {
+      near: stage.up < .5 ? sheet() : [rise?.t ? hero.puppet.out[12] : 0, 0, around(hero) * 1.2, .5],
+      ink: stage.up < .999
+    }
+  },
+  learn(dt, out) {
+    const s = show
+    if (!s) {
+      stand(dt)
+      out.push(...draw([hero.puppet]))
+    } else {
+      s.step(mode === 'learn' ? dt : Math.min(dt, .02))
+      out.push(...draw(s.actors.map(a => a.puppet)))
+      flag(out, hero.faces * s.flag * WORLD, -.3, s.flagLift, pop(s.flagSize))
+      if (mode === 'learn' && ++turned & 1) countUp()
+    }
+    stage.ruler = [0, hero.faces * WORLD, -.62, 3.4]
+    stage.label = [-1.06, .37, 12, lerp(stage.label[3], 1, 1 - Math.exp(-dt * 4))]
+    stage.up = Math.min(1, stage.up + dt)
+    const c = stage.cam.t
+    return {near: [c[0], c[1] + .35, stage.tall ? 2 : 2.35, .6], focus: stage.cam.d * .97}
+  },
+  walk(dt, out) {
+    const a = actor
+    const h = hero
+    stage.up = Math.min(1, stage.up + dt * 2)
+    a.step(dt, steering.stick())
+    a.tidyBalls(dt)
+    if (a.fallen > 1.25) a.getUp()
+    h.walked += dt
+    const ball = a.watch?.left > 5.6 ? a.watch : null
+    const seen = ball && a.body(ball.b)
+    if (ball && !ball.hit && Math.hypot(...seen.map((v, i) => v - [a.x, a.y, a.z][i] * WORLD)) < .3) {
+      ball.hit = true
+      a.scare(.55)
+    }
+    a.pose(dt, {look: seen, calm: !steering.go ? 'curious' : h.walked < 2.5 ? 'glad' : 'calm'})
+    bowl(dt)
+    pins.things(out, color(C.cream))
+    const flying = a.balls.filter(o => o.left > 0)
+    if (flying.length) out.push({mesh: 'lump', of: flying.map(o => lump(a, o))})
+    out.push(...draw([h.puppet]))
+    if (h.walked > 7 && $('made').hidden) $('made').hidden = false
+    return {near: [h.follow.x, h.follow.y, around(h) * 1.15, .5]}
+  },
+  race(dt, out) {
+    race.step(dt)
+    race.things(out, flag)
+    if (++turned % 4 === 0) countMetres()
+    stage.up = 1
+    stage.ruler = [0, WORLD, race.line[0], race.line[1]]
+    stage.label = [race.line[0] - .46, .37, 6, 1]
+    return {near: race.near(), focus: stage.cam.d}
+  },
+  sink(dt, out) {
+    if (sink) {
+      sink.step(dt)
+      if (!sink.done) {
+        out.push(...draw([hero.puppet]))
+        return {near: [...sink.shift, Math.max(stage.wide, stage.high) * .6, .4], ink: sink.shift}
+      }
+      stage.set(stage.above)
+      stage.up = stage.gone = 0
+      out.push(...board.things())
+      return {near: sheet(), ink: true}
+    }
+    const c = stage.cam.t
+    if (hero && actor && going > 0) {
+      actor.pose(dt)
+      const k = ease(going)
+      const m = place([0, 0, 0], [1, 0, 0, 0], k)
+      const x = actor.x * WORLD
+      const y = actor.y * WORLD
+      m[12] = x - x * k
+      m[13] = y - y * k
+      hero.puppet.out = m
+      out.push(...draw([hero.puppet]))
+    }
+    return {near: [c[0], c[1], 1.6, .5], ink: true}
+  }
+}
+scenes.fail = scenes.learn
+
+function tick(now) {
+  requestAnimationFrame(tick)
+  const ms = now - before
+  const dt = clamp(ms / 1000, .001, .09)
+  before = now
+  for (const w of waiting) {
+    if (!w.f()) continue
+    waiting.delete(w)
+    w.ok()
+  }
+  if (document.hidden || mode === 'start') return
+  if (mode === 'film') return film?.step(dt)
+  if (!scenes[mode]) return
+  stage.step(dt)
+  if (stage.up < .999) board.step(dt)
+  const out = []
+  const scene = scenes[mode](dt, out)
+  if (!scene) return quality.forget()
+  const metres = mode === 'learn' || mode === 'fail' || mode === 'race'
+  if (!metres && stage.label[3] > 0) {
+    stage.label = [stage.label[0], stage.label[1], 12, Math.max(0, stage.label[3] - dt * 1.2)]
+  }
+  const {near, focus = null, ink = false} = scene
+  stage.picture({things: out, near, focus, ink: stage.up < .9 && ink, time: now / 1000})
+  page.frames++
+  page.drawn = now
+  quality.watch(ms)
+}
+/** The creature stands where it is and breathes. */
+function stand(dt) {
+  const h = hero
+  const root = [0, 0, -h.rig.floor]
+  h.puppet.out = lay({pos: root, turn: 0, size: 1, flat: 0, thick: 1, faces: h.faces, root})
+  h.puppet.pose(h.stand, {dt, mood: mode === 'fail' ? 'dizzy' : 'curious', squash: .015 * Math.sin(before / 260)})
+}
 const pop = t => t >= 1 ? 1 : t <= 0 ? 0 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2
-function flag(out, x, y, up = 0, size = 1, tint) { if (size <= 0) return; const t = before / 1000, s = place([x, y, up], qmul(qabout([1, 0, 0], .03), qabout([0, 1, 0], .04)), size), m = place([.1, 0, .44], qmul(qabout([0, 0, 1], .09 * Math.sin(t * 2.3)), qabout([1, 0, 0], Math.PI / 2))); out.push({mesh: 'pole', of: [{bones: [s], color: color(C.cream), grain: 2}]}, {mesh: 'flag', of: [{bones: [mul(s, m)], color: color(tint || stage.world.flag), grain: 2}]}) }
+function lump(a, o) {
+  const turn = [0, 1, 2, 3].map(k => a.walker.xquat[4 * o.b + k])
+  const r = o.r * WORLD * Math.min(1, o.left / .25)
+  return {bones: [place(a.body(o.b), turn, r)], color: color(stage.world.ball), grain: .05}
+}
+/** A flag on a pole, in the wind. */
+function flag(out, x, y, up = 0, size = 1) {
+  if (size <= 0) return
+  const t = before / 1000
+  const pole = place([x, y, up], qmul(qabout([1, 0, 0], .03), qabout([0, 1, 0], .04)), size)
+  const cloth = place([.1, 0, .44], qmul(qabout([0, 0, 1], .09 * Math.sin(t * 2.3)), qabout([1, 0, 0], Math.PI / 2)))
+  out.push({mesh: 'pole', of: [{bones: [pole], color: color(C.cream), grain: 2}]}, {
+    mesh: 'flag', of: [{bones: [mul(pole, cloth)], color: color(stage.world.flag), grain: 2}]
+  })
+}
 
 // ---- begin
-addEventListener('resize', resize); addEventListener('orientationchange', resize); addEventListener('hashchange', () => { if (/^#c=/.test(location.hash) && location.hash !== page.link?.slice(page.link.indexOf('#'))) location.reload() })
-addEventListener('error', e => page.errors.push(e.message)); addEventListener('unhandledrejection', e => page.errors.push(String(e.reason?.stack || e.reason)))
-set.addEventListener('webglcontextlost', e => { e.preventDefault(); setTimeout(() => location.reload(), 300) })
-stage.size(innerWidth, innerHeight); stage.set(stage.above); choose(C.tomato); resize(); title(T.title)
-Object.assign(page, {go: learnNow, back, walk, toss, load, T, DRAWINGS, place: place_}); for (const [k, f] of Object.entries({hero: () => hero, actor: () => actor, show: () => show, demo: () => demo})) Object.defineProperty(page, k, {get: f})      // for the tests, and for whoever looks around in the console
-setMode('draw'); requestAnimationFrame(tick)
-let sent = null, broken = false; try { sent = await open(location.hash) } catch { broken = true }
-if (sent) guest(sent); else { screen('draw'); if (broken) bad(); else if (calm) { board.load(place_(DRAWINGS[0])); demo = null; hint() } else example() }
-document.fonts.load('880 40px Onest').then(() => { fitTitle(); setTimeout(() => stockWorld(clay, T.m), 900) })
+addEventListener('resize', resize)
+addEventListener('orientationchange', resize)
+addEventListener('hashchange', () => {
+  const other = /^#c=/.test(location.hash) && location.hash !== page.link?.slice(page.link.indexOf('#'))
+  if (other || !location.hash && hero?.guest) location.reload()
+})
+addEventListener('error', e => page.errors.push(e.message))
+addEventListener('unhandledrejection', e => page.errors.push(String(e.reason?.stack || e.reason)))
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault()
+  Promise.race([keep().catch(() => {}), sleep(1500)]).then(() => sleep(300)).then(() => location.reload())
+})
+stage.size(innerWidth, innerHeight)
+stage.set(stage.above)
+choose(C.tomato)
+resize()
+setMode('draw')
+requestAnimationFrame(tick)
+
+const old = await kept().catch(() => null)
+let sent = null
+let broken = false
+try { sent = old ? null : await open(location.hash) } catch { broken = true }
+if (old?.gait) {
+  guest(old, true)
+} else if (sent) {
+  guest(sent)
+} else {
+  buttons.screen('draw')
+  if (broken) {
+    bad(T.badlink)
+  } else if (old || calm) {
+    board.load(
+      placeOn(stage, old ? {strokes: old.strokes.map(s => ({points: smooth(s.points), color: s.color}))} : DRAWINGS[0])
+    )
+    if (!old) gift = DRAWINGS[0]
+    hint()
+  } else {
+    example.start()
+    say(T.demo)
+    hint()
+  }
+}
+document.fonts.load('880 40px Onest').then(() => {
+  text.fit()
+  setTimeout(() => stockWorld(clay, T.m), 900)
+})
 setTimeout(() => load().catch(() => {}), 350)
